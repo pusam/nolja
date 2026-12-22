@@ -16,9 +16,9 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="shared/home.css?v=20261106a">
-<link rel="stylesheet" href="shared/brand.css?v=20261106a">
-<link rel="stylesheet" href="shared/couch.css?v=20261106a">
+<link rel="stylesheet" href="shared/home.css?v=20261222a">
+<link rel="stylesheet" href="shared/brand.css?v=20261222a">
+<link rel="stylesheet" href="shared/couch.css?v=20261222a">
 </head>
 <body>
 <a class="skip-link" href="#games">게임 고르기로 바로 가기</a>
@@ -105,10 +105,11 @@
   </main>
   <footer class="site-footer"><span>NOLJA CLUB</span><p>좋은 시간은, 함께 플레이할 때.</p><span>MADE FOR TOGETHER.</span></footer>
 </div>
-<script src="shared/store.js?v=20261106a"></script>
-<script src="shared/joycon.js?v=20261106a"></script>
-<script src="shared/couch.js?v=20261106a"></script>
-<script src="shared/characters.js?v=20261106a"></script>
+<script src="shared/store.js?v=20261222a"></script>
+<script src="shared/joycon.js?v=20261222a"></script>
+<script src="shared/pads.js?v=20261222a"></script>
+<script src="shared/couch.js?v=20261222a"></script>
+<script src="shared/characters.js?v=20261222a"></script>
 <script>
 (() => {
   'use strict';
@@ -128,22 +129,14 @@
   const announceChoice = () => { hint.textContent = tiles[choice].dataset.name + ' 선택됨'; };
   tiles.forEach((tile, i) => tile.addEventListener('focus', () => { choice = i; announceChoice(); }));
   window.addEventListener('keydown', e => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      if (e.target.closest('a, button') && !e.target.closest('#channels a.ch')) return;
-      e.preventDefault();
-      choice = (choice + (e.key === 'ArrowRight' ? 1 : -1) + tiles.length) % tiles.length;
-      tiles[choice].focus({ preventScroll: true });
-      tiles[choice].scrollIntoView({ block: 'nearest', behavior: 'auto' });
-    }
-    if (e.key === 'Enter' && !e.target.closest('a, button')) {
-      e.preventDefault(); location.href = tiles[choice].href;
-    }
+    if (e.altKey || e.ctrlKey || e.metaKey || e.key !== 'Enter' || e.target.closest('a, button')) return;
+    e.preventDefault(); location.href = tiles[choice].href;
   });
-  // 소파에서 조이콘·게임패드로 고르기 (예전에 허락한 조이콘은 저절로 붙음)
-  const { joycon, couch } = window.Nolja, padHint = document.getElementById('padHint');
-  const showPadHint = () => { padHint.hidden = !joycon.list.some(j => j.ok); };
-  joycon.on('change', showPadHint);
+  // 소파에서 조이콘·게임패드·방향키(TV 리모컨)로 고르기 (예전에 허락한 조이콘은 저절로 붙음)
+  const { joycon, couch, pads } = window.Nolja, padHint = document.getElementById('padHint');
+  const showPadHint = () => { padHint.hidden = !joycon.list.some(j => j.ok) && !pads.live().length; };
+  if (pads.tv) document.querySelector('.intro-note').innerHTML = `TV에 연결한 ${pads.wakeText}.<br>스틱이나 리모컨 방향키로 게임을 골라요.`;
+  joycon.on('change', showPadHint); pads.on('change', showPadHint);
   couch.attach({ pads: true, layers: [{ el: document.getElementById('channels'), on: () => true, first: 'a.ch', auto: true }] });
   joycon.start();
 })();

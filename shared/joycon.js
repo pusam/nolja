@@ -1,5 +1,5 @@
 /* ============================================================
- * 놀자 공용 조이콘 입력 (WebHID) — PC 크롬·엣지 전용
+ * 놀자 공용 조이콘 입력 (WebHID) — PC 크롬·엣지 전용. 프로콘과 다른 패드는 shared/pads.js
  *
  *  - connect()        브라우저 장치 선택 창을 띄워 조이콘 연결 (버튼 클릭 안에서 호출)
  *  - start()          예전에 허락한 조이콘 자동 연결 + 끊김 감시 (페이지마다 한 번)
@@ -12,19 +12,20 @@
  *  - swingDir(jc)     지금까지 모은 스윙으로 { spin, path, side } (휘두르는 도중에도 부를 수 있음)
  *        'buttons' (player, 새로 눌린 버튼 비트, jc)
  *        'change'  () — 연결·배정·배터리가 바뀜
- *        'lost'    (jc) — 조이콘이 끊김 · 'found' (jc) — 조이콘이 쓸 수 있게 됨 · 'lowbattery' (jc) — 배터리가 거의 없음 (연결마다 한 번)
+ *        'lost'    (jc) — 조이콘이 끊기거나 4초 넘게 소식이 없음 · 'found' (jc) — 조이콘이 쓸 수 있게 됨 · 'lowbattery' (jc) — 배터리가 거의 없음 (연결마다 한 번)
  *  - jc.hold          지금 누르고 있는 버튼 비트 (앞면·방향키·+/− 에 SL·SR·L/R·ZL/ZR·스틱 누르기까지, 레이싱처럼 계속 누르는 조작용)
- *  - jc.kind          'L' · 'R' · 'pro' (조이콘 종류에 따라 가로로 쥐었을 때 버튼 위치가 다름)
+ *  - jc.kind          'L' · 'R' (조이콘 종류에 따라 가로로 쥐었을 때 버튼 위치가 다름)
+ *  - jc.key           'L' · 'R' · 'L2' … 같은 조이콘이 끊겼다 다시 붙어도 같은 이름
  *  - jc.stick         스틱 원래 값 { x, y } (0~4095, 가운데 약 2048, 위·오른쪽이 큼)
  *  - assign()         조이콘을 연결 순서대로 P1·P2에 다시 배정 (single=true면 모두 P1, swapped=true면 반대로)
  *                     새로 붙은 조이콘은 빈자리로 가고, 하나가 끊겨도 나머지 자리는 그대로
  *  - rumble(player, 세기, ms)  진동
  *  - tilt(player)     가속도 {x,y,z} (단위 g) — 기울이기 조작(레이싱 등)에 사용
- *  - jc.battery       배터리 0(비었음)~4(가득) · jc.charging 충전 중 · batteryText(jc) 화면에 보일 글 (첫 리포트 전엔 undefined · '')
+ *  - jc.battery       배터리 0(비었음)~4(가득) · jc.charging 충전 중 · batteryText(jc) · stateText(jc) 화면에 보일 글 (첫 리포트 전엔 undefined · '')
  *  - 메뉴 고르기 (shared/couch.js): 세로로 쥐든 가로로 쥐든 같은 자리면 같은 뜻이 되게
  *      sideways(jc)   가로로 쥐었나 · wheel = true면 가로가 기본인 게임 (카트)
  *      stickAxes(jc)  쥔 방향대로 바꾼 스틱 { x 오른쪽 +, y 위 + } (-1~1)
- *      faceOf(jc, m)  눌린 버튼을 뜻으로 { ok 오른쪽·위·왼쪽 자리, back 아래 자리, dir 프로콘 방향키 }
+ *      faceOf(jc, m)  눌린 버튼을 뜻으로 { ok 오른쪽·위·왼쪽 자리, back 아래 자리 }
  *      nav            (player, 새로 눌린 비트, jc) → true면 'buttons'로 넘기지 않음 (메뉴에서 칸을 고르는 중)
  *  - 자세 (닌텐도 위처럼 화면 속 팔·라켓이 조이콘을 그대로 따라가게)
  *      jc.q           [w,x,y,z] 조이콘 몸체 → 세상 회전 (세상 z = 위). 가속도를 처음 받기 전엔 null
@@ -41,7 +42,7 @@
 (function () {
   'use strict';
   const N = window.Nolja = window.Nolja || {};
-  const NINTENDO = 0x057e;
+  const NINTENDO = 0x057e, KIND = { 0x2006: 'L', 0x2007: 'R' };   // 조이콘만 (프로콘·충전 그립은 게임패드로 받음)
   const GYRO = 1 / 14.2842, ACC = 1 / 4096;   // 한 눈금 = 0.07도/초 · 0.000244g (SDL 기본값과 같음)
   const now = () => performance.now() / 1000;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -70,7 +71,7 @@
   J.on = (name, fn) => { J.handlers[name] = fn; };
   const emit = (name, ...args) => { const f = J.handlers[name]; if (f) { try { f(...args); } catch (e) { console.error(e); } } };
 
-  J.nameOf = d => d.productId === 0x2006 ? '조이콘 (L)' : d.productId === 0x2007 ? '조이콘 (R)' : d.productId === 0x2009 ? '프로콘' : (d.productName || '닌텐도 컨트롤러');
+  J.nameOf = d => `조이콘 (${KIND[d.productId] || '?'})`;
   J.labelOf = pi => { const j = J.list.find(x => x.player === pi); return j ? j.name : ''; };
 
   // 서브커맨드 보내기 (출력 리포트 0x01: [0]패킷번호 [1..8]진동 [9]명령 [10..]인자)
@@ -90,14 +91,16 @@
   const lights = jc => sub(jc, 0x30, [jc.player === 1 ? 0x03 : 0x01]);   // 플레이어 LED
 
   async function add(device) {
-    if (!device || device.vendorId !== NINTENDO || J.list.some(j => j.device === device)) return;
-    const jc = { device, name: J.nameOf(device), player: 0, gyro: 0, armed: true, swinging: false, swingStart: 0, hold: 0,
-      kind: device.productId === 0x2006 ? 'L' : device.productId === 0x2007 ? 'R' : device.productId === 0x2009 ? 'pro' : '',
+    if (!device || device.vendorId !== NINTENDO || !KIND[device.productId] || J.list.some(j => j.device === device)) return;
+    const kind = KIND[device.productId];
+    let n = 1; const keyOf = i => kind + (i > 1 ? i : '');
+    while (J.list.some(x => x.key === keyOf(n))) n++;
+    const jc = { device, name: J.nameOf(device), player: 0, gyro: 0, armed: true, swinging: false, swingStart: 0, hold: 0, kind, key: keyOf(n),
       peak: 0, peakT: 0, cool: 0, prevBtn: 0, lastPow: 0, lastSwingT: -9, simple: 0, lastReport: 0, ok: false, err: '',
       lastSpin: null, lastPath: null, lastSide: null, up: null, restX: 0, sw: null, motion: null,
       accel: { x: 0, y: 0, z: 0 }, gyroDps: { x: 0, y: 0, z: 0 } };
     J.list.push(jc);
-    jc.seat = freeSeat(jc); jc.player = J.single ? 0 : jc.seat; emit('change');
+    jc.seat = seatMemo[jc.key] = freeSeat(jc); jc.player = J.single ? 0 : jc.seat; emit('change');
     try { if (!device.opened) await device.open(); }
     catch (e) {   // 못 열면 목록에서 빼서 자리를 비우고, 다시 연결할 수 있게 함
       const i = J.list.indexOf(jc); if (i >= 0) J.list.splice(i, 1);
@@ -113,13 +116,16 @@
   // 끊긴 조이콘만 빼고 남은 조이콘 자리는 그대로 (경기 중에 P1·P2가 뒤바뀌지 않게)
   function remove(device) {
     const i = J.list.findIndex(j => j.device === device);
-    if (i >= 0) { const [jc] = J.list.splice(i, 1); emit('change'); emit('lost', jc); }
+    if (i >= 0) { const [jc] = J.list.splice(i, 1); emit('change'); if (!jc.quiet) emit('lost', jc); }
   }
   // 새로 붙은 조이콘은 빈자리로 (P1부터, 바꿈이면 P2부터). 둘 다 차 있으면 번갈아
   //  jc.seat = 2인일 때 앉는 자리 (모두 P1인 1인 모드에서도 기억해 둠) · jc.player = 지금 자리
+  const seatMemo = {};   // 조이콘 이름(key) → 마지막 자리: 둘 다 잠들었다가 P2 것이 먼저 깨도 P1·P2가 안 뒤바뀜
   function freeSeat(jc) {
-    const used = J.list.filter(j => j !== jc).map(j => j.seat), order = J.swapped ? [1, 0] : [0, 1];
-    const free = order.find(pi => !used.includes(pi));
+    const used = J.list.filter(j => j !== jc).map(j => j.seat), pads = N.pads ? N.pads.seatsInUse() : [], order = J.swapped ? [1, 0] : [0, 1];
+    const open = pi => !used.includes(pi) && !pads.includes(pi), last = seatMemo[jc.key];
+    if (last !== undefined && open(last)) return last;
+    const free = [order.find(open), order.find(pi => !used.includes(pi))].find(pi => pi !== undefined);   // 먼저 온 패드 자리는 비켜 앉음
     return free !== undefined ? free : order[(J.list.length - 1) % 2];
   }
 
@@ -128,11 +134,13 @@
     if (J.swapped !== seatsSwapped) {   // 'P1 ↔ P2 바꾸기'
       seatsSwapped = J.swapped;
       for (const jc of J.list) if (jc.seat === 0 || jc.seat === 1) jc.seat = 1 - jc.seat;
+      for (const k in seatMemo) seatMemo[k] = 1 - seatMemo[k];
     }
     const seen = [];
     for (const jc of J.list) { if ((jc.seat !== 0 && jc.seat !== 1) || seen.includes(jc.seat)) jc.seat = undefined; else seen.push(jc.seat); }
     J.list.forEach(jc => {
       if (jc.seat === undefined) jc.seat = freeSeat(jc);
+      if (jc.key) seatMemo[jc.key] = jc.seat;
       const pi = J.single ? 0 : jc.seat;
       if (jc.player !== pi) { jc.player = pi; if (jc.ok) lights(jc); }
     });
@@ -141,9 +149,9 @@
 
   // 장치 선택 창 (사용자 클릭 안에서 호출해야 함). 결과: { ok, count, error }
   J.connect = async function () {
-    if (!J.supported) return { ok: false, count: 0, error: '이 브라우저는 조이콘 직접 연결을 지원하지 않아요. PC의 크롬이나 엣지로 열어주세요. (키보드·게임패드는 사용 가능)' };
+    if (!J.supported) return { ok: false, count: 0, error: N.pads ? N.pads.noHidText() : '이 브라우저는 조이콘 몸짓을 지원하지 않아요.' };
     try {
-      const devs = await navigator.hid.requestDevice({ filters: [{ vendorId: NINTENDO }] });
+      const devs = await navigator.hid.requestDevice({ filters: Object.keys(KIND).map(id => ({ vendorId: NINTENDO, productId: +id })) });
       let error = '';
       for (const d of devs) error = (await add(d)) || error;
       return { ok: !error, count: devs.length, error };
@@ -153,14 +161,22 @@
     }
   };
 
-  // 예전에 허락한 조이콘 자동 연결 + 2초 넘게 소식 없으면 다시 설정
+  // 예전에 허락한 조이콘 자동 연결 + 2초 넘게 소식 없으면 다시 설정 · 4초 넘게 없으면 끊긴 것으로 봄 (브라우저가 끊김을 안 알려 줄 때도 경기가 멈추게)
   J.start = function () {
     if (!J.supported || J.started) return;
     J.started = true;
     navigator.hid.addEventListener('connect', e => add(e.device));
     navigator.hid.addEventListener('disconnect', e => remove(e.device));
     navigator.hid.getDevices().then(ds => ds.forEach(add)).catch(() => {});
-    setInterval(() => { for (const jc of J.list) if (jc.ok && jc.device.opened && now() - jc.lastReport > 2) init(jc); }, 2000);
+    setInterval(J.checkQuiet, 2000);
+  };
+  J.checkQuiet = function () {
+    for (const jc of J.list.slice()) {
+      const gap = jc.ok ? now() - jc.lastReport : 0;
+      jc.late = gap > 4 ? (jc.late || 0) + 1 : 0;   // 두 번 잇달아 늦을 때만 (화면이 잠깐 멈췄던 것과 구분)
+      if (gap > 2 && jc.device.opened) init(jc);
+      if (jc.late >= 2 && !jc.quiet) { jc.quiet = true; emit('change'); emit('lost', jc); }
+    }
   };
 
   function navTook(jc, pressed) {
@@ -181,12 +197,15 @@
     return jc.charging ? '충전 중' : '배터리 ' + (['없음', '거의 없음', '조금', '넉넉', '가득'][jc.battery] || '');
   };
 
+  J.stateText = jc => jc.name + (jc.err ? ` ⚠ ${jc.err}` : jc.quiet ? ' (신호 없음)' : jc.ok ? ` ✓ ${J.batteryText(jc)}`.trimEnd() : ' (연결 중)');
+
   // 입력 리포트 처리 (테스트에서도 직접 부름)
   J.report = function (jc, ev) {
     const id = ev.reportId, d = ev.data;
     if (id === 0x3f) { if ((jc.simple++ % 30) === 0) init(jc); return; }   // 단순 모드면 다시 설정
     if (id !== 0x30 || d.byteLength < 48) return;
     jc.lastReport = now();
+    if (jc.quiet) { jc.quiet = false; emit('change'); emit('found', jc); }
     battery(jc, d.getUint8(1) >> 4);
     const b2 = d.getUint8(2), b3 = d.getUint8(3), b4 = d.getUint8(4);
     const btn = (b2 & 0x0f) | ((b4 & 0x0f) << 4) | ((b3 & 0x03) << 8);   // 앞면 버튼·방향키·+/−
@@ -194,7 +213,7 @@
     jc.prevBtn = btn;
     const side = b2 | b4;   // 오른쪽 바이트·왼쪽 바이트의 4~7번 비트 = SR · SL · R(L) · ZR(ZL)
     jc.hold = btn | (side & 0x10 ? BTN.SR : 0) | (side & 0x20 ? BTN.SL : 0) | (side & 0x40 ? BTN.SHOULDER : 0) | (side & 0x80 ? BTN.TRIGGER : 0) | (b3 & 0x0c ? BTN.STICK : 0);
-    const so = jc.kind === 'R' ? 8 : 5;   // 스틱 12비트 두 개: 왼쪽 스틱(조이콘 L·프로콘) 5~7바이트, 오른쪽 스틱(조이콘 R) 8~10바이트. 가운데 약 2048
+    const so = jc.kind === 'R' ? 8 : 5;   // 스틱 12비트 두 개: 왼쪽 스틱(조이콘 L) 5~7바이트, 오른쪽 스틱(조이콘 R) 8~10바이트. 가운데 약 2048
     jc.stick = { x: d.getUint8(so) | ((d.getUint8(so + 1) & 0x0f) << 8), y: (d.getUint8(so + 1) >> 4) | (d.getUint8(so + 2) << 4) };
     if (pressed && !navTook(jc, pressed)) emit('buttons', jc.player, pressed, jc);
     const t = now();
@@ -373,7 +392,7 @@
   // ---------- 메뉴 고르기: 쥔 방향이 달라도 같은 자리면 같은 뜻 ----------
   //  레일(SL·SR 쪽 = 몸체 -Y)이 위를 보면 가로로 쥔 것. 카트는 가로가 기본이라 세로로 세웠을 때만 세로로 봄
   J.sideways = function (jc) {
-    if (jc.kind === 'pro' || !jc.accel) return false;
+    if (!jc.accel) return false;
     const a = jc.accel, an = Math.hypot(a.x, a.y, a.z);
     if (an < 0.5) return !!J.wheel;
     return J.wheel ? Math.abs(a.x) / an <= 0.86 : -a.y / an > 0.6;
@@ -390,12 +409,8 @@
     L: [BTN.RIGHT, BTN.DOWN, BTN.UP, BTN.LEFT], Ls: [BTN.DOWN, BTN.LEFT, BTN.RIGHT, BTN.UP],
   };
   J.faceOf = function (jc, m) {
-    if (jc.kind === 'pro') {
-      const dir = m & BTN.LEFT ? 'left' : m & BTN.RIGHT ? 'right' : m & BTN.UP ? 'up' : m & BTN.DOWN ? 'down' : '';
-      return { ok: !!(m & (BTN.A | BTN.X | BTN.Y)), back: !!(m & BTN.B), dir };
-    }
     const k = (jc.kind === 'L' ? 'L' : 'R') + (J.sideways(jc) ? 's' : ''), [right, down, up, left] = FACE[k];
-    return { ok: !!(m & (right | up | left)), back: !!(m & down), dir: '' };
+    return { ok: !!(m & (right | up | left)), back: !!(m & down) };
   };
 
   J.tilt = pi => { const j = J.list.find(x => x.player === pi && x.ok); return j ? j.accel : null; };

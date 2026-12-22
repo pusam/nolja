@@ -10,7 +10,7 @@
 'use strict';
 
 const N = window.Nolja;
-const NC = N.characters, JC = N.joycon, A = N.audio, S = N.store;
+const NC = N.characters, JC = N.joycon, PADS = N.pads, COUCH = N.couch, A = N.audio, S = N.store;
 const B = JC.BTN;
 
 // ---------- 유틸 ----------
@@ -77,7 +77,6 @@ const game = {
   newRack: true, frameOver: false, lastKnock: 0,
   msg: null, winner: -1, resultShown: false, speedKmh: 0,
   forceCPU: false,     // 테스트용: 사람 자리도 CPU가 침
-  padCount: 0,
   stats: { throws: 0, strikes: 0, spares: 0, gutters: 0, splits: 0, bumps: 0, timeouts: 0 },
 };
 
@@ -464,8 +463,8 @@ const cur = () => game.players[game.cur];
 const isCPU = p => !!p && (game.demo || game.forceCPU || p.cpu >= 0);
 const labelOf = p => p.cpu >= 0 ? 'CPU' : 'P' + (p.slot + 1);
 const nameOf = p => CHARS[p.ch].name;
-function makePlayer(slot, ch, cpu = -1, bumper = false) {
-  return { slot, ch, cpu, bumper, frames: [], x: 0.14, ang: -0.3, spin: 0, streak: 0, strikes: 0, spares: 0,
+function makePlayer(slot, ch, cpu = -1, bumper = false, dev = null) {
+  return { slot, ch, cpu, bumper, dev, frames: [], x: 0.14, ang: -0.3, spin: 0, streak: 0, strikes: 0, spares: 0,
     color: cpu >= 0 ? COLORS[4] : COLORS[slot % 4], hand: Math.random() < 0.75 ? 1 : -1 };   // hand: CPU가 거는 휘기 (1 = 왼쪽으로 휘어 1·3번 사이로)
 }
 const THROW = { release: 0.36, dur: 0.95 };   // 휘두르기 시작 → 공을 놓는 순간 · 팔로스루 끝
@@ -480,7 +479,7 @@ function newGame(t) {
 function enterTurn(t, same) {
   game.state = 'turn'; game.stateT = t; game.same = same; game.step = 0; game.charge = null; game.cpuPlan = null; game.motionThrow = false;
   ball.st = 'hold'; ball.y = 0; MO.mode = '';
-  if (!same) popMonster(game.cur, t);
+  if (!same) { popMonster(game.cur, t); if (devName(cur())) rumbleHuman(0.35, 140); }   // 내 차례면 내 컨트롤러가 부르르
 }
 function enterAim(t) {
   game.state = 'aim'; game.stateT = t; game.charge = null;
@@ -596,6 +595,7 @@ function showResult() {
   }
   $('resEyebrow').textContent = `${game.F}프레임 끝!`;
   $('resTitle').textContent = title;
+  $('resHint').textContent = `${PADS.goText()} = 다시 하기`;
   $('resRecord').textContent = record;
   $('resRecord').classList.toggle('hidden', !record);
   $('resBody').innerHTML = `<ol class="bw-rank">${rows.map((r, k) => `<li${k === 0 && !game.tie ? ' class="win"' : ''}><span class="badge" style="background:${r.p.color}">${labelOf(r.p)}</span><b>${nameOf(r.p)}</b><strong>${r.score}점</strong><span>스트라이크 ${r.p.strikes} · 스페어 ${r.p.spares}</span></li>`).join('')}</ol>`;
@@ -658,8 +658,8 @@ function toggleBumperNow() {
   saveSettings(); sfx.tick();
   showToast(p.bumper ? '범퍼 켬 — 공이 도랑에 안 빠져요' : '범퍼 끔');
 }
-function chargeStart() { if (game.state !== 'aim' || game.paused || game.demo || isCPU(cur()) || game.charge) return; game.charge = { t0: realNow() }; }
-function chargeEnd() { if (!game.charge) return; const pow = chargePow(); game.charge = null; if (game.state === 'aim') startThrow(pow); }
+function chargeStart(by = 'key') { if (game.state !== 'aim' || game.paused || game.demo || isCPU(cur()) || game.charge) return; game.charge = { t0: realNow(), by }; }
+function chargeEnd(by = 'key') { if (!game.charge || game.charge.by !== by) return; const pow = chargePow(); game.charge = null; if (game.state === 'aim') startThrow(pow); }
 function chargePow() {   // 힘 막대: 0.15 ↔ 1 을 오르내림 (원하는 때 떼기)
   if (!game.charge) return 0;
   const u = ((realNow() - game.charge.t0) / 1.0) % 2;
@@ -725,10 +725,10 @@ function selBumper(i = -1) {
   const c = i >= 0 ? sel.cards[i] : selCurrent(); if (!c || c.cpu >= 0) return;
   c.bumper = !c.bumper; settings.bumpers[c.slot] = c.bumper; saveSettings(); sfx.tick(); renderSelect();
 }
-function selReady(i = -1) {   // 카드 버튼(i)은 준비를 켜고 끔, 조이콘·키보드는 지금 고르는 사람 준비
+function selReady(i = -1, dev = null) {   // 카드 버튼(i)은 준비를 켜고 끔, 조이콘·패드·키보드는 지금 고르는 사람 준비. dev: 누른 컨트롤러 (그 사람 것이 됨)
   if (game.state !== 'select') return;
   const c = i >= 0 ? sel.cards[i] : selCurrent(); if (!c || c.cpu >= 0) return;
-  c.ready = i >= 0 ? !c.ready : true;
+  c.ready = i >= 0 ? !c.ready : true; c.dev = c.ready ? dev : null;
   if (c.ready) sfx.ready(); else sel.startAt = 0;
   renderSelect(); checkSelectStart();
   const n = selCurrent(); if (n) revealRosterCharacter(n.ch);
@@ -737,7 +737,7 @@ function selUnready() {   // 마지막으로 준비한 사람을 다시 고르�
   if (game.state !== 'select') return;
   const list = sel.cards.filter(c => c.cpu < 0 && c.ready), c = list[list.length - 1];
   if (!c) { toMenu(); return; }
-  c.ready = false; sel.startAt = 0; sfx.tick(); renderSelect();
+  c.ready = false; c.dev = null; sel.startAt = 0; sfx.tick(); renderSelect();
 }
 function checkSelectStart() { if (sel.cards.every(c => c.ready) && !sel.startAt) { sel.startAt = T() + 1.2; renderSelect(); } }
 function revealRosterCharacter(k) {   // 목록 칸만 스크롤 (아래 카드는 그대로)
@@ -785,7 +785,7 @@ function renderSelect() {
     const bu = $('bwu' + i);
     if (bu && c.cpu < 0) { bu.textContent = c.bumper ? '범퍼 켬' : '범퍼 끔'; bu.setAttribute('aria-pressed', String(c.bumper)); bu.classList.toggle('on', c.bumper); }
   });
-  $('selMsg').textContent = sel.startAt ? '모두 준비 완료! 곧 시작…' : now ? `P${now.slot + 1} 차례 — 친구를 고르고 휘두르면 준비!` : '';
+  $('selMsg').textContent = sel.startAt ? '모두 준비 완료! 곧 시작…' : now ? `P${now.slot + 1} 차례 — 친구를 고르고 ${JC.list.some(j => j.ok) ? '휘두르면' : PADS.live().length ? PADS.okWord() + ' 누르면' : PADS.tv ? '리모컨 확인을 누르면' : 'Enter를 누르면'} 준비!` : '';
 }
 function selKey(e) {
   if (e.code === 'Escape') { toMenu(); return; }
@@ -803,7 +803,7 @@ function startMatch() {
   setDemoPaused(false);
   sfx.init(); saveSettings();
   game.demo = false; game.paused = false; sel.startAt = 0;
-  game.players = sel.cards.map(c => makePlayer(c.slot, c.ch, c.cpu, c.bumper));
+  game.players = sel.cards.map(c => makePlayer(c.slot, c.ch, c.cpu, c.bumper, c.dev));
   game.F = settings.frames;
   game.stats = { throws: 0, strikes: 0, spares: 0, gutters: 0, splits: 0, bumps: 0, timeouts: 0 };
   hideOverlays('menu', 'result', 'pause', 'select');
@@ -886,25 +886,42 @@ window.addEventListener('keyup', e => {
 });
 window.addEventListener('blur', () => { held.clear(); game.charge = null; });
 
-// ---------- 게임패드 (조이콘이 아닌 패드) ----------
+// ---------- 누구 컨트롤러인가 ----------
+//  캐릭터 고를 때 '준비'를 누른 컨트롤러가 그 사람 것. 내 차례에는 다른 사람 것으로 정해진 컨트롤러가 안 먹힘 (기다리는 아이가 휘둘러도 남의 공이 안 굴러가게)
+//  하나를 돌려 쓰거나, 누구 것도 아닌 컨트롤러는 아무 차례에나 됨. 그 사람 컨트롤러가 끊기면 무엇이든. 키보드는 늘 됨
+const joyDev = jc => 'joy' + ((jc && jc.key) || ''), padDev = gp => 'pad' + gp.tag;
+const devOn = dev => (dev.startsWith('pad') ? PADS.live().some(p => padDev(p) === dev) : JC.list.some(j => j.ok && !j.quiet && joyDev(j) === dev));
+function mine(dev) {
+  const p = cur();
+  if (!p || !p.dev || p.dev === dev || !devOn(p.dev)) return true;
+  return !game.players.some(o => o !== p && o.dev === dev);
+}
+// 똑같은 컨트롤러(같은 패드 둘, 같은 쪽 조이콘 둘)가 모두 꺼지면 돌아왔을 때 누구 것인지 알 수 없음 → 주인을 잊고 아무거나 되게
+const devBase = d => d.replace(/^(joy[LR])\d+$|#\d+$/, '$1');
+function devLost() {
+  const own = [...game.players, ...sel.cards].filter(p => p.dev), kin = p => own.filter(o => devBase(o.dev) === devBase(p.dev));
+  for (const p of own.filter(p => kin(p).some(o => o.dev !== p.dev) && !kin(p).some(o => devOn(o.dev)))) p.dev = null;
+}
+function devName(p) {   // 각자 자기 컨트롤러를 쓸 때만 이름을 보여 줌
+  if (!p || !p.dev || !devOn(p.dev) || !game.players.some(o => o.dev && o.dev !== p.dev)) return '';
+  const jc = JC.list.find(j => joyDev(j) === p.dev), pad = PADS.live().find(q => padDev(q) === p.dev);
+  return jc ? jc.name : pad ? pad.name : '';
+}
+
+// ---------- 게임패드: 어떤 패드든 shared/pads.js가 같은 모양(0 A · 1 B · 2 X · 3 Y …)으로 바꿔 줌 ----------
 const padPrev = {};
 function pollGamepads() {
-  padAxis = 0; game.padCount = 0;
-  if (!navigator.getGamepads) return;
-  let pads; try { pads = navigator.getGamepads() || []; } catch (e) { return; }
-  for (const gp of pads) {
-    if (!gp || !gp.connected || (JC.supported && /057e|joy-con|pro controller|nintendo/i.test(gp.id))) continue;   // PC에선 조이콘은 WebHID로 받음
-    game.padCount++;
-    const now = gp.buttons.map(b => b.pressed || b.value > 0.5), prev = padPrev[gp.index] || { b: [], sx: 0, sy: 0 };
-    const rise = i => !!now[i] && !prev.b[i], fall = i => !now[i] && !!prev.b[i];
-    const std = gp.mapping === 'standard', ax = gp.axes && gp.axes.length ? gp.axes[0] : 0, ay = gp.axes && gp.axes.length > 1 ? gp.axes[1] : 0;
-    const dx = std ? (now[15] ? 1 : 0) - (now[14] ? 1 : 0) : 0, dy = std ? (now[13] ? 1 : 0) - (now[12] ? 1 : 0) : 0;
-    const sx = dx || (ax > 0.6 ? 1 : ax < -0.6 ? -1 : 0), sy = dy || (ay > 0.6 ? 1 : ay < -0.6 ? -1 : 0);
+  const live = PADS.live();
+  padAxis = 0;
+  for (const gp of live) {
+    const now = gp.buttons.map(b => b.pressed), prev = padPrev[gp.index] || { b: [], sx: 0, sy: 0 }, [ax, ay] = gp.axes;
+    const rise = i => now[i] && !prev.b[i], fall = i => !now[i] && prev.b[i];
+    const sx = (now[15] ? 1 : 0) - (now[14] ? 1 : 0) || (ax > 0.6 ? 1 : ax < -0.6 ? -1 : 0), sy = (now[13] ? 1 : 0) - (now[12] ? 1 : 0) || (ay > 0.6 ? 1 : ay < -0.6 ? -1 : 0);
     padPrev[gp.index] = { b: now, sx, sy };
-    if (window.Nolja.couch && window.Nolja.couch.pad(gp)) continue;   // 메뉴에서 칸을 고르는 중 (shared/couch.js)
+    if (COUCH && COUCH.pad(gp)) continue;   // 메뉴에서 칸을 고르는 중 (shared/couch.js)
     if (selectOpen()) {
       if (sx && sx !== prev.sx) selMove(sx);
-      if (rise(0) || rise(9)) selReady();
+      if (rise(0) || rise(9)) selReady(-1, padDev(gp));
       if (rise(1)) selUnready();
       if (rise(2) || rise(3)) selBumper();
       continue;
@@ -912,12 +929,12 @@ function pollGamepads() {
     if (menuOpen() || resultOpen() || game.paused) { if (rise(0) || rise(9)) onConfirm(); continue; }
     if (game.demo) continue;
     if (rise(9)) { pause(); continue; }
-    if (game.state !== 'aim' || isCPU(cur())) continue;
+    if (game.state !== 'aim' || isCPU(cur()) || !mine(padDev(gp))) continue;
     if (Math.abs(ax) > 0.25) padAxis += (Math.abs(ax) - 0.25) / 0.75 * Math.sign(ax);
     if (sx && sx !== prev.sx) nudge(sx);
     if (sy && sy !== prev.sy) stepBy(sy);
-    if (rise(0)) chargeStart();
-    if (fall(0)) chargeEnd();
+    if (rise(0)) chargeStart(padDev(gp));
+    if (fall(0)) chargeEnd(padDev(gp));   // 모으기 시작한 컨트롤러를 뗄 때만 굴러감
     if (rise(5) || rise(7)) startThrow(0.92);
     else if (rise(4) || rise(6)) startThrow(0.25);
     else if (rise(2)) startThrow(0.6);
@@ -927,9 +944,14 @@ function pollGamepads() {
 }
 
 // ---------- 조이콘 (공용 모듈 shared/joycon.js) ----------
-// 차례대로 치니까 조이콘은 모두 '지금 치는 사람' 것 (하나를 돌려 써도, 여럿이 하나씩 쥐어도 됨)
+// 차례대로 치니까 조이콘은 모두 P1 자리에 두고, 누구 것인지는 위의 mine()으로 가림 (하나를 돌려 써도, 여럿이 하나씩 쥐어도 됨)
 function assignJoyCons() { JC.single = true; JC.assign(); }
-function rumbleHuman(amp, ms) { if (!game.demo && !isCPU(cur())) JC.rumble(0, amp, ms); }
+PADS.people = () => (settings.mode === 'family' ? settings.count : 1);   // 합쳐져 보이는 조이콘을 나눌지
+function rumbleHuman(amp, ms) {   // 지금 치는 사람 컨트롤러만
+  if (game.demo || isCPU(cur())) return;
+  for (const jc of JC.list) if (mine(joyDev(jc))) JC.rumbleOne(jc, amp, ms);
+  for (const p of PADS.live()) if (mine(padDev(p))) PADS.rumbleKey(p.index, amp, ms);
+}
 const jcPrev = new Map();
 function pollJoy() {
   joyAxis = 0;
@@ -937,7 +959,8 @@ function pollJoy() {
     if (!jc.ok || !jc.stick) continue;
     const ux = clamp((jc.stick.x - 2048) / 1400, -1, 1), uy = clamp((jc.stick.y - 2048) / 1400, -1, 1);
     const pr = jcPrev.get(jc) || { hold: 0, sx: 0, sy: 0 };
-    if (Math.abs(ux) > 0.25) joyAxis += (Math.abs(ux) - 0.25) / 0.75 * Math.sign(ux);
+    const own = mine(joyDev(jc));
+    if (own && Math.abs(ux) > 0.25) joyAxis += (Math.abs(ux) - 0.25) / 0.75 * Math.sign(ux);
     if (Math.abs(ux) > 0.25 || Math.abs(uy) > 0.25) jc.bwStickT = T();   // 조준하는 중 (이때 가리키는 쪽이 앞)
     const sx = ux > 0.6 ? 1 : ux < -0.6 ? -1 : 0, sy = uy > 0.6 ? 1 : uy < -0.6 ? -1 : 0;
     const trig = (jc.hold || 0) & (B.SHOULDER | B.TRIGGER), was = pr.hold & (B.SHOULDER | B.TRIGGER);
@@ -945,23 +968,23 @@ function pollJoy() {
     if (selectOpen()) {
       if (sx && sx !== pr.sx) selMove(sx);
       if (sy && sy !== pr.sy) selBumper();
-      if (trig && !was) selReady();
+      if (trig && !was) selReady(-1, joyDev(jc));
       continue;
     }
-    if (game.paused || game.demo) continue;
+    if (game.paused || game.demo || !own) continue;
     if (sy && sy !== pr.sy) stepBy(-sy);   // 스틱 위 = 앞 칸, 아래 = 다음 칸
     if (motionJoy(jc)) { if (trig && game.state === 'aim' && !MO.mode && !isCPU(cur())) startMotion(jc, 'grip', T()); }   // R·ZR을 누르면 공을 쥠 (차례가 오기 전부터 누르고 있었어도, 아래 '조이콘 몸짓')
-    else if (trig && !was) chargeStart();  // 자세를 모르는 조이콘: R·ZR (L·ZL)을 꾹 눌렀다 떼면 굴러감
-    else if (!trig && was) chargeEnd();
+    else if (trig && !was) chargeStart(joyDev(jc));  // 자세를 모르는 조이콘: R·ZR (L·ZL)을 꾹 눌렀다 떼면 굴러감
+    else if (!trig && was) chargeEnd(joyDev(jc));
   }
   joyAxis = clamp(joyAxis, -1, 1);
 }
-function onJoyButtons(m) {
+function onJoyButtons(m, jc) {
   if (selectOpen()) {
     if (m & (B.Y | B.LEFT)) selMove(-1);
     else if (m & (B.A | B.RIGHT)) selMove(1);
     else if (m & (B.X | B.UP)) selBumper();
-    else if (m & B.PLUS) selReady();
+    else if (m & B.PLUS) selReady(-1, joyDev(jc));
     else if (m & (B.MINUS | B.B | B.DOWN)) selUnready();
     return;
   }
@@ -969,7 +992,7 @@ function onJoyButtons(m) {
   if (game.paused) { resume(); return; }
   if (game.demo) return;
   if (m & (B.PLUS | B.MINUS)) { pause(); return; }
-  if (game.state !== 'aim' || isCPU(cur())) return;
+  if (game.state !== 'aim' || isCPU(cur()) || !mine(joyDev(jc))) return;
   if (m & (B.Y | B.LEFT)) nudge(-1);
   else if (m & (B.A | B.RIGHT)) nudge(1);
   else if (m & (B.X | B.UP)) stepBy(-1);
@@ -979,20 +1002,20 @@ let selSwingT = -9;
 // 자세를 모르는 조이콘(가속도가 아직 안 옴)만: 휘두르기 시작하자마자 팔을 뒤로 뺌 (세기는 0.09초 뒤 'swing'에서)
 function onSwingStart(jc) {
   if (selectOpen() || menuOpen() || resultOpen() || game.paused || game.demo || motionJoy(jc)) return;
-  if (game.state === 'aim' && !isCPU(cur())) startThrow(0.5, T(), false);
+  if (game.state === 'aim' && !isCPU(cur()) && mine(joyDev(jc))) startThrow(0.5, T(), false);
 }
 function onSwing(pow, jc) {
   if (selectOpen()) {   // 뒤로 뺐다가 앞으로 한 번 휘두르면 스윙이 둘로 잡힘: 한 사람만 준비되게
-    if (T() - selSwingT > 1) { selSwingT = T(); selReady(); }
+    if (T() - selSwingT > 1) { selSwingT = T(); selReady(-1, joyDev(jc)); }
     return;
   }
-  if (menuOpen() || resultOpen() || game.paused || game.demo || motionJoy(jc)) return;
+  if (menuOpen() || resultOpen() || game.paused || game.demo || motionJoy(jc) || !mine(joyDev(jc))) return;
   if (game.state === 'throw' && !game.powKnown) { game.pow = clamp(pow, 0, 1); game.powKnown = true; return; }
   if (game.state === 'aim' && !isCPU(cur())) startThrow(pow, T(), true);
 }
 JC.on('swingstart', (pi, t, jc) => onSwingStart(jc));
 JC.on('swing', (pi, pow, t, jc) => onSwing(pow, jc));
-JC.on('buttons', (pi, m) => onJoyButtons(m));
+JC.on('buttons', (pi, m, jc) => onJoyButtons(m, jc));
 JC.on('change', () => renderSlots());
 
 // ============================================================
@@ -1073,7 +1096,7 @@ function motionStep(t, dt) {
   if (!p || isCPU(p) || game.demo || game.paused) { MO.mode = ''; return; }
   if (st === 'aim') {   // 버튼 없이 뒤로 크게 빼면 시작
     for (const jc of JC.list) {
-      if (!motionJoy(jc)) continue;
+      if (!motionJoy(jc) || !mine(joyDev(jc))) continue;
       if (!headSure(jc, t)) learnFromOnset(jc);
       const s = armState(jc);
       if (s.th < -0.55 && s.rate < -2) { startMotion(jc, 'auto', t); break; }
@@ -1136,10 +1159,10 @@ function dropBall(t, behind) {   // 뒤로 빼는 중이거나 멈춰서 놓음 
 const VOL = [['volMusic', 'music'], ['volSfx', 'sfx'], ['volCrowd', 'crowd']];   // 설정 화면 슬라이더 → 소리 줄기
 function renderSlots() {
   const el = $('slots'); if (!el) return;
-  const inputs = [...JC.list.map(j => j.name + (j.err ? ` ⚠ ${j.err}` : j.ok ? ` ✓ ${JC.batteryText(j)}`.trimEnd() : ' (연결 중)')), game.padCount ? '게임패드' : '', '키보드'].filter(Boolean);
+  const inputs = PADS.withKeys([...JC.list.map(j => JC.stateText(j)), ...PADS.live().map(p => p.name + ' ✓')], '키보드');
   el.innerHTML = `<div class="slot"><span class="badge b1">모두</span><div style="flex:1;min-width:0"><div style="font-size:15px">${inputs.join(' · ')}</div>`
     + `<div class="row" style="margin-top:6px;flex-wrap:nowrap"><div class="meter"><i id="m0"></i></div><span id="s0" class="small" style="min-width:118px"></span></div></div></div>`
-    + '<p class="small">차례대로 치니까 조이콘·키보드·게임패드 무엇이든 지금 치는 사람이 써요.</p>';
+    + '<p class="small">하나를 돌려 써도 되고, 각자 하나씩 써도 돼요. 캐릭터 고를 때 준비를 누른 컨트롤러가 그 사람 것이 돼요.</p>';
 }
 function updateSlotMeters() {
   if (!menuOpen()) return;
@@ -1150,7 +1173,7 @@ function updateSlotMeters() {
   const last = JC.list.reduce((a, j) => j.lastSwingT > a.t ? { t: j.lastSwingT, pow: j.lastPow } : a, { t: -9, pow: 0 });
   const mj = JC.list.find(motionJoy);   // 자세를 아는 조이콘: 팔 각도를 그대로 보여 줌 (내리면 0°, 앞으로 들면 +, 뒤로 빼면 −)
   s.textContent = realNow() - last.t < 1.6 ? `휘둘렀어요! 세기 ${Math.round(last.pow * 100)}%`
-    : mj ? `팔 각도 ${Math.round(armState(mj).th * 180 / Math.PI)}° (아래 0 · 앞 + · 뒤 −)` : (JC.list.length ? '휘둘러 보세요' : '');
+    : mj ? `팔 각도 ${Math.round(armState(mj).th * 180 / Math.PI)}° (아래 0 · 앞 + · 뒤 −)` : (JC.list.length ? '휘둘러 보세요' : PADS.pressText(0));
 }
 function showWarn(text) { const w = $('hidWarn'); w.textContent = text; w.classList.toggle('hidden', !text); }
 function bestText() {
@@ -1174,7 +1197,7 @@ function syncMenu() {
   renderSlots();
 }
 function toggleFull() {
-  try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { /* 무시 */ }
+  try { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* 무시 */ }
 }
 
 // ============================================================
@@ -1186,7 +1209,7 @@ const Q = {
   low:    { label: '낮음', maxW: 1280, aa: false },
   lowest: { label: '최저', maxW: 960,  aa: false },
 };
-const gfx = { level: 'mid', autoLevel: 'mid', locked: false, pending: null, prevFps: 0,
+const gfx = { level: 'mid', autoLevel: PADS.tv ? 'low' : 'mid', locked: false, pending: null, prevFps: 0,
   acc: 0, frames: 0, dispAcc: 0, dispFrames: 0, dispFps: 0, ignoreUntil: 0, note: '', toast: null, lastReal: 0, infoT: 0 };
 const VW = 1920, VH = 1080;   // HUD 가상 화면
 const hud = $('hud'), hctx = hud.getContext('2d');
@@ -1211,7 +1234,8 @@ function resize() {
     const top = panel.getBoundingClientRect().top - 8;
     if (top > 100) G3.resultFraming = { height: top / cssH, center: top / (2 * cssH) };
   }
-  const dpr = window.devicePixelRatio || 1;
+  const grown = stage && stage.getBoundingClientRect && stage.clientWidth ? stage.getBoundingClientRect().width / stage.clientWidth : 1;   // TV에서 메뉴를 키웠으면 미리 보기도 그만큼 또렷하게
+  const dpr = (window.devicePixelRatio || 1) * clamp(grown || 1, 1, 2);
   const pr = Math.max(0.25, Math.min(dpr, lv.maxW / cssW));   // 4K 화면이어도 렌더 해상도는 상한까지만
   hud.width = Math.max(1, Math.round(cssW * pr)); hud.height = Math.max(1, Math.round(cssH * pr));
   view.k = Math.min(hud.width / VW, hud.height / VH);
@@ -1243,7 +1267,9 @@ function showToast(text) { gfx.toast = { text, t: realNow() }; }
 // 자동 모드: 경기 중 2.5초마다 fps를 재서 47 미만이면 한 단계씩 낮춤
 const AUTO_ORDER = ['mid', 'low', 'lowest'];
 function trackPerf(dt) {
-  if (!(dt > 0 && dt < 0.25)) return;
+  if (!(dt > 0 && dt < 1)) return;   // 1초 넘게 비면 다른 탭에 갔다 온 것
+  gfx.stall = dt >= 0.25 ? (gfx.stall || 0) + 1 : 0;
+  if (gfx.stall && gfx.stall < 4) return;   // 불러오다 한두 번 멈칫한 건 빼고, 줄곧 4fps 아래면 재서 낮춤
   gfx.dispAcc += dt; gfx.dispFrames++;
   if (gfx.dispAcc >= 0.5) { gfx.dispFps = gfx.dispFrames / gfx.dispAcc; gfx.dispAcc = 0; gfx.dispFrames = 0; }
   const playing = !game.demo && !game.paused && game.state !== 'select' && game.state !== 'end' && !menuOpen() && !resultOpen();
@@ -1853,9 +1879,13 @@ const posText = x => Math.abs(x) < 0.015 ? '가운데' : `${x < 0 ? '왼쪽' : '
 const angText = a => Math.abs(a) < 0.08 ? '똑바로' : `${a < 0 ? '왼쪽' : '오른쪽'}으로 ${Math.abs(a).toFixed(1)}°`;
 const spinText = s => Math.abs(s) < 0.05 ? '안 휨' : `${s < 0 ? '왼쪽' : '오른쪽'}으로 ${Math.round(Math.abs(s) * 100)}%`;
 function hintText() {
-  if (JC.list.some(motionJoy)) return '스틱 ↕ 고르기 · ↔ 바꾸기 · R(ZR)을 누른 채 뒤로 → 앞으로 휘두르며 놓아요 · 손목을 비틀면 휘어요';
-  if (JC.list.some(j => j.ok)) return '스틱 ↕ 고르기 · ↔ 바꾸기 · 조이콘을 아래에서 앞으로 휘두르면 굴러가요 (R·ZR을 꾹 눌렀다 떼도 돼요)';
-  if (game.padCount) return '스틱·방향 버튼 ↕ 고르기 · ↔ 바꾸기 · A를 꾹 눌렀다 떼면 굴러가요 · Y 범퍼';
+  const p = cur(), own = p && p.dev && devOn(p.dev) ? p.dev : '', joys = JC.list.filter(j => j.ok && (!own || joyDev(j) === own));   // 지금 치는 사람이 쥔 것에 맞는 설명
+  if (joys.some(motionJoy)) return '스틱 ↕ 고르기 · ↔ 바꾸기 · R(ZR)을 누른 채 뒤로 → 앞으로 휘두르며 놓아요 · 손목을 비틀면 휘어요';
+  if (joys.length) return '스틱 ↕ 고르기 · ↔ 바꾸기 · 조이콘을 아래에서 앞으로 휘두르면 굴러가요 (R·ZR을 꾹 눌렀다 떼도 돼요)';
+  const pad = PADS.live().find(q => !own || padDev(q) === own);
+  if (pad && PADS.tv) return `스틱·방향키 ↕ 고르기 · ↔ 바꾸기 · ${pad.joy ? 'SR 세게 · SL 살살' : `${PADS.btn(pad, 5)} 세게 · ${PADS.btn(pad, 4)} 살살`} 굴리기${pad.joy ? '' : ` · ${PADS.btn(pad, 3)} 범퍼`}`;   // TV에선 A를 길게 누르면 앱이 닫힐 수 있음
+  if (pad) return `스틱·방향키 ↕ 고르기 · ↔ 바꾸기 · ${PADS.okText(pad)}을 꾹 눌렀다 떼면 굴러가요${pad.joy ? '' : ` · ${PADS.btn(pad, 3)} 범퍼`}`;
+  if (PADS.tv) return '방향키 ↕ 고르기 · ↔ 바꾸기 · 리모컨 확인을 꾹 눌렀다 떼면 굴러가요';
   return '↑↓ 고르기 · ←→ 바꾸기 · Space를 꾹 눌렀다 떼면 굴러가요 · A 살살 · S 보통 · D 세게 · B 범퍼';
 }
 function drawAimPanel(g, t) {
@@ -1900,7 +1930,7 @@ function drawTurn(g, t) {
   if (a <= 0) return;
   const fr = p.frames[game.frame] || [], last = game.frame === game.F - 1, up = pins.filter(q => q.st === 'up').length;
   const text = game.same ? (game.newRack ? '보너스 공!' : `${fr.length + 1}번째 공`) : `${labelOf(p)} ${nameOf(p)} 차례!`;
-  const sub = game.same ? (game.newRack ? '핀을 새로 세웠어요' : `남은 핀 ${up}개 — 다 쓰러뜨리면 스페어!`) : `${game.frame + 1}프레임${last ? ' · 마지막 프레임' : ''}`;
+  const sub = game.same ? (game.newRack ? '핀을 새로 세웠어요' : `남은 핀 ${up}개 — 다 쓰러뜨리면 스페어!`) : `${game.frame + 1}프레임${last ? ' · 마지막 프레임' : ''}${devName(p) ? ` · ${devName(p)}` : ''}`;
   g.save(); g.globalAlpha = a; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.font = `900 64px ${FONT}`; const w = Math.max(520, g.measureText(text).width + 120);
   g.fillStyle = 'rgba(24,18,52,0.82)'; rr(g, VW / 2 - w / 2, 404, w, 150, 30); g.fill();
@@ -2039,6 +2069,7 @@ function bindMenu() {
     b.onclick = () => {
       settings.quality = b.dataset.q; saveSettings();
       gfx.locked = false; gfx.pending = null; gfx.note = '';
+      if (settings.quality === 'auto') gfx.autoLevel = PADS.tv ? 'low' : 'mid';
       applyQuality(levelFor(settings.quality));
       syncMenu();
     };
@@ -2088,7 +2119,7 @@ function frame() {
 
 bindMenu();
 applyQuality(levelFor(settings.quality));
-if (!JC.supported) showWarn('이 브라우저는 조이콘 직접 연결을 지원하지 않아요. PC의 크롬이나 엣지로 열어주세요. (키보드·게임패드는 사용 가능)');
+if (!JC.supported) showWarn(PADS.noHidText());
 else if (location.protocol === 'file:') showWarn('파일로 열면 조이콘 연결이 막혀요. 키보드 테스트는 OK — 조이콘은 인터넷 주소나 start-game.bat으로 열어주세요.');
 assignJoyCons();
 JC.start();
@@ -2099,8 +2130,8 @@ requestAnimationFrame(frame);
 
 // 테스트용 훅
 window.__BW = { game, settings, pins, ball, sim, sel, LANE, PIN, SPOTS, BALL_R, AIM, CHARS, T, update, render: renderFrame,
-  startMatch, toMenu, openSelect, startDemo, selMove, selReady, selUnready, selBumper, selPick, startThrow, release, finishBall,
+  startMatch, toMenu, openSelect, renderSelect, startDemo, selMove, selReady, selUnready, selBumper, selPick, startThrow, release, finishBall,
   physicsStep, simulate, resetRack, predictPath, solveAngle, planCPU, speedOf, laneStep, frameTotals, frameMarks, totalOf, frameDone, needRack, isSplit,
-  pinsSettled, onSwing, onSwingStart, onJoyButtons, nudge, stepBy, chargeStart, chargeEnd, chargePow, toggleBumperNow, pause, resume, resultWait, isCPU, cur,
+  pinsSettled, onSwing, onSwingStart, onJoyButtons, nudge, stepBy, chargeStart, chargeEnd, chargePow, toggleBumperNow, pause, resume, resultWait, isCPU, cur, devLost,
   gfx, G3, Q, applyQuality, autoStep, joycon: JC, setDemoPaused, setClock: f => { realNow = f; }, MO, armState, motionJoy, bowlerPose };
 })();

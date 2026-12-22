@@ -10,7 +10,7 @@
 'use strict';
 
 const N = window.Nolja;
-const NC = N.characters, JC = N.joycon, A = N.audio, S = N.store;
+const NC = N.characters, JC = N.joycon, PADS = N.pads, COUCH = N.couch, A = N.audio, S = N.store;
 
 // ---------- 유틸 ----------
 const $ = id => document.getElementById(id);
@@ -73,7 +73,6 @@ const game = {
   msg: [null, null],   // 플레이어별 화면 가운데 문구
   hitCam: [null, null],   // 플레이어별 '맞혔다' 작은 카메라 { k: 맞은 카트, why, t }
   shake: [0, 0],
-  padCount: 0,
   demoCam: { kart: 0, shot: 0, until: 0 },
   forceCPU: null,      // 테스트용: true면 사람 자리도 CPU가 운전
   only: null,          // 테스트용: 카트 배열이면 그 카트들만 움직임 (나머지는 멈춤)
@@ -1990,7 +1989,7 @@ function rubberBand() {
 // 레이스 진행
 // ============================================================
 function showMsg(p, text, color = '#fff', sub = '') { if (p === 0 || p === 1) game.msg[p] = { text, color, sub, t: T() }; }
-function rumble(p, amp, ms) { if (!game.demo && (p === 0 || p === 1)) JC.rumble(p, amp, ms); }
+function rumble(p, amp, ms) { if (!game.demo && (p === 0 || p === 1)) { JC.rumble(p, amp, ms); PADS.rumble(p, amp, ms); } }
 function updatePlaces() {
   const order = karts.slice().sort((a, b) => (b.finished ? 1e9 - b.place : b.prog) - (a.finished ? 1e9 - a.place : a.prog));
   order.forEach((k, i) => { if (!k.finished) k.place = i + 1; });
@@ -2085,17 +2084,12 @@ const B = JC.BTN;
 const JMAP = {
   R: { gas: B.X, brake: B.A, drift: B.Y | B.SR, item: B.B | B.SL, swap: B.STICK },
   L: { gas: B.DOWN, brake: B.LEFT, drift: B.RIGHT | B.SR, item: B.UP | B.SL, swap: B.STICK },
-  pro: { gas: B.A, brake: B.B, drift: B.SHOULDER | B.Y, item: B.TRIGGER | B.X, swap: B.STICK },
 };
 const tilt = [{ v: 0, upright: false, angle: 0, joy: false }, { v: 0, upright: false, angle: 0, joy: false }];
 // 조이콘 기울기 → 핸들 (-1 왼쪽 ~ +1 오른쪽). 긴 축(X, 어깨 버튼 쪽 +)이 수평에서 기운 각도로 봄
 //  R을 가로로 쥐면 어깨 쪽이 오른쪽 → 오른쪽으로 꺾으면 X가 아래로(가속도 x < 0). L은 반대
 function joySteer(p, jc) {
   const a = jc.accel, an = Math.hypot(a.x, a.y, a.z), st = tilt[p];
-  if (jc.kind === 'pro') {   // 프로콘은 왼쪽 스틱
-    const x = jc.stick ? (jc.stick.x - 2048) / 1400 : 0;
-    return Math.abs(x) < 0.15 ? 0 : clamp(x, -1, 1);
-  }
   if (jc.stick && jc.stick.y > 200 && jc.stick.y < 3900) {   // 가로로 쥔 조이콘 스틱도 핸들로 (세게 밀었을 때만: 가운데 값이 조이콘마다 조금 달라서)
     const y = (jc.stick.y - 2048) / 1300 * (jc.kind === 'L' ? -1 : 1);   // 스틱 방향은 정해져 있어서 '핸들 방향 반대로'와 상관없음
     if (Math.abs(y) > 0.5) return clamp(y, -1, 1);
@@ -2119,7 +2113,7 @@ function inHand(jc, now) {
   if (jc.hold || stick || Math.hypot(jc.w.x, jc.w.y, jc.w.z) > 0.05) jc.handT = now;   // 약 3도/초 (자이로 영점을 뺀 값)
   return now - (jc.handT === undefined ? -9 : jc.handT) < 3;
 }
-const padPrev = {}, padSel = {}, padSlot = {};   // padSlot: 패드 번호 → 선수. 다른 패드가 빠져도 자리가 안 바뀜
+const padPrev = {}, padSel = {};
 const tiltSel = [{ dir: 0, at: 0 }, { dir: 0, at: 0 }];
 function readInputs(t) {
   const out = [0, 1].map(() => ({ steer: 0, gas: false, brake: false, drift: false, item: false, swap: false, joySteer: null }));
@@ -2165,33 +2159,16 @@ function readInputs(t) {
     }
   }
 }
-// 패드 자리: 다른 패드도 조이콘도 안 쓰는 자리로 (조이콘 P1 + 패드 하나면 패드는 P2). 한번 정하면 그대로
-function padSlotFor(gp) {
-  const others = Object.keys(padSlot).filter(k => k !== String(gp.index)).map(k => padSlot[k]);
-  const joy = JC.list.filter(j => j.ok).map(j => j.player), cur = padSlot[gp.index];
-  if (cur != null && !joy.includes(cur)) return cur;
-  const free = [0, 1].find(p => !others.includes(p) && !joy.includes(p));
-  if (free !== undefined) return free;
-  return cur != null ? cur : !others.includes(0) ? 0 : !others.includes(1) ? 1 : gp.index % 2;
-}
+// 게임패드: 어떤 패드든 shared/pads.js가 같은 모양(0 A · 1 B · 2 X · 3 Y …)으로 바꿔 주고 P1·P2 자리도 정함
 function pollGamepads(out) {
-  if (!navigator.getGamepads) return;
-  let pads; try { pads = navigator.getGamepads() || []; } catch (e) { return; }
-  const live = pads.filter(gp => gp && gp.connected && !(JC.supported && /057e|joy-con|pro controller|nintendo/i.test(gp.id)));   // PC에선 조이콘은 WebHID로 받음
-  for (const k in padSlot) if (!live.some(gp => String(gp.index) === k)) delete padSlot[k];
-  game.padCount = 0;
+  const live = PADS.live();
   for (const gp of live) {
-    padSlot[gp.index] = padSlotFor(gp);
-    const pi = settings.mode === '1p' ? 0 : padSlot[gp.index];
-    game.padCount++;
-    const now = gp.buttons.map(b => b.pressed || b.value > 0.5);
-    const prev = padPrev[gp.index] || [];
-    const rise = i => !!now[i] && !prev[i];
+    const pi = gp.player, now = gp.buttons.map(b => b.pressed), prev = padPrev[gp.index] || [], ax = gp.axes[0];
+    const rise = i => now[i] && !prev[i];
     padPrev[gp.index] = now;
-    if (window.Nolja.couch && window.Nolja.couch.pad(gp)) continue;   // 메뉴에서 칸을 고르는 중 (shared/couch.js)
-    const std = gp.mapping === 'standard', ax = gp.axes && gp.axes.length ? gp.axes[0] : 0;
+    if (COUCH && COUCH.pad(gp)) continue;   // 메뉴에서 칸을 고르는 중 (shared/couch.js)
     if (selectOpen()) {
-      const left = (std && !!now[14]) || ax < -0.6, right = (std && !!now[15]) || ax > 0.6;
+      const left = now[14] || ax < -0.6, right = now[15] || ax > 0.6;
       const st = padSel[gp.index] || (padSel[gp.index] = { l: false, r: false });
       if (left && !st.l) selMove(pi, -1);
       if (right && !st.r) selMove(pi, 1);
@@ -2203,12 +2180,9 @@ function pollGamepads(out) {
     if (rise(9) && racingNow() && !game.paused) { pause(); continue; }
     if ((rise(0) || rise(9)) && (menuOpen() || resultOpen() || game.paused)) { onConfirm(); continue; }
     const c = out[pi];
-    let st = Math.abs(ax) > 0.15 ? (ax - Math.sign(ax) * 0.15) / 0.85 : 0;
-    if (std && now[14]) st = -1;
-    if (std && now[15]) st = 1;
-    c.steer += st;
-    if (std) { c.gas = c.gas || !!(now[0] || now[7]); c.brake = c.brake || !!(now[1] || now[6]); c.drift = c.drift || !!(now[5] || now[2]); c.item = c.item || !!(now[4] || now[3]); c.swap = c.swap || !!(now[12] || now[13] || now[8]); }
-    else { c.gas = c.gas || !!now[0]; c.brake = c.brake || !!now[1]; c.drift = c.drift || !!now[2]; c.item = c.item || !!now[3]; }
+    c.steer += now[14] ? -1 : now[15] ? 1 : Math.abs(ax) > 0.15 ? (ax - Math.sign(ax) * 0.15) / 0.85 : 0;
+    c.gas = c.gas || now[0] || now[7]; c.brake = c.brake || now[1] || now[6]; c.drift = c.drift || now[5] || now[2]; c.item = c.item || now[4] || now[3];
+    c.swap = c.swap || now[12] || now[13] || now[8] || (gp.joy && now[10]);   // 가로로 쥔 조이콘은 스틱 누르기로 바꿈
   }
 }
 window.addEventListener('keydown', e => {
@@ -2391,7 +2365,7 @@ function showResult() {
   $('btnAgain').innerHTML = mid ? `다음 코스 · ${next.name} <span aria-hidden="true">→</span>` : `${gp.on ? '그랑프리 다시!' : '한 판 더!'} <span aria-hidden="true">↗</span>`;
   $('btnReselect').classList.toggle('hidden', mid);
   $('btnMenu').textContent = mid ? '그랑프리 그만두기' : '레이스 설정';
-  $('resHint').textContent = `조이콘 버튼 / Enter = ${mid ? '다음 코스' : gp.on ? '그랑프리 다시' : '다시 달리기'}`;
+  $('resHint').textContent = `${PADS.goText()} = ${mid ? '다음 코스' : gp.on ? '그랑프리 다시' : '다시 달리기'}`;
   $('result').classList.toggle('gp-result', gp.on);
   $('result').classList.remove('hidden');
   A.enginesOff(); A.tempo(1);
@@ -2479,7 +2453,9 @@ function selHint(i) {
     const a = Math.round(tilt[i].angle), side = a > 2 ? `오른쪽 ${a}°` : a < -2 ? `왼쪽 ${-a}°` : '가운데';
     return `핸들 확인: ${side} · 기울여서 고르고, 버튼을 누르면 준비`;
   }
-  return `키보드 ${i === 0 ? 'A·D로 고르고 W' : '←·→로 고르고 ↑'} = 준비 · 게임패드 A`;
+  const pad = PADS.live().find(p => p.player === i);
+  if (pad) return PADS.padHint(pad);
+  return PADS.keyHint(`키보드 ${i === 0 ? 'A·D로 고르고 W' : '←·→로 고르고 ↑'} = 준비`);
 }
 function renderSelect() {
   document.querySelectorAll('#roster .tile').forEach(tl => {
@@ -2508,21 +2484,23 @@ function updateSelectHints() {
 // 아이템 두 칸 순서 바꾸기 버튼 이름 (그 사람이 쓰는 것으로)
 function swapKey(p) {
   if (JC.list.some(j => j.ok && j.player === p)) return '스틱 누르기';
-  if (settings.mode === '1p' ? game.padCount > 0 : Object.values(padSlot).includes(p)) return '십자키 ↑↓';
+  const pad = PADS.live().find(q => q.player === p);
+  if (pad) return pad.joy ? '스틱 누르기' : (PADS.tuned(pad) || {}).W ? '바꾸기 버튼' : '십자키 ↑↓';
   return p === 0 ? 'Q · R' : ', · P';
 }
 function inputLabel(pi) {
   const j = JC.list.find(j => j.player === pi);
   if (j) return j.name;
-  if (settings.mode === '1p' ? game.padCount > 0 : Object.values(padSlot).includes(pi)) return '게임패드';
-  return pi === 0 ? '키보드 W·A·S·D' : '키보드 방향키';
+  const pad = PADS.live().find(q => q.player === pi);
+  if (pad) return pad.name;
+  return PADS.withKeys([], pi === 0 ? '키보드 W·A·S·D' : '키보드 방향키')[0];
 }
 function renderSlots() {
   const el = $('slots'); if (!el) return;
   el.innerHTML = [0, 1].map(pi => {
     const solo = settings.mode === '1p' && pi === 1;
     const jcs = JC.list.filter(j => j.player === pi);
-    const inputs = solo ? ['CPU 5명과 달리기'] : [...jcs.map(j => j.name + (j.err ? ` ⚠ ${j.err}` : j.ok ? ` ✓ ${JC.batteryText(j)}`.trimEnd() : ' (연결 중)')), pi === 0 ? '키보드 W·A·S·D' : '키보드 방향키'];
+    const inputs = solo ? ['CPU 5명과 달리기'] : PADS.withKeys([...jcs.map(j => JC.stateText(j)), ...PADS.labels(pi)], pi === 0 ? '키보드 W·A·S·D' : '키보드 방향키');
     return `<div class="slot"><span class="badge b${pi + 1}">${pi === 0 ? 'P1' : solo ? 'CPU' : 'P2'}</span>
       <div style="flex:1;min-width:0"><div style="font-size:15px">${inputs.join(' · ')}</div>
       <div class="row" style="margin-top:6px;flex-wrap:nowrap"><div class="steer-meter"><i id="m${pi}"></i></div><span id="s${pi}" class="small" style="min-width:150px"></span></div></div></div>`;
@@ -2534,9 +2512,9 @@ function updateSlotMeters() {
   if (realNow() - gfx.infoT > 0.25) { gfx.infoT = realNow(); $('gfxInfo').textContent = gfxInfoText(); }
   for (const pi of [0, 1]) {
     const m = $('m' + pi), s = $('s' + pi); if (!m || !s) continue;
-    const v = tilt[pi].joy ? tilt[pi].v : 0;
+    const pad = tilt[pi].joy ? null : PADS.live().find(q => q.player === pi), v = tilt[pi].joy ? tilt[pi].v : pad ? clamp(pad.axes[0], -1, 1) : 0;
     m.style.left = (50 + v * 46) + '%';
-    let txt = '';
+    let txt = pad ? PADS.pressText(pi) || '버튼을 눌러 보세요' : '';
     if (tilt[pi].joy) txt = tilt[pi].upright ? '가로로 잡아 주세요' : `핸들 ${v > 0.05 ? '오른쪽' : v < -0.05 ? '왼쪽' : '가운데'} ${Math.round(Math.abs(tilt[pi].angle))}°`;
     if (s.textContent !== txt) s.textContent = txt;
   }
@@ -2588,7 +2566,7 @@ function toggleFull() {
     if (document.fullscreenElement) document.exitFullscreen();
     else {
       const p = document.documentElement.requestFullscreen();
-      if (p && p.then && navigator.keyboard && navigator.keyboard.lock) p.then(() => navigator.keyboard.lock()).catch(() => {});   // Ctrl+W 같은 브라우저 단축키도 게임 키로 (Esc는 길게 눌러야 전체화면이 풀림)
+      if (p && p.then) p.then(() => navigator.keyboard && navigator.keyboard.lock && navigator.keyboard.lock()).catch(() => {});   // Ctrl+W 같은 브라우저 단축키도 게임 키로 (Esc는 길게 눌러야 전체화면이 풀림)
     }
   } catch (e) { /* 무시 */ }
 }
@@ -2603,7 +2581,7 @@ const Q = {
   low:    { label: '낮음', maxW: 1280, aa: false },
   lowest: { label: '최저', maxW: 960,  aa: false },
 };
-const gfx = { level: 'mid', autoLevel: 'mid', locked: false, pending: null, prevFps: 0,
+const gfx = { level: 'mid', autoLevel: PADS.tv ? 'low' : 'mid', locked: false, pending: null, prevFps: 0,
   acc: 0, frames: 0, dispAcc: 0, dispFrames: 0, dispFps: 0, ignoreUntil: 0, note: '', toast: null, lastReal: 0, infoT: 0 };
 const hud = $('hud'), hctx = hud.getContext('2d');
 const levelFor = q => q === 'auto' ? gfx.autoLevel : Q[q] ? q : 'lowest';   // 테니스의 '2D'는 카트에선 '최저'
@@ -2626,7 +2604,8 @@ function resize(force) {
     const top = panel.getBoundingClientRect().top - 8;
     if (top > 100) G3.resultFraming = { height: top / cssH, center: top / (2 * cssH) };
   }
-  const dpr = window.devicePixelRatio || 1;
+  const grown = stage && stage.getBoundingClientRect && stage.clientWidth ? stage.getBoundingClientRect().width / stage.clientWidth : 1;   // TV에서 메뉴를 키웠으면 미리 보기도 그만큼 또렷하게
+  const dpr = (window.devicePixelRatio || 1) * clamp(grown || 1, 1, 2);
   const pr = Math.max(0.25, Math.min(dpr, lv.maxW / cssW));   // 4K 화면이어도 렌더 해상도는 상한까지만
   if (force !== true && G3.cssW === cssW && G3.cssH === cssH && G3.pr === pr) return;   // 크기가 그대로면 그대로 (일시정지·재개 때 카메라가 튀고 HUD가 지워지지 않게)
   hud.width = Math.max(1, Math.round(cssW * pr)); hud.height = Math.max(1, Math.round(cssH * pr));
@@ -2657,7 +2636,9 @@ function showToast(text) { gfx.toast = { text, t: realNow() }; }
 // 자동 모드: 경주 중 2.5초마다 fps를 재서 47 미만이면 한 단계씩 낮춤
 const AUTO_ORDER = ['mid', 'low', 'lowest'];
 function trackPerf(dt) {
-  if (!(dt > 0 && dt < 0.25)) return;
+  if (!(dt > 0 && dt < 1)) return;   // 1초 넘게 비면 다른 탭에 갔다 온 것
+  gfx.stall = dt >= 0.25 ? (gfx.stall || 0) + 1 : 0;
+  if (gfx.stall && gfx.stall < 4) return;   // 불러오다 한두 번 멈칫한 건 빼고, 줄곧 4fps 아래면 재서 낮춤
   gfx.dispAcc += dt; gfx.dispFrames++;
   if (gfx.dispAcc >= 0.5) { gfx.dispFps = gfx.dispFrames / gfx.dispAcc; gfx.dispAcc = 0; gfx.dispFrames = 0; }
   const playing = racingNow() && !game.paused;
@@ -5788,7 +5769,7 @@ function drawView(g, r, p, cs, two, t) {
   }
   if (game.state === 'countdown' || t - game.goT < 1) {   // 위쪽 가운데 일시정지 버튼 아래
     startLights(g, r.x + r.w / 2, by + 46 * u, u, t);
-    if (gp.on || game.randomRace) gpBanner(g, r.x + r.w / 2, by + 128 * u, u, t);
+    if (gp.on || game.randomRace) { if (two) gpBanner(g, r.x + r.w / 2 - 277 * u, by + 49 * u, u, t); else gpBanner(g, r.x + r.w / 2, by + 128 * u, u, t); }   // 나눈 화면은 낮아서 신호등 왼쪽에 (아래에 두면 큰 숫자가 가림)
   }
   if (game.cutoffAt && !k.finished && game.state === 'race') {   // 시간 제한 마지막 10초
     const left = Math.ceil(game.cutoffAt - t);
@@ -5830,10 +5811,11 @@ function proj(cam, x, y, z, r) {
   if (Math.abs(K.w.x) > 1.1 || Math.abs(K.w.y) > 1.1) return null;
   return { x: r.x + (K.w.x + 1) / 2 * r.w, y: r.y + (1 - K.w.y) / 2 * r.h };
 }
-function drawMinimap(g, W, Hh, two) {   // 둘이 달릴 때는 구분선을 덮는 작은 공유 지도.
+function drawMinimap(g, W, Hh, two) {   // 둘이 달릴 때는 구분선에 걸친 작은 공유 지도: 가운데는 P1 카트와 P2 신호등 자리라서 오른쪽 기록 칸 옆에
+  const v = Math.min(W / 1920, Hh / 2 / 620);   // 나눈 화면의 글자 배율 (drawView와 같음)
   const u = Math.min(W / 1920, Hh / 1080), mw = (two ? 190 : 242) * u, mh = mw * MAP.h / MAP.w;
   const pw = mw + 44 * u, ph = mh + 66 * u;
-  const px = two ? W / 2 - pw / 2 : 28 * u, py = two ? Hh / 2 - ph / 2 : Hh - ph - 28 * u;
+  const px = two ? W - (28 + 350) * v - 16 * u - pw : 28 * u, py = two ? Hh / 2 - ph / 2 : Hh - ph - 28 * u;
   const x0 = px + 22 * u, y0 = py + 43 * u;
   g.save(); g.textAlign = 'left'; g.textBaseline = 'middle';
   hudPanel(g, px, py, pw, ph, u);
@@ -5937,7 +5919,7 @@ function bindMenu() {
     b.onclick = () => {
       settings.quality = b.dataset.q; saveSettings();
       gfx.locked = false; gfx.pending = null; gfx.note = '';
-      if (settings.quality === 'auto') gfx.autoLevel = 'mid';
+      if (settings.quality === 'auto') gfx.autoLevel = PADS.tv ? 'low' : 'mid';
       applyQuality(levelFor(settings.quality));
       syncMenu();
     };
@@ -5994,7 +5976,7 @@ if (settings.quality !== 'auto' && !Q[settings.quality]) gfx.note = '테니스�
 applyQuality(levelFor(settings.quality));
 drawKartArt();
 syncMenu();
-if (!JC.supported) showWarn('이 브라우저는 조이콘 직접 연결을 지원하지 않아요. PC의 크롬이나 엣지로 열어주세요. (키보드·게임패드는 사용 가능)');
+if (!JC.supported) showWarn(PADS.noHidText());
 else if (location.protocol === 'file:') showWarn('파일로 열면 조이콘 연결이 막혀요. 키보드 테스트는 OK — 조이콘은 인터넷 주소나 start-game.bat으로 열어주세요.');
 assignJoyCons();
 JC.start();

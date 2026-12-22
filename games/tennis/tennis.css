@@ -1,5 +1,5 @@
 /* Tennis stage only; the lobby, roster and dialogs come from shared/lobby.css. */
-#courtStage { position: fixed; inset: 0; overflow: hidden; background: #a5c6b6; }
-#gl, #hud { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#courtStage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; background: #a5c6b6; }
+#gl, #hud { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; }
 #hud { pointer-events: none; }
-.court-preview #courtStage { position: absolute; inset: 0; }
+.court-preview #courtStage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }

@@ -2,7 +2,7 @@
 // 데모·대전·캐릭터 선택·조이콘 입력·그래픽 자동 조절을 확인.  실행: node tools/test_tennis.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..');
-const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/characters.js', 'games/tennis/tennis.js'];
+const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/pads.js', 'shared/characters.js', 'games/tennis/tennis.js'];
 const scripts = files.map(f => fs.readFileSync(path.join(root, f), 'utf8'));
 for (const s of scripts) new vm.Script(s);
 console.log('문법 OK');
@@ -313,6 +313,9 @@ ST.toMenu(); ST.openSelect();
 const btn = p => ({ pressed: p, value: p ? 1 : 0 });
 const pad = on => ({ connected: true, index: 0, id: 'Xbox Wireless Controller', mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => btn(on.includes(i))) });
 const c0 = ST.settings.chars[0];
+pads = [pad([15])]; step(1 / 60, { render: false });
+assert(ST.settings.chars[0] === c0, '패드를 깨운 첫 누름은 아무것도 안 함 (브라우저는 버튼을 눌러야 패드를 보여 줌)');
+pads = [pad([])]; step(1 / 60, { render: false });
 pads = [pad([15])]; step(1 / 60, { render: false }); pads = [pad([])]; step(1 / 60, { render: false });
 assert(ST.settings.chars[0] === (c0 + 1) % charCount, '게임패드 → 방향키로 캐릭터 바꾸기');
 pads = [pad([0])]; step(1 / 60, { render: false }); pads = [];
@@ -344,7 +347,12 @@ assert(ST.sel[0].ready, '게임패드 A → 준비');
   press(B.MINUS);
   assert(G.paused, '조이콘 − 도 일시정지');
   ST.resume();
-  pads = [pad([9])]; step(1 / 60, { render: false }); pads = [];
+  // 어깨 버튼: 왼쪽(LB·LT) 살살 · 오른쪽(RB·RT) 세게 (TV에서는 A·B 대신 이것만으로도 칠 수 있게)
+  for (const [i, want, name] of [[4, 0.12, 'LB 살살'], [6, 0.12, 'LT 살살'], [5, 0.92, 'RB 세게'], [7, 0.92, 'RT 세게']]) {
+    pads = [pad([])]; step(1 / 60, { render: false }); ST.players[0].lastPow = -1; pads = [pad([i])]; step(1 / 60, { render: false });
+    assert(ST.players[0].lastPow === want, '게임패드 ' + name);
+  }
+  pads = [pad([])]; step(1 / 60, { render: false }); pads = [pad([9])]; step(1 / 60, { render: false }); pads = [];
   assert(G.paused, '게임패드 Start = 일시정지');
   ST.resume();
   el('result').classList.remove('hidden'); G.state = 'matchEnd'; G.stateT = ST.T();
@@ -732,6 +740,11 @@ const finishChecks = () => {
   assert(slots() === 'B:P1 A2:P2', 'P1 ↔ P2 바꾸기');
   J.swapped = false; J.assign();
   assert(slots() === 'B:P2 A2:P1', '다시 바꾸면 원래대로');
+  // 둘 다 잠들었다가 P2 것이 먼저 깨도 P1·P2가 안 뒤바뀜 (조이콘은 L·R로 알아봄)
+  J.list.length = 0; const kind = (name, pid) => Object.assign(dev(name), { productId: pid });
+  const a1 = kind('왼', 0x2006), b1 = kind('오', 0x2007); hid.connect({ device: a1 }); hid.connect({ device: b1 });
+  hid.disconnect({ device: a1 }); hid.disconnect({ device: b1 }); hid.connect({ device: kind('오', 0x2007) }); hid.connect({ device: kind('왼', 0x2006) });
+  assert(slots() === '오:P2 왼:P1', `둘 다 끊겼다 P2 것이 먼저 돌아와도 원래 자리 (${slots()})`);
   J.list.length = 0; hid.pick = [dev('X', true)];
   const r = await J.connect();
   assert(!r.ok && /열기 실패/.test(r.error) && J.list.length === 0, '조이콘을 못 열면 오류를 알려주고 목록에서 빠져 다시 연결할 수 있음');

@@ -1,10 +1,10 @@
-// 소파 조작 테스트: 가짜 조이콘·게임패드·화면 요소로 메뉴 고르기와 알림을 확인 (shared/joycon.js + shared/couch.js)
+// 소파 조작 테스트: 가짜 조이콘·게임패드·키보드·화면 요소로 메뉴 고르기와 알림을 확인 (shared/joycon.js + pads.js + couch.js). TV는 tools/test_tv.js
 //  실행: node tools/test_couch.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..');
 let now = 1.0, ticks = null;
 const docEvents = {}, winEvents = {};
-const fire = (map, type, e) => { for (const f of map[type] || []) f(e); };
+const fire = (map, type, e) => { if (type === 'keydown' || type === 'pointerdown') touched = everTouched = true; for (const f of map[type] || []) f(e); };
 function classes() { const c = new Set(); return { add: x => c.add(x), remove: x => c.delete(x), contains: x => c.has(x) }; }
 function mkEl(sel, rect, opt = {}) {
   const e = Object.assign({ sel, clicks: 0, disabled: false, tabIndex: 0, classList: classes(), kids: [], events: [],
@@ -22,17 +22,23 @@ function layerEl(kids) {
   e.scrollHeight = 2000; e.clientHeight = 800; e.scrolled = 0; e.scrollBy = o => { e.scrolled += o.top; }; e.parentElement = null;
   return e;
 }
-const doc = { activeElement: null, hidden: false, body: { appendChild: n => { doc.kids.push(n); } }, kids: [],
+const rootClass = classes(); rootClass.toggle = (k, on) => (on ? rootClass.add(k) : rootClass.remove(k));
+const doc = { activeElement: null, hidden: false, documentElement: { classList: rootClass }, body: { appendChild: n => { doc.kids.push(n); } }, kids: [],
   getElementById: id => doc.kids.find(k => k.id === id) || null,
   createElement: () => { const n = { kids: [], classList: classes(), setAttribute() {}, appendChild(c) { n.kids.push(c); n.children = n.kids; c.remove = () => { n.kids.splice(n.kids.indexOf(c), 1); }; }, children: [] }; return n; },
   addEventListener: (t, f) => { (docEvents[t] = docEvents[t] || []).push(f); } };
-let gamepads = [];
+// 가짜 방문 기록: 사람이 누른 적 없이(손 안 댄 채) 넣은 기록은 진짜 브라우저처럼 뒤로 가기가 건너뜀
+let gamepads = [], wakes = [], hist = [{ state: null, touched: true }], at = 0, left = 0, touched = false, everTouched = false;
+const history = { get state() { return hist[at].state; }, pushState: s => { hist.length = at + 1; hist.push({ state: s, touched }); at++; },
+  back() { let i = at - 1; if (at > 0 && !hist[at].touched) i = -1; if (i < 0) { left++; return; } at = i; touched = false; fire(winEvents, 'popstate', {}); },
+  go(n) { if (at + n < hist.length) { at += n; fire(winEvents, 'popstate', {}); } } };
+const wakeLock = { request: async () => { const l = { released: false, on: {}, addEventListener: (t, f) => { l.on[t] = f; }, release: async () => { l.released = true; if (l.on.release) l.on.release(); } }; wakes.push(l); return l; } };
 const sandbox = { console, Math, performance: { now: () => now * 1000 }, document: doc, Event: class { constructor(t) { this.type = t; } },
-  navigator: { getGamepads: () => gamepads }, getComputedStyle: () => ({ overflowY: 'auto' }),
+  history, navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130', wakeLock, userActivation: { get hasBeenActive() { return everTouched; } }, getGamepads: () => gamepads }, getComputedStyle: () => ({ overflowY: 'auto' }),
   setTimeout: () => 0, setInterval: f => { ticks = f; return 0; }, addEventListener: (t, f) => { (winEvents[t] = winEvents[t] || []).push(f); } };
 sandbox.window = sandbox; sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
-for (const f of ['shared/joycon.js', 'shared/couch.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), sandbox);
+for (const f of ['shared/joycon.js', 'shared/pads.js', 'shared/couch.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), sandbox);
 const J = sandbox.Nolja.joycon, C = sandbox.Nolja.couch, B = J.BTN;
 console.log('문법 OK');
 let pass = 0, fail = 0;
@@ -77,9 +83,6 @@ console.log('\n[1] 쥔 방향과 자리');
   assert(J.sideways(R), '카트(가로가 기본): 눕혀 쥐어도 가로');
   report(R, { acc: UP }); assert(!J.sideways(R), '카트: 세로로 세우면 세로');
   J.wheel = false;
-  const P = { kind: 'pro', accel: { x: 0, y: 0, z: 1 } };
-  f = J.faceOf(P, B.LEFT); assert(f.dir === 'left' && !f.ok, '프로콘: 방향키 = 칸 옮기기');
-  f = J.faceOf(P, B.B); assert(f.back, '프로콘: B = 뒤로');
 }
 
 console.log('\n[2] 다음 칸 고르기');
@@ -119,7 +122,7 @@ const resultKids = [mkEl('#again', box(100, 300)), mkEl('#back', box(300, 300))]
 const dlgClose = mkEl('#close', box(800, 10)), dlg = layerEl([dlgClose]);
 const state = { menu: true, pause: false, result: false, wait: false }, seen = [], lost = [];
 J.on('buttons', (pi, m) => seen.push(m));
-C.attach({ skip: '#btnFull', tick: () => { state.ticks = (state.ticks || 0) + 1; }, lost: jc => lost.push(jc),
+C.attach({ skip: '#btnFull', playing: () => !!state.play, leave: () => { if (!state.play) return false; state.left = (state.left || 0) + 1; return true; }, tick: () => { state.ticks = (state.ticks || 0) + 1; }, lost: jc => lost.push(jc),
   layers: [{ el: dlg, on: () => !!dlg.open, dialog: true, auto: true }, { el: pause, on: () => state.pause, first: '#resume', back: '#resume', auto: true }, { el: result, on: () => state.result, first: '#again', back: '#back', auto: true, wait: () => state.wait }, { el: menu, on: () => state.menu, first: '#btnStart' }] });
 const jc = newJc('R');
 J.list.push(jc);
@@ -206,15 +209,18 @@ console.log('\n[6] 마우스 · 키보드로 돌아오면');
 
 console.log('\n[7] 게임패드');
 {
+  J.list.length = 0;
   const P = { index: 0, id: 'Xbox', connected: true, mapping: 'standard', axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
-  const tap = i => { P.buttons[i].pressed = true; const r = C.pad(P); P.buttons[i].pressed = false; C.pad(P); return r; };
+  const pad = () => C.pad(sandbox.Nolja.pads.live()[0]);
+  const tap = i => { P.buttons[i].pressed = true; const r = pad(); P.buttons[i].pressed = false; pad(); return r; };
+  gamepads = [P];
   assert(!tap(0), '고른 칸이 없으면 A는 게임으로');
   assert(tap(12) && C.current() === slider, '십자키: 칸이 보임 (이 화면에서 마지막에 고른 칸부터)');
-  P.axes = [0, 1]; now += 0.05; C.pad(P); P.axes = [0, 0]; C.pad(P);
+  P.axes = [0, 1]; now += 0.05; pad(); P.axes = [0, 0]; pad();
   assert(C.current() === slider, '왼쪽 스틱 아래: 더 갈 칸이 없으면 그대로');
   P.axes = [0, -1]; now += 0.05;
-  assert(C.pad(P) && C.current() === start, '왼쪽 스틱 위: 다음 칸');
-  P.axes = [0, 0]; C.pad(P);
+  assert(pad() && C.current() === start, '왼쪽 스틱 위: 다음 칸');
+  P.axes = [0, 0]; pad();
   const n0 = start.clicks;
   assert(tap(0) && start.clicks === n0 + 1, 'A = 누르기');
   assert(tap(1) && !C.current(), 'B = 뒤로');
@@ -222,6 +228,72 @@ console.log('\n[7] 게임패드');
   tick();
   assert(!tap(0), '경기 중(메뉴 없음)엔 아무것도 안 건드림');
   state.menu = true;
+  // 쓰던 패드가 빠지면 알리고 일시정지
+  P.buttons[0].pressed = true; tick(); P.buttons[0].pressed = false; lost.length = 0;
+  gamepads = []; tick();
+  assert(lost.length === 1 && doc.getElementById('couchToasts').kids.some(x => x.textContent.includes('Xbox') || x.textContent.includes('엑스박스 패드 연결이 끊겼어요')), '쓰던 패드가 끊기면 게임에 알리고(일시정지) 화면에 알림');
+  gamepads = [P]; tick();
+  assert(doc.getElementById('couchToasts').kids.some(x => x.textContent.includes('엑스박스 패드 다시 연결됐어요')), '돌아오면 알림');
+  doc.getElementById('couchToasts').kids.length = 0; J.list.push(jc);
+}
+
+console.log('\n[7-1] 키보드 · TV 리모컨');
+{
+  const key = (k, extra = {}) => { const e = { key: k, code: k, keyCode: 0, target: { matches: () => false }, stopped: false, prevented: false, preventDefault() { e.prevented = true; }, stopImmediatePropagation() { e.stopped = true; }, ...extra }; fire(winEvents, 'keydown', e); return e; };
+  fire(winEvents, 'pointerdown', {}); now += 1; tick();
+  let e = key('ArrowUp');
+  assert(e.stopped && C.current(), '방향키로도 칸이 보임 (게임엔 안 감)');
+  const was = C.current(); key('ArrowUp'); assert(C.current() !== was, '방향키로 옮김');
+  const n1 = C.current().clicks; e = key('Enter'); assert(e.stopped && C.current().clicks === n1 + 1, 'Enter(리모컨 확인) = 고른 칸 누르기');
+  key('Enter', { repeat: true }); assert(C.current().clicks === n1 + 1, '꾹 눌러도 한 번만');
+  e = key('KeyA'); assert(!e.stopped, '다른 키는 게임으로');
+  e = key('ArrowLeft', { target: { matches: s => s.includes('range') && !s.includes(':not') } }); assert(!e.stopped, '슬라이더 위의 좌우는 브라우저가 움직임');
+  // PC에서는 패드와 키보드가 따로라서, 패드를 누르고 있어도 키가 그대로 먹힘 (TV는 test_tv.js)
+  gamepads[0].buttons[5].pressed = true; tick(); const c2 = C.current(), n2 = c2.clicks; key('Enter'); assert(c2.clicks === n2 + 1, 'PC: 패드를 누르고 있어도 키보드는 그대로'); gamepads[0].buttons[5].pressed = false; tick();
+  state.menu = false; tick();
+  e = key('ArrowDown'); assert(!e.stopped, '경기 중엔 방향키가 게임으로');
+}
+
+console.log('\n[7-0] 접힌 칸 · 기다리는 동안');
+{
+  // 접힌 '설정' 칸 안의 슬라이더·버튼은 크기가 남아 있어도 안 고름 (제목은 고름)
+  const det = {}, title = mkEl('summary', box(300, 520)), inside = mkEl('#hiddenOpt', box(300, 560)), old = menu.kids;
+  title.parentElement = det; title.tagName = 'SUMMARY'; inside.parentElement = det; title.closest = inside.closest = s => (s.includes('details') && !det.open ? det : null);
+  menu.kids = [start, title, inside]; state.menu = true; fire(winEvents, 'pointerdown', {}); tick();
+  const key = k => fire(winEvents, 'keydown', { key: k, code: k, target: { matches: () => false }, preventDefault() {}, stopImmediatePropagation() {} });
+  key('ArrowDown'); key('ArrowDown'); assert(C.current() === title, '접힌 칸은 제목까지');
+  key('ArrowDown'); assert(C.current() === title, '접힌 칸 안은 안 고름 (안 보이는 설정이 바뀌지 않게)');
+  det.open = true; key('ArrowDown'); assert(C.current() === inside, '펼치면 고름');
+  menu.kids = old; fire(winEvents, 'pointerdown', {}); tick();
+  state.menu = false; state.result = true; state.wait = true; tick();
+  gamepads[0].buttons[9].pressed = true; assert(C.pad(sandbox.Nolja.pads.live()[0]) === true, '기다리는 동안엔 시작 버튼도 게임으로 안 넘김');
+  gamepads[0].buttons[9].pressed = false; C.pad(sandbox.Nolja.pads.live()[0]);
+  state.wait = false; state.result = false; state.menu = true; tick();
+}
+
+console.log('\n[7-2] 뒤로 가기');
+{
+  const back = () => { const e = { key: 'XF86Back', keyCode: 10009, target: { matches: () => false }, preventDefault() { e.p = true; }, stopImmediatePropagation() {} }; fire(winEvents, 'keydown', e); return e.p; };
+  assert(hist.length === 2 && at === 1 && history.state.nolja === 1, '조작을 시작하면 뒤로 가기를 받을 자리를 만들어 둠');
+  state.menu = false; state.play = true; tick(); state.left = 0;
+  assert(back() && state.left === 1, '경기 중 리모컨 뒤로 = 일시정지 (페이지가 안 사라짐)');
+  history.back(); assert(state.left === 2 && hist.length === 2 && !left, '브라우저 뒤로 가기도 일시정지');
+  history.back(); assert(state.left === 3 && at === 1 && !left, '손 안 대고 또 뒤로 가도 (패드만 쓰면 브라우저는 손댄 줄 모름) 페이지에 남음');
+  state.pause = true; tick(); const n = pauseKids[0].clicks;
+  history.back(); assert(pauseKids[0].clicks === n + 1 && hist.length === 2, '일시정지 화면에서 뒤로 = 계속하기');
+  state.pause = false; state.result = true; state.wait = true; tick();
+  const m = resultKids[1].clicks; history.back();
+  assert(resultKids[1].clicks === m && hist.length === 2 && !left, '결과가 막 떴을 때 뒤로를 연타해도 페이지에 남음');
+  state.wait = false; state.result = false; tick(); state.left = 0;
+  state.play = false; state.menu = true; tick();
+  history.back(); assert(left === 1 && at === 0, '메뉴에서 뒤로 = 정말 나감 (홈으로)');
+  // 패드만 쓰는 집: 키·클릭이 한 번도 없어도 (크롬은 패드 버튼도 사람이 누른 것으로 침)
+  tick(); assert(hist.length === 2 && at === 0, '나가는 중엔 표시를 새로 안 넣음 (나가기가 취소되지 않게)');
+  now += 3; hist.length = 1; everTouched = false; touched = false; tick(); assert(hist.length === 1, '아직 아무도 안 눌렀으면 안 넣음 (브라우저가 인정 안 함)');
+  everTouched = touched = true; gamepads[0].buttons[5].pressed = true; C.pad(sandbox.Nolja.pads.live()[0]); gamepads[0].buttons[5].pressed = false; C.pad(sandbox.Nolja.pads.live()[0]); tick(); assert(hist.length === 2 && at === 1, '패드 버튼만 눌러도 뒤로 가기를 받을 자리를 만듦');
+  state.menu = false; state.play = true; state.left = 0; tick(); history.back(); assert(state.left === 1 && at === 1 && left === 1, '패드만 쓰다가 리모컨 뒤로 = 일시정지');
+  state.play = false; state.menu = true; tick(); history.back(); left = 1; now += 3;
+  fire(winEvents, 'pointerdown', {});
 }
 
 console.log('\n[8] 배터리 · 끊김 알림');
@@ -243,7 +315,7 @@ console.log('\n[8] 배터리 · 끊김 알림');
   report(j2, { acc: UP, bat: 9 });
   assert(J.batteryText(j2) === '충전 중', '충전하면 다시 셈');
   const handlers = J.handlers;
-  handlers.lost(jc);
+  lost.length = 0; handlers.lost(jc);
   assert(lost[0] === jc && toasts().some(t => t.includes('연결이 끊겼어요')), '끊기면 게임에 알리고(일시정지) 화면에 알림');
   handlers.found(j2);
   assert(!toasts().some(t => t.includes('다시 연결')), '처음 연결은 조용히');
@@ -258,5 +330,38 @@ console.log('\n[8] 배터리 · 끊김 알림');
   assert(toasts().length === n2 + 1 || toasts().filter(t => t.includes('P1 조이콘 (R) 연결이')).length === 1, '같은 글은 겹쳐 안 띄움');
 }
 
-console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);
-process.exitCode = fail ? 1 : 0;
+console.log('\n[9] 소식이 끊긴 조이콘 (브라우저가 끊김을 안 알려 줄 때)');
+{
+  const q = newJc('R'); q.key = 'R9'; q.name = '조이콘 (R)'; q.device = { opened: false }; J.list.length = 0; J.list.push(q); lost.length = 0;
+  report(q, { acc: UP }); now += 5; J.checkQuiet();
+  assert(!q.quiet && !lost.length, '한 번 늦은 건 넘어감 (화면이 잠깐 멈췄던 것일 수 있어서)');
+  now += 2; J.checkQuiet();
+  assert(q.quiet && lost[0] === q && J.stateText(q) === '조이콘 (R) (신호 없음)', '두 번 잇달아 늦으면 끊긴 것으로 보고 일시정지');
+  report(q, { acc: UP }); assert(!q.quiet && J.stateText(q) === '조이콘 (R) ✓ 배터리 가득', '다시 소식이 오면 돌아옴');
+}
+
+async function awake() {
+  console.log('\n[10] 화면 꺼짐 막기 · 커서');
+
+  const settle = () => new Promise(r => setImmediate(r));
+  const on = () => wakes.filter(w => !w.released).length;
+  tick(); await settle();
+  assert(on() === 1, '조작하는 동안 화면이 안 꺼지게 잡아 둠');
+  fire(winEvents, 'pointermove', { movementX: 3 }); tick();
+  assert(!rootClass.contains('couch-nocursor'), '마우스를 움직이면 커서가 보임');
+  now += 4; C.used(); tick();
+  assert(rootClass.contains('couch-nocursor'), '컨트롤러만 쓰면 커서를 숨김');
+  now += 700; tick(); await settle();
+  assert(on() === 0, '메뉴에서 10분 넘게 아무도 안 만지면 놓아 줌');
+  state.menu = false; state.play = true; tick(); await settle();
+  assert(on() === 1, '경기 중이면 조이콘만 휘둘러도 (버튼을 안 눌러도) 계속 켜 둠');
+  now += 5000; tick(); await settle();
+  assert(on() === 1, '오래 해도 계속');
+  wakes[wakes.length - 1].release(); tick(); await settle(); tick(); await settle();
+  assert(on() === 1, '다른 탭에 갔다 와서 풀려도 다시 잡음');
+}
+
+awake().then(() => {
+  console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);
+  process.exitCode = fail ? 1 : 0;
+});

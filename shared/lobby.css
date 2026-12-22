@@ -166,7 +166,7 @@ input[type=checkbox] { accent-color: var(--lavender); height: 17px; width: 17px;
 .club-footer .text-button { font-size: 11px; }
 .footer-signoff { margin-left: auto; font: 8px Arial, sans-serif; letter-spacing: 1.5px; }
 
-.guide-dialog { --dialog-padding: 32px; width: min(640px, calc(100% - 32px)); max-height: calc(100dvh - 40px); overflow: auto; border: 1px solid var(--line); border-radius: 26px; background: var(--paper); color: var(--ink); padding: var(--dialog-padding); box-shadow: 0 25px 100px #302c4c40; }
+.guide-dialog { --dialog-padding: 32px; width: min(640px, calc(100% - 32px)); max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: auto; border: 1px solid var(--line); border-radius: 26px; background: var(--paper); color: var(--ink); padding: var(--dialog-padding); box-shadow: 0 25px 100px #302c4c40; }
 .guide-dialog::backdrop { background: #39344d99; backdrop-filter: blur(5px); }
 .dialog-heading { display: flex; justify-content: space-between; gap: 20px; align-items: center; }
 .dialog-heading h2 { font-size: 27px; letter-spacing: -1px; margin: 10px 0; }
@@ -496,7 +496,7 @@ input[type=checkbox] { accent-color: var(--lavender); height: 17px; width: 17px;
 
 /* The action has its own row, so scrolling options never pass underneath it. */
 @media (min-width: 701px) and (max-height: 850px) {
-  .lobby .match-setup { max-height: calc(100dvh - 180px); min-height: 0; }
+  .lobby .match-setup { max-height: calc(100vh - 180px); max-height: calc(100dvh - 180px); min-height: 0; }
   .lobby .setup-heading { flex-shrink: 0; }
   .lobby .setup-fields { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c5bed4 transparent; padding: 4px 8px 8px; margin: 0 -8px; scroll-padding-block: 12px; }
   .lobby .setup-fields .setup-group { flex-shrink: 0; }

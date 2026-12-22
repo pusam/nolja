@@ -2,7 +2,7 @@
 // 점수 계산·핀 물리·경기 흐름·마지막 프레임·CPU 실력·조이콘·게임패드·범퍼·소리, 메뉴·입력 막 누르기를 확인.  실행: node tools/test_bowling.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..');
-const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/characters.js', 'games/bowling/bowling.js'];
+const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/pads.js', 'shared/characters.js', 'games/bowling/bowling.js'];
 const scripts = files.map(f => fs.readFileSync(path.join(root, f), 'utf8'));
 for (const s of scripts) new vm.Script(s);
 console.log('문법 OK');
@@ -523,6 +523,57 @@ runUntil(() => G.state === 'aim', 14, false);
 padTap(5);
 assert(G.state === 'throw' && G.pow > 0.9, 'RB → 세게 바로 굴리기');
 pads = [];
+
+// ---------- 8-1. 각자 자기 컨트롤러 ----------
+console.log('\n[8-1] 각자 자기 컨트롤러로');
+{
+  const two = [0, 1].map(i => ({ ...pad, index: i, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }));
+  const press = (i, b, sec = 0.05) => { two[i].buttons[b].pressed = true; run(sec, null, false); two[i].buttons[b].pressed = false; run(0.05, null, false); };
+  pads = two;
+  BW.settings.mode = 'family'; BW.settings.count = 2; BW.settings.frames = 3; BW.toMenu(); BW.openSelect(); run(0.05, null, false);
+  press(0, 0); press(1, 0);
+  const [d0, d1] = BW.sel.cards.map(c => c.dev);
+  assert(d0 && d1 && d0 !== d1 && d0.startsWith('pad'), '준비를 누른 패드가 그 사람 것');
+  runUntil(() => G.state === 'aim', 5, false);
+  assert(BW.cur().dev === d0, 'P1 차례');
+  const x0 = BW.cur().x;
+  press(1, 0, 0.3); press(1, 15); two[1].axes[0] = 1; run(0.3, null, false); two[1].axes[0] = 0; press(1, 5);
+  assert(G.state === 'aim' && BW.cur().x === x0, 'P1 차례에 P2 패드로 누르고 밀어도 그대로 (남의 공이 안 굴러감)');
+  press(1, 9); assert(G.paused, '일시정지는 누구나'); press(1, 9);
+  press(0, 5); assert(G.state === 'throw', 'P1 패드로 굴림');
+  for (let i = 0; i < 3 && BW.cur().slot === 0; i++) { runUntil(() => G.state === 'aim', 20, false); if (BW.cur().slot === 0) press(0, 5); }   // 핀이 남으면 한 번 더
+  assert(G.state === 'aim' && BW.cur().dev === d1, 'P2 차례');
+  press(0, 5); assert(G.state === 'aim', 'P2 차례엔 P1 패드가 안 먹힘');
+  pads = [two[0]]; run(0.1, null, false);
+  press(0, 5); assert(G.state === 'throw', 'P2 패드가 빠지면 남은 패드로 이어서');
+  // 하나로 다 준비했으면 (부모가 한꺼번에) 아무 컨트롤러나
+  pads = two; BW.toMenu(); BW.openSelect(); run(0.05, null, false); press(0, 0); press(0, 0);
+  runUntil(() => G.state === 'aim', 5, false);
+  press(1, 5); assert(G.state === 'throw', '하나로 다 준비했으면 다른 패드도 됨 (돌려 쓰기)');
+  // 힘 모으기는 시작한 컨트롤러를 뗄 때만 (기다리는 사람이 키나 버튼을 떼도 안 굴러감)
+  BW.toMenu(); BW.openSelect(); run(0.05, null, false); press(0, 0); press(1, 0);
+  runUntil(() => G.state === 'aim', 5, false);
+  two[0].buttons[0].pressed = true; run(0.2, null, false); assert(G.charge, 'P1이 힘을 모으는 중');
+  for (const f of windowEvents.keyup || []) f({ code: 'Enter' });
+  press(1, 0, 0.1); assert(G.charge && G.state === 'aim', '다른 사람이 키·버튼을 떼도 그대로');
+  two[0].buttons[0].pressed = false; run(0.05, null, false); assert(G.state === 'throw', 'P1이 떼면 굴러감');
+  // 똑같은 패드 둘이 모두 꺼지면 돌아왔을 때 누구 것인지 모름 → 아무거나 되게. 하나만 꺼지면 이름표로 알아봄
+  const same = G.players.map(p => p.dev), keep = same.slice(); G.players[0].dev = 'padSame'; G.players[1].dev = 'padSame#2';
+  BW.devLost(); assert(G.players.every(p => !p.dev), '똑같은 패드가 모두 꺼지면 주인을 잊음 (자기 차례에 못 치는 일이 없게)');
+  G.players.forEach((p, i) => { p.dev = keep[i]; }); BW.devLost(); assert(G.players.every((p, i) => p.dev === keep[i]), '서로 다른 패드는 꺼졌다 켜져도 주인 그대로');
+  // 조이콘 둘
+  pads = []; BW.toMenu();
+  const jj = ['L', 'R'].map(k => ({ ok: true, kind: k, key: k, name: '조이콘 (' + k + ')', player: 0, hold: 0, stick: { x: 2048, y: 2048 }, device: { opened: false } }));
+  JC.list.push(...jj); BW.openSelect(); run(0.05, null, false);
+  JC.handlers.buttons(0, B.PLUS, jj[0]); JC.handlers.buttons(0, B.PLUS, jj[1]);
+  runUntil(() => G.state === 'aim', 5, false);
+  const y0 = BW.cur().x; JC.handlers.buttons(0, B.A, jj[1]);
+  assert(BW.cur().x === y0, '조이콘도: P1 차례에 P2 조이콘 버튼은 안 먹힘');
+  jj[1].hold = B.TRIGGER; run(0.3, null, false); jj[1].hold = 0; run(0.05, null, false);
+  assert(G.state === 'aim', 'P2 조이콘으로 R을 눌렀다 떼도 그대로');
+  JC.handlers.buttons(0, B.A, jj[0]); assert(BW.cur().x > y0, 'P1 조이콘은 됨');
+  JC.list.length = 0; BW.toMenu();
+}
 
 // ---------- 9. 혼자 치기 + CPU 친구 ----------
 console.log('\n[9] 혼자 치기 (CPU 친구)');

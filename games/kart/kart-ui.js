@@ -197,23 +197,37 @@
     }
   }
   new MutationObserver(syncRosterState).observe($('roster'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-  const joycon = window.Nolja.joycon;
+  const joycon = window.Nolja.joycon, pads = window.Nolja.pads, padtune = window.Nolja.padtune;
   const updateSlots = joycon.handlers.change;
   let shownCount = 0;
   function updateConnection() {
-    const count = joycon.list.length;
-    $('connectionStatus').textContent = count ? `조이콘 ${count}개 연결됨 · 가로로 잡고 기울여 보세요. 메뉴는 스틱으로 골라요.` : '키보드만으로도 바로 달릴 수 있어요.';
+    const live = pads.live().length, count = joycon.list.length + live;
+    $('connectionStatus').textContent = pads.status(`조이콘 ${count}개 연결됨 · 가로로 잡고 기울여 보세요. 메뉴는 스틱으로 골라요.`, '키보드만으로도 바로 달릴 수 있어요.');
+    if (padtune) padtune.sync(live);
     $('connectionStatus').closest('.connection-card').classList.toggle('is-connected', count > 0);
     if (count > shownCount) $('controllerDetails').open = true;   // 새로 붙었을 때만 펼침 (배터리가 바뀔 때마다 펼치지 않게)
     shownCount = count;
   }
-  joycon.on('change', () => { if (updateSlots) updateSlots(); updateConnection(); });
+  const pickLine = $('select').querySelector('.selection-subtitle'), usualPick = pickLine.textContent;
+  const refresh = () => { if (updateSlots) updateSlots(); updateConnection(); pickLine.textContent = pads.pickText(usualPick); };
+  joycon.on('change', refresh); pads.on('change', refresh);
+  const playing = pads.busy = () => !game.game.demo && $('select').classList.contains('hidden');   // 경기 중엔 합쳐진 조이콘 나누기를 바꾸지 않음
+  if (pads.tv && !joycon.supported) {   // TV 브라우저: 조이콘 연결 버튼 대신 TV에 패드를 붙이는 법
+    $('btnConnect').classList.add('hidden'); $('controllerTitle').textContent = '패드만 있으면 TV에서 바로';
+    $('controllerDetails').querySelector('.small').textContent = pads.tvHelp('카트는 저절로 달리니까 ZL 브레이크 · R 드리프트 · L 아이템만 쓰면 돼요.');
+  }
   const showWarning = () => { if (!$('hidWarn').classList.contains('hidden')) $('controllerDetails').open = true; };
   new MutationObserver(showWarning).observe($('hidWarn'), { attributes: true, childList: true, characterData: true, subtree: true });
   // 소파에서 컨트롤러만으로: 메뉴·일시정지·결과·창을 스틱과 버튼으로 (shared/couch.js)
   const couch = window.Nolja.couch, audio = window.Nolja.audio, shown = id => () => !$(id).classList.contains('hidden');
   couch.attach({
-    wheel: true, audio, tick: () => audio.tick(), skip: '#btnConnect, #btnFull', lost: () => game.pause(),
+    wheel: true, audio, tick: () => audio.tick(), skip: pads.tv ? '#btnConnect' : '#btnConnect, #btnFull', lost: () => game.pause(),
+    playing,
+    leave: () => {   // TV 리모컨·브라우저의 뒤로 가기: 캐릭터 고르기면 메뉴로, 경기 중이면 일시정지
+      if (!$('select').classList.contains('hidden')) { game.toMenu(); return true; }
+      if (game.game.demo) return false;
+      game.pause(); return true;
+    },
     layers: [
       { el: records, on: () => records.open, dialog: true, auto: true, first: '.record-next' },
       { el: guide, on: () => guide.open, dialog: true, auto: true },

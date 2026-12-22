@@ -2,7 +2,7 @@
 // 트랙·주행·드리프트·아이템·점프·바퀴 수·CPU 완주·조이콘 핸들·소리, 메뉴·입력 막 누르기를 확인.  실행: node tools/test_kart.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..');
-const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/characters.js', 'games/kart/kart.js'];
+const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/pads.js', 'shared/characters.js', 'games/kart/kart.js'];
 const scripts = files.map(f => fs.readFileSync(path.join(root, f), 'utf8'));
 for (const s of scripts) new vm.Script(s);
 console.log('문법 OK');
@@ -381,8 +381,6 @@ KT.settings.flip[0] = true;
 assert(KT.joySteer(0, jcR) > 0.8, "'핸들 방향 반대로'는 기울기에만 (스틱은 그대로)");
 KT.settings.flip[0] = false;
 jcR.stick = { x: 2048, y: 2048 };
-const pro = { ok: true, player: 0, kind: 'pro', accel: { x: 0, y: 0, z: 1 }, hold: 0, stick: { x: 2048 - 1000, y: 2048 } };
-assert(KT.joySteer(0, pro) < -0.6, '프로콘은 왼쪽 스틱');
 // 조이콘을 연결한 것처럼: 기울기 + 버튼이 카트로
 G.only = [me2]; placeK(me2, 30, 0, 15);
 jcR.accel = { x: -deg(20), y: 0, z: Math.cos(20 * Math.PI / 180) }; jcR.hold = B.X | B.SR;
@@ -411,7 +409,7 @@ JC.handlers.buttons(0, B.A, jcR);
 assert(!KT.sel[0].ready, '브레이크 자리 버튼 = 준비 취소');
 JC.list.length = 0;
 pads = [{ index: 0, id: 'Xbox', connected: true, mapping: 'standard', axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }];
-pads[0].buttons[15].pressed = true; run(0.05); pads[0].buttons[15].pressed = false; run(0.05);
+run(0.05); pads[0].buttons[15].pressed = true; run(0.05); pads[0].buttons[15].pressed = false; run(0.05);
 assert(KT.sel[0].idx === (iReady + 1) % KT.CHARS.length, '게임패드 → 다음 캐릭터');
 pads = [];
 
