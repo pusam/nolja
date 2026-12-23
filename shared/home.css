@@ -84,6 +84,8 @@ kbd { font: inherit; border: 1px solid #d9d4e0; border-bottom-width: 2px; border
 .play-steps b { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; background: #e1dbea; color: #665183; font: 700 10px Arial, sans-serif; }
 .controller-note { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin-top: 16px; line-height: 1.7; }
 .controller-note .icon { width: 18px; height: 18px; }
+.check-link { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 44px; margin-top: 12px; padding: 0 18px; border-radius: 13px; background: #fffdf9; font-size: 14px; font-weight: 700; }
+.check-link:hover { color: var(--purple); }
 .plaza-wrap { display: flex; flex-direction: column; align-items: center; }
 .plaza { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; width: 100%; max-width: 570px; padding: 6px; }
 .play-mate { display: flex; justify-content: center; min-width: 0; }

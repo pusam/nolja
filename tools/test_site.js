@@ -3,8 +3,8 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
-const PAGES = ['index.html', 'games/tennis/index.html', 'games/kart/index.html', 'games/bowling/index.html'];
-const SCRIPTS = { 'games/tennis/index.html': ['tennis.js', 'tennis-ui.js'], 'games/kart/index.html': ['kart.js', 'kart-ui.js'], 'games/bowling/index.html': ['bowling.js', 'bowling-ui.js'] };
+const PAGES = ['index.html', 'games/tennis/index.html', 'games/kart/index.html', 'games/bowling/index.html', 'games/check/index.html'];
+const SCRIPTS = { 'games/check/index.html': ['check.js'], 'games/tennis/index.html': ['tennis.js', 'tennis-ui.js'], 'games/kart/index.html': ['kart.js', 'kart-ui.js'], 'games/bowling/index.html': ['bowling.js', 'bowling-ui.js'] };
 let pass = 0, fail = 0;
 function assert(ok, msg) { if (ok) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg); } }
 const deployed = f => f === 'index.html' || f.startsWith('games/') || f.startsWith('shared/');   // tools/minipc-sync.sh가 올리는 자리

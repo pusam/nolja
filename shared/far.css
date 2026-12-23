@@ -38,7 +38,7 @@
 .far .upcoming p { font-size: 17px; }
 .far .soon-label { font-size: 13px; }
 .far .lounge-copy h2 { font-size: 30px; }
-.far .lounge-copy > p:not(.eyebrow), .far .play-steps li, .far .controller-note { font-size: 17px; }
+.far .lounge-copy > p:not(.eyebrow), .far .play-steps li, .far .controller-note, .far .check-link { font-size: 17px; }
 .far .play-steps b { width: 30px; height: 30px; font-size: 14px; }
 .far .site-footer p { font-size: 17px; }
 

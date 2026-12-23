@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f8f7f2">
+<meta name="description" content="이 TV나 PC에서 놀자가 잘 되는지 10초 만에 보는 화면. 그림 · 소리 · 컨트롤러 · 리모컨을 한 번에 확인해요.">
+<title>10초 점검 · 놀자</title>
+<link rel="icon" href="../../shared/icon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="놀자">
+<meta property="og:title" content="10초 점검 · 놀자">
+<meta property="og:description" content="이 TV나 PC에서 놀자가 잘 되는지 10초 만에 보는 화면. 그림 · 소리 · 컨트롤러 · 리모컨을 한 번에 확인해요.">
+<meta property="og:url" content="https://pusam.github.io/nolja/games/check/">
+<meta property="og:image" content="https://pusam.github.io/nolja/shared/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<script src="../../shared/load.js?v=20261224a"></script>
+<script src="../../shared/screen.js?v=20261224a"></script>
+<link rel="stylesheet" href="../../shared/home.css?v=20261224a">
+<link rel="stylesheet" href="../../shared/brand.css?v=20261224a">
+<link rel="stylesheet" href="../../shared/couch.css?v=20261224a">
+<link rel="stylesheet" href="check.css?v=20261224a">
+<link rel="stylesheet" href="../../shared/far.css?v=20261224a">
+</head>
+<body>
+<svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-controller" viewBox="0 0 24 24"><path d="m8 7-2.1.6a3 3 0 0 0-2.1 2.3L2.5 17a2.2 2.2 0 0 0 3.7 2l3-3h5.6l3 3a2.2 2.2 0 0 0 3.7-2l-1.3-7.1a3 3 0 0 0-2.1-2.3L16 7Z"/><path d="M6 11h4m-2-2v4m7-2h.01m3 2h.01"/></symbol>
+</svg>
+<div class="home check">
+  <header class="site-header">
+    <a class="brand nolja-brand" href="../../index.html" aria-label="놀자 홈"><span class="brand-symbol"><svg aria-hidden="true"><use href="#i-controller"/></svg></span><span class="brand-word">nolja<span class="brand-dot">.</span></span><span class="brand-tag">PLAY<br>TOGETHER</span></a>
+    <nav class="header-nav" aria-label="점검 메뉴"><button type="button" class="far-toggle" data-far title="거실 TV처럼 멀리서 볼 때">큰 글자</button><a id="btnHome" class="how-link" href="../../index.html">← 놀자 라운지</a></nav>
+  </header>
+  <main>
+    <div class="check-head"><p class="eyebrow">READY IN TEN SECONDS.</p><h1 id="verdict" aria-live="polite">컨트롤러 버튼을 하나 눌러 보세요.</h1><p id="advice">누르는 대로 아래에 바로 나와요. 다 초록색이면 준비 끝!</p></div>
+    <div class="check-grid">
+      <section class="check-pads" aria-label="컨트롤러"><div id="pad0" class="pad-card"></div><div id="pad1" class="pad-card"></div></section>
+      <section aria-label="점검 결과">
+        <ul class="check-list">
+          <li id="rowGfx"><span class="mark"></span><div><b>그림</b><p>3D를 그려 보고 있어요…</p></div><canvas id="stage" width="960" height="540" aria-hidden="true"></canvas></li>
+          <li id="rowPad"><span class="mark"></span><div><b>컨트롤러</b><p></p></div></li>
+          <li id="rowSound"><span class="mark"></span><div><b>소리</b><p></p></div></li>
+          <li id="rowKeys"><span class="mark"></span><div><b>리모컨</b><p></p></div></li>
+          <li id="rowSave"><span class="mark"></span><div><b>저장</b><p></p></div></li>
+        </ul>
+      </section>
+    </div>
+    <p class="check-photo">이상한 게 있으면 <b>이 화면을 사진으로</b> 찍어 두세요. 아래 줄에 까닭을 찾을 단서가 들어 있어요.</p>
+    <p id="code" class="check-code"></p>
+  </main>
+</div>
+<script>
+// 리모컨·키보드에서 온 것을 그대로 적어 두고 소리를 냄. TV에서는 couch.js가 패드와 겹친 키를 걸러 내므로 그 전에 봐야 해서 맨 먼저 붙임
+window.checkKeys = [];
+window.addEventListener('keydown', e => { if (!e.isTrusted || e.repeat) return; window.checkKeys.push({ key: e.key || '', n: e.keyCode, t: performance.now() / 1000 }); if (window.checkRing) window.checkRing(); }, true);
+window.addEventListener('pointerdown', e => { if (e.isTrusted && window.checkRing) window.checkRing(); }, true);
+window.addEventListener('popstate', () => { if ((history.state || {}).nolja !== 4) window.checkKeys.push({ key: '뒤로 가기', n: 0, t: performance.now() / 1000 }); });   // 4 = couch.js가 제자리로 돌아온 것
+</script>
+<script src="../../shared/store.js?v=20261224a"></script>
+<script src="../../shared/joycon.js?v=20261224a"></script>
+<script src="../../shared/pads.js?v=20261224a"></script>
+<script src="../../shared/couch.js?v=20261224a"></script>
+<script src="../../shared/vendor/three.min.js"></script>
+<script src="check.js?v=20261224a"></script>
+</body>
+</html>

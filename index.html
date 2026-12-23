@@ -43,7 +43,7 @@
           <div class="hero-copy">
             <p class="hero-kicker">01 / MONSTER TENNIS</p>
             <h2>몬스터 <br>테니스<span class="title-dot">.</span></h2>
-            <p class="hero-desc">라켓을 휘둘러,<br>신나는 랠리 한 판.</p>
+            <p class="hero-desc">라켓을 휘둘러, <br>신나는 랠리 한 판.</p>
             <div class="game-tags"><span>1–2명</span><span>스윙 대결</span></div>
             <span class="play-button">코트에 입장하기 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span>
           </div>
@@ -102,7 +102,7 @@
       <p class="keyboard-hint"><span><kbd>←</kbd><kbd>→</kbd> 게임 고르기</span><span><kbd>Enter</kbd> 시작하기</span><span id="padHint" class="pad-hint" hidden><kbd>스틱</kbd> 게임 고르기 · <kbd>버튼</kbd> 시작하기</span><span id="gameHint" class="selection-status" aria-live="polite" aria-atomic="true"></span></p>
     </section>
     <section id="how-to-play" class="club-lounge" aria-labelledby="lounge-title">
-      <div class="lounge-copy"><p class="eyebrow">EVERYONE'S INVITED.</p><h2 id="lounge-title">준비물은, 같이 놀 마음.</h2><p>PC 크롬이나 엣지에서 열고, 편한 컨트롤러로 즐겨요.<br>TV에 연결하면 거실이 우리만의 게임 클럽이 돼요.</p><ol class="play-steps"><li><b>01</b> 게임 고르기</li><li><b>02</b> 친구 고르기</li><li><b>03</b> 함께 플레이!</li></ol><span class="controller-note"><svg class="icon" aria-hidden="true"><use href="#i-controller"/></svg> 키보드로 바로 시작하거나, 게임 메뉴에서 조이콘을 연결해요.</span></div>
+      <div class="lounge-copy"><p class="eyebrow">EVERYONE'S INVITED.</p><h2 id="lounge-title">준비물은, 같이 놀 마음.</h2><p>PC 크롬이나 엣지에서 열고, 편한 컨트롤러로 즐겨요. <br>TV에 연결하면 거실이 우리만의 게임 클럽이 돼요.</p><ol class="play-steps"><li><b>01</b> 게임 고르기</li><li><b>02</b> 친구 고르기</li><li><b>03</b> 함께 플레이!</li></ol><span class="controller-note"><svg class="icon" aria-hidden="true"><use href="#i-controller"/></svg> 키보드로 바로 시작하거나, 게임 메뉴에서 조이콘을 연결해요.</span><a class="check-link" href="games/check/index.html">이 화면에서 잘 되나 10초 점검 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
       <div class="plaza-wrap"><div class="plaza" id="plaza" aria-label="함께할 수 있는 캐릭터 친구들"></div><span class="plaza-label">MEET YOUR PLAY MATES</span></div>
     </section>
   </main>
@@ -146,7 +146,10 @@
   };
   const onPads = () => { showPadHint(); tipFar(); }; joycon.on('change', onPads); pads.on('change', onPads);   // on()은 이름마다 하나만 기억함
   // 위로 올라가면 '큰 글자'도 고를 수 있음 (로고와 '플레이 방법'은 건너뜀. 아래로 내리면 페이지가 굴러가서 읽을 수 있음)
-  couch.attach({ pads: true, skip: '.brand, .how-link', layers: [{ el: document.querySelector('.home'), on: () => true, first: 'a.ch', auto: true }] });
+  //  '10초 점검'은 화면에 보일 때만: 게임을 고르다 아래로 눌렀다고 맨 아래까지 훌쩍 내려가지 않게
+  const check = document.querySelector('.check-link'), look = () => { const r = view.rect(check); check.classList.toggle('seen', r.top > 0 && r.bottom < window.innerHeight); };
+  for (const type of ['scroll', 'resize']) window.addEventListener(type, look, { passive: true }); look();
+  couch.attach({ pads: true, skip: '.brand, .how-link, .check-link:not(.seen)', layers: [{ el: document.querySelector('.home'), on: () => true, first: 'a.ch', auto: true }] });
   joycon.start();
   window.Nolja.ready = true;   // 끝까지 돌았음 = 단추가 눌림 (shared/load.js)
 })();
