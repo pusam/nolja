@@ -30,8 +30,9 @@
  *  - 자세 (닌텐도 위처럼 화면 속 팔·라켓이 조이콘을 그대로 따라가게)
  *      jc.q           [w,x,y,z] 조이콘 몸체 → 세상 회전 (세상 z = 위). 가속도를 처음 받기 전엔 null
  *      jc.w           지금 회전 속도 (몸체 기준 rad/s, 자이로 영점을 뺀 값)
- *      jc.arm         어깨 → 손 방향 (몸체 기준). 기본은 X축, 크게 휘두를 때 원심력으로 쥔 방법을 알아냄
- *      armWorld(jc)   어깨 → 손 방향 (세상 기준) · rateWorld(jc) 회전 속도 (세상 기준) · toWorld(jc, v)
+ *      jc.arm         어깨 → 손 방향 (몸체 기준). 기본은 X축, 크게 휘두를 때 원심력으로 쥔 방법을 알아냄 (40° 안쪽은 X축 그대로: 조이콘이 가리키는 쪽)
+ *      jc.limb        같은 것을 더 곱게: 손목을 꺾어 쥔 만큼도 맞춤 (팔이 정말 뻗은 쪽. 볼링의 팔 각도)
+ *      armWorld(jc) · limbWorld(jc)   둘을 세상 기준으로 · rateWorld(jc) 회전 속도 (세상 기준) · toWorld(jc, v)
  *
  * 몸체 축 (SDL과 같은 결론): X = 긴 축, 어깨 버튼·트리거 쪽이 + (왼쪽·오른쪽 조이콘 모두)
  *                           Z = 앞면 쪽(L) · 뒷면 쪽(R), Y = Z × X. 가속도·자이로는 같은 축 (오른손 법칙)
@@ -330,6 +331,7 @@
       norm4(q);
       jc.w = { x: 0, y: 0, z: 0 }; jc.bias = jc.bias || { x: 0, y: 0, z: 0 }; jc.gm = { x: s.gx, y: s.gy, z: s.gz }; jc.calm = 0;
       if (!jc.arm) jc.arm = { x: 1, y: 0, z: 0 };
+      if (!jc.limb) jc.limb = jc.arm;
       return;
     }
     // 자이로 영점: 거의 가만히(짧은 평균에서 2.5도/초 안 · 1g) 0.25초 넘게 있으면 평균 쪽으로 천천히
@@ -363,18 +365,23 @@
   }
   // 쥔 방법: 크게 휘두르는 동안 (가속도 − 중력) ≈ −ω²·(어깨→손). 4rad/s 넘게 돌 때 모아서 어깨→손 방향을 구함
   //  지금 방향과 40° 넘게 다른 결과가 두 번 잇달아 비슷하게 나오면 바꿈 (조이콘을 옆으로·거꾸로 쥐어도 팔이 맞게)
+  //  limb은 처음 한 번부터 따르고 그 뒤로도 조금씩 맞춤 (리모컨처럼 쥐어도 손목이 20~40° 꺾여 있음)
+  const near = (a, b, cos) => a.x * b.x + a.y * b.y + a.z * b.z > cos;
+  function blend(a, b, k) { const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k, z = a.z + (b.z - a.z) * k, n = Math.hypot(x, y, z) || 1; return { x: x / n, y: y / n, z: z / n }; }
   function learnGrip(jc, s, wn, vx, vy, vz) {
-    const g = jc.grip || (jc.grip = { x: 0, y: 0, z: 0, w: 0, n: 0, cand: null });
+    const g = jc.grip || (jc.grip = { x: 0, y: 0, z: 0, w: 0, n: 0, cand: null, limb: null, odd: null });
+    if (g.limb) jc.limb = blend(jc.limb, g.limb, 0.06);   // 화면 속 팔이 툭 튀지 않게 0.2초쯤에 걸쳐
     if (wn > 4) { g.x -= (s.ax - vx) * 9.8; g.y -= (s.ay - vy) * 9.8; g.z -= (s.az - vz) * 9.8; g.w += wn * wn; g.n++; return; }
     if (wn > 2 || !g.n) return;
     const enough = g.n >= 24, r = enough ? Math.hypot(g.x, g.y, g.z) / g.w : 0;   // 어깨→손 거리 (m)
     if (enough && r > 0.22) {
-      const c = { x: g.x / g.w / r, y: g.y / g.w / r, z: g.z / g.w / r }, a = jc.arm;
-      if (c.x * a.x + c.y * a.y + c.z * a.z > 0.77) g.cand = null;   // 지금 아는 방향과 40° 안: 그대로
-      else if (g.cand && c.x * g.cand.x + c.y * g.cand.y + c.z * g.cand.z > 0.87) {
-        const m = { x: c.x + g.cand.x, y: c.y + g.cand.y, z: c.z + g.cand.z }, mn = Math.hypot(m.x, m.y, m.z) || 1;
-        jc.arm = { x: m.x / mn, y: m.y / mn, z: m.z / mn }; g.cand = null;
-      } else g.cand = c;
+      const c = { x: g.x / g.w / r, y: g.y / g.w / r, z: g.z / g.w / r };
+      if (near(c, jc.arm, 0.77)) g.cand = null;   // 지금 아는 방향과 40° 안: 그대로
+      else if (g.cand && near(c, g.cand, 0.87)) { jc.arm = blend(c, g.cand, 0.5); g.cand = null; }
+      else g.cand = c;
+      if (!g.limb || near(c, g.limb, 0.77)) { g.limb = g.limb ? blend(g.limb, c, 0.4) : c; g.odd = null; }
+      else if (g.odd && near(c, g.odd, 0.87)) { g.limb = blend(c, g.odd, 0.5); g.odd = null; }
+      else g.odd = c;
     }
     g.x = g.y = g.z = g.w = 0; g.n = 0;
   }
@@ -387,6 +394,7 @@
     return out;
   };
   J.armWorld = (jc, out) => J.toWorld(jc, jc.arm || { x: 1, y: 0, z: 0 }, out);
+  J.limbWorld = (jc, out) => J.toWorld(jc, jc.limb || jc.arm || { x: 1, y: 0, z: 0 }, out);
   J.rateWorld = (jc, out) => J.toWorld(jc, jc.w, out);
   J.GYRO = GYRO; J.ACC = ACC;
 

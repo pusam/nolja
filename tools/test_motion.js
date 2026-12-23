@@ -81,6 +81,18 @@ for (const kind of ['R', 'L']) {
   const cyc = t => { const u = t % 3.6; return u < 2.8 ? swing(u) : 80 - 70 * smooth((u - 2.8) / 0.8); };   // 끊김 없이 되풀이
   feed(jc2, SIM.bowl(cyc), 10.8);
   assert(jc2.arm.x === 1, '보통으로(손끝 쪽을 가리키게) 쥐면 몇 번을 휘둘러도 그대로');
+  // 리모컨처럼 손목을 꺾어 쥠: 팔이 뻗은 쪽(limb)은 한 번 휘두르면 맞고, 조이콘이 가리키는 쪽(arm)은 그대로 (테니스 라켓)
+  const off = [-25, 20, 35, 50].map(bend => {
+    const j3 = newJc(bend === 35 ? 'L' : 'R'); let h3 = null, w3 = 0;
+    feed(j3, SIM.bowl(cyc, { bend }), 7.2, {}, (t, j) => {
+      if (t < 2.7) return;
+      const A = J.limbWorld(j, {}), n = Math.hypot(A.x, A.y); if (!h3) h3 = [A.x / n, A.y / n];   // 2.7초: 가슴 앞으로 든 팔
+      w3 = Math.max(w3, Math.abs(Math.atan2(A.x * h3[0] + A.y * h3[1], -A.z) / R - cyc(t)));
+    });
+    return { w: w3, arm: j3.arm.x };
+  });
+  assert(off.every(o => o.w < 10), `손목을 -25·20·35·50° 꺾어 쥐어도 한 번 휘두르고 나면 팔 각도가 맞음 (오차 ${off.map(o => o.w.toFixed(1) + '°').join(' ')})`);
+  assert(off.slice(0, 3).every(o => o.arm === 1), '그래도 조이콘이 가리키는 쪽은 그대로 (35°까지)');
 }
 
 // 5) 스윙 감지(테니스·카트에서 쓰는 것)는 예전 느낌 그대로: 세게 휘두르면 swing 이벤트와 세기

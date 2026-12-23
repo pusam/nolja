@@ -1040,7 +1040,7 @@ JC.on('change', () => renderSlots());
 //  · 버튼 없이 휘둘러도: 뒤로 크게 뺐다가 앞으로 맨 아래를 지날 때 저절로 나감
 //  · 놓는 순간 팔이 도는 빠르기 = 공 빠르기 · 손목 비틀기 = 휘기(조준한 휘기에 더함) · 휘두른 쪽 = 방향(조금)
 //  · 뒤로 빼는 중에 놓으면 공이 뒤로 툭 떨어지고 다시 (점수엔 안 들어감)
-//  팔 각도 th: 어깨→손(jc.arm)이 아래에서 앞쪽으로 돈 각도 (0 아래 · + 앞 · - 뒤, 라디안)
+//  팔 각도 th: 어깨→손(jc.limb)이 아래에서 앞쪽으로 돈 각도 (0 아래 · + 앞 · - 뒤, 라디안)
 //  앞(jc.bwH): 조이콘은 나침반이 없어서 어디가 앞인지 알아내야 함. 믿는 순서 (sideOf):
 //    2 · 1분 안에 확인해 둔 앞: 스틱으로 조준할 때 가리키는 쪽 · 높이 든 채 R을 누를 때 그쪽 · 제대로 굴린 쪽
 //    1 · 쥔 모양: 리모컨처럼 쥐면 팔을 늘어뜨렸을 때 단추 면이 앞을 봄 (쥔 모양은 조준할 때·굴린 뒤에 배움. 배우기 전엔 조이콘 축으로 보고 0.5만 믿음)
@@ -1051,7 +1051,7 @@ const MO = { jc: null, mode: '', t0: -9, th: 0, prev: 0, lo: 0, hi: 0, hist: [],
 const MV = { A: { x: 0, y: 0, z: 0 }, W: { x: 0, y: 0, z: 0 }, N: { x: 0, y: 0, z: 0 } };
 const motionJoy = jc => !!(jc && jc.ok && jc.q);
 function armState(jc) {
-  const A = JC.armWorld(jc, MV.A), W = JC.rateWorld(jc, MV.W), h = jc.bwH || (jc.bwH = { x: 1, y: 0 });
+  const A = JC.limbWorld(jc, MV.A), W = JC.rateWorld(jc, MV.W), h = jc.bwH || (jc.bwH = { x: 1, y: 0 });
   const vx = W.y * A.z - W.z * A.y, vy = W.z * A.x - W.x * A.z;   // 손이 움직이는 방향 (ω × 팔)
   return {
     th: Math.atan2(A.x * h.x + A.y * h.y, -A.z),
@@ -1064,7 +1064,7 @@ function armState(jc) {
 // 뒤로 빼는 손이 가는 쪽의 반대를 '앞'으로 다시 맞춤: 조준할 때 조이콘을 비스듬히 들고 있었어도 휘두르는 면을 기준으로
 function alignToBackswing(jc, s) {
   const vh = Math.hypot(s.vx, s.vy), h = jc.bwH;
-  if (s.rate > -1.5 || vh < 0.6 || s.th < -1.2) return;
+  if (s.rate > -1.5 || vh < 0.6 || Math.abs(s.th) > 1.2) return;   // 앞으로 90° 넘게 들었다 내릴 땐 손이 거꾸로 앞으로 나감
   h.x += (-s.vx / vh - h.x) * 0.35; h.y += (-s.vy / vh - h.y) * 0.35;
   const n = Math.hypot(h.x, h.y) || 1; h.x /= n; h.y /= n;
 }
@@ -1077,10 +1077,10 @@ const shapeOf = (jc, x, y, z) => JC.toWorld({ q: [jc.q[0], -jc.q[1], -jc.q[2], -
 function gripFront(jc) {   // 쥔 모양으로 본 앞 (팔을 어느 높이로 들고 있든 나옴). 애매하면 null
   let b = jc.bwN;
   if (!b) {   // 아직 못 배웠으면 단추 면과 머리 쪽. 조이콘 축: X 머리 · Z 앞면(왼쪽 조이콘)·뒷면(오른쪽 조이콘)
-    const a = jc.arm || { x: 1, y: 0, z: 0 }, f = jc.kind === 'L' ? 1 : -1, d = a.x + f * a.z;
+    const a = jc.limb || jc.arm || { x: 1, y: 0, z: 0 }, f = jc.kind === 'L' ? 1 : -1, d = a.x + f * a.z;
     b = { x: 1 - d * a.x, y: -d * a.y, z: f - d * a.z };
   }
-  const A = JC.armWorld(jc, MV.A), N = JC.toWorld(jc, b, MV.N), x = N.z * A.x - A.z * N.x, y = N.z * A.y - A.z * N.y, n = Math.hypot(x, y);
+  const A = JC.limbWorld(jc, MV.A), N = JC.toWorld(jc, b, MV.N), x = N.z * A.x - A.z * N.x, y = N.z * A.y - A.z * N.y, n = Math.hypot(x, y);
   return n > 0.35 ? { x: x / n, y: y / n } : null;
 }
 function sideOf(jc, x, y, t) {   // 가로 방향 (x, y)가 앞이면 +, 뒤면 −. 크기 = 믿는 정도 (2 · 1 · 0.5 · 0)
@@ -1098,7 +1098,7 @@ function flipFront(jc) {   // 앞뒤를 거꾸로 알았음: 지금까지 잰 �
   return s;
 }
 function trackHeading(jc, dt, t, aiming) {   // 가만히 가리키고 있으면 그쪽을 앞으로 (뒤로 뺀 채 멈춘 거면 그 반대)
-  const A = JC.armWorld(jc, MV.A), W = JC.rateWorld(jc, MV.W), flat = Math.hypot(A.x, A.y);
+  const A = JC.limbWorld(jc, MV.A), W = JC.rateWorld(jc, MV.W), flat = Math.hypot(A.x, A.y);
   if (flat < 0.55 || Math.hypot(W.x, W.y, W.z) > 1) return;   // 거의 아래·위를 가리키거나 움직이는 중이면 그대로
   const h = jc.bwH, s = !aiming && sideOf(jc, A.x, A.y, t) < 0 ? -1 : 1, x = s * A.x / flat, y = s * A.y / flat;
   if (!h || h.x * x + h.y * y < 0.5) jc.bwH = { x, y };   // 60° 넘게 어긋나 있었으면 바로. (조금씩 돌리면 정반대일 때 제자리에 머묾)
@@ -1130,7 +1130,7 @@ function learnFromOnset(jc, t) {
 }
 function startMotion(jc, mode, t) {
   if (game.state !== 'aim' || game.paused) return;
-  const A = JC.armWorld(jc, MV.A), flat = Math.hypot(A.x, A.y), sd = A.z > UP75 ? 2 : sideOf(jc, A.x, A.y, t);
+  const A = JC.limbWorld(jc, MV.A), flat = Math.hypot(A.x, A.y), sd = A.z > UP75 ? 2 : sideOf(jc, A.x, A.y, t);
   let trust = Math.abs(sd), firstMove = false;
   if (mode === 'auto') trust = sd < 0 ? trust : 0;
   else if (flat > 0.45) { setFront(jc, A.x, A.y, sd || 1); if (trust === 2) jc.bwAt = t; }   // 들고 있는 쪽이 앞 (뒤로 뺀 채 누른 거면 그 반대)
@@ -1152,7 +1152,8 @@ function motionStep(t, dt) {
       if (!motionJoy(jc) || !mine(joyDev(jc))) continue;
       learnFromOnset(jc, t);
       const s = armState(jc), A = MV.A;
-      if (s.th > -0.55 || s.rate > -2) continue;
+      if (s.rate < -2) jc.bwBackT = t;
+      if (s.th > -0.55 || !(t - jc.bwBackT < 0.3)) continue;   // 방금까지 뒤로 빠르게 가던 팔
       if (sideOf(jc, A.x, A.y, t) >= 1) { setFront(jc, A.x, A.y); continue; }   // 앞으로 든 것
       startMotion(jc, 'auto', t); break;
     }
@@ -1178,8 +1179,8 @@ function stepMotion(t) {
   MO.still = Math.hypot(MV.W.x, MV.W.y, MV.W.z) < 0.8 ? MO.still || t : 0;
   const rest = MO.still ? t - MO.still : 0, stick = MO.mode === 'auto' && t - (jc.bwStickT === undefined ? -9 : jc.bwStickT) < 0.2;   // R을 쥔 채라면 스틱에 얹은 엄지일 뿐
   if (rest > (stick ? 0.15 : 0.4)) {   // 휘두르지 않고 멈춰 있음
-    const flat = Math.hypot(A.x, A.y), up = MO.trust < 2 && s.th < 0 && (A.z > UP75 || (stick && flat > 0.55)), sd = MO.trust >= 1 ? -1 : sideOf(jc, A.x, A.y, t);
-    if (up) {   // 뒤로 뺀 줄 알았는데 높이 든 채 가만히 있거나 스틱을 만짐 → 앞으로 든 것
+    const flat = Math.hypot(A.x, A.y), up = MO.trust < 2 && s.th < 0 && (A.z > UP75 || (stick && flat > 0.55) || (MO.mode === 'auto' && MO.trust < 1 && rest > 1 && flat > 0.7)), sd = MO.trust >= 1 ? -1 : sideOf(jc, A.x, A.y, t);
+    if (up) {   // 뒤로 뺀 줄 알았는데 높이 든 채 가만히 있거나 스틱을 만짐 (45°만 들었어도 1초를 넘기면: 뒤로는 그렇게 오래 못 있음) → 앞으로 든 것
       setFront(jc, A.x, A.y); if (MO.mode === 'auto') jc.bwAt = jc.bwGuess = t;
       MO.trust = MO.mode === 'auto' ? 2 : 1; MO.hist.length = 0; MO.shape = null;   // R을 쥔 채면 정말 뒤로 들고 쉬는 것일 수도 있음 → 확실하다고 하지 않고, 놓을 때 한 번 더 따짐
       s = armState(jc); MO.th = MO.prev = MO.lo = MO.hi = s.th;

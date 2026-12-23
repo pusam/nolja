@@ -48,11 +48,12 @@
   // 자주 쓰는 몸짓 -------------------------------------------------------------
   // 볼링: 어깨(높이 1.4m)를 중심으로 팔(0.65m)이 앞뒤로. th(t) = 팔 각도(도, 0 아래 · + 앞 · - 뒤)
   //  grip 'forearm' 조이콘이 팔을 따라 손끝 쪽을 가리킴(기본) · 'hammer' 팔에 수직으로 앞을 가리킴(망치 쥐듯)
+  //  bend: 손목을 앞으로 꺾어 쥔 각도(도). 리모컨처럼 쥐면 20~40° (forearm일 때만)
   //  heading: 서 있는 방향(도) · yaw(t): 휘두르는 면이 왼쪽(+)으로 돈 각도(도) · twist(t): 손목을 위에서 볼 때 반시계로 비튼 각도(도)
   function bowl(th, opt = {}) {
     const R = Math.PI / 180, heading = (opt.heading || 0) * R, sh = [0, 0, 1.4];
     const yaw = typeof opt.yaw === 'function' ? opt.yaw : () => opt.yaw || 0;
-    const twist = opt.twist || (() => 0), grip = opt.grip || 'forearm', zr = opt.zr || (() => false);
+    const twist = opt.twist || (() => 0), grip = opt.grip || 'forearm', zr = opt.zr || (() => false), bc = Math.cos((opt.bend || 0) * R), bs = Math.sin((opt.bend || 0) * R);
     return t => {
       const a = th(t) * R, hd = heading + yaw(t) * R;
       const f = [Math.cos(hd), Math.sin(hd), 0], up = [0, 0, 1], side = cross(up, f);   // side = 왼쪽
@@ -61,8 +62,8 @@
       const tw = twist(t) * R;
       // 손목 비틀기: 팔 축을 중심으로 돌림 (위에서 볼 때 반시계 = 팔이 아래를 가리킬 때 -팔 축 기준 +)
       const rot = v => { const k = arm.map(x => -x), c = Math.cos(tw), s = Math.sin(tw), kv = cross(k, v), kd = dot(k, v); return v.map((x, i) => x * c + kv[i] * s + k[i] * kd * (1 - c)); };
-      const top = grip === 'hammer' ? rot(fwdOfArm) : arm;
-      const face = grip === 'hammer' ? rot(side.map(x => -x)) : rot(fwdOfArm);
+      const top = rot(grip === 'hammer' ? fwdOfArm : arm.map((v, i) => v * bc + fwdOfArm[i] * bs));
+      const face = rot(grip === 'hammer' ? side.map(x => -x) : fwdOfArm.map((v, i) => v * bc - arm[i] * bs));
       return { top, face, p: [sh[0] + arm[0] * 0.65, sh[1] + arm[1] * 0.65, sh[2] + arm[2] * 0.65], zr: zr(t) };
     };
   }

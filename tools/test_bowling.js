@@ -533,11 +533,12 @@ console.log('\n[7b] 조이콘 몸짓 (가짜 IMU)');
       raise: s => [[s, 0], [s + 0.4, 65], [s + 1.4, 65], [s + 1.75, -20], [s + 2.2, 0]],
       high: s => [[s, 0], [s + 0.5, -80], [s + 1.1, -80], [s + 1.55, 100], [s + 2.4, 0]],   // R을 쥔 채 뒤로 높이 들고 0.6초 쉼
       highAuto: s => moves.high(s),   // 버튼 없이
+      point: s => [[s - 0.7, 0], [s - 0.3, 88], [s, 88], [s + 0.7, -65], [s + 1.15, 100], [s + 2, 0]],   // 화면을 가리키며 R을 쥐고 → 뒤로 → 앞으로
     };
-    const go = (kind, move, aim, twist = 0, thumb = false, keep = false) => {
+    const go = (kind, move, aim, twist = 0, thumb = false, keep = false, bend = 0) => {
       const jc = keep ? JC.list[0] : mk(kind); JC.list.length = 0; JC.list.push(jc); waitAim();
-      const s = aim ? 3.3 : 1.1, K = [...(aim ? up : [[0, 0]]), ...moves[move](s)], th = kf(K), n0 = G.stats.throws, zr = move === 'forward' ? s + 0.26 : move === 'normal' ? s + 0.69 : move === 'high' ? s + 1.34 : 0, e = []; let dead = 0;
-      drive(jc, SIM.bowl(th, { twist: () => twist, zr: t => t > s - 0.3 && t < zr }), K[K.length - 1][0] + 0.2, t => {
+      const s = aim ? 3.3 : 1.1, K = [...(aim ? up : [[0, 0]]), ...moves[move](s)], th = kf(K), n0 = G.stats.throws, zr = move === 'forward' ? s + 0.26 : move === 'normal' ? s + 0.69 : move === 'high' ? s + 1.34 : move === 'point' ? s + 0.94 : 0, e = []; let dead = 0;
+      drive(jc, SIM.bowl(th, { bend, twist: () => twist, zr: t => t > s - 0.3 && t < zr }), K[K.length - 1][0] + 0.2, t => {
         if (thumb || (aim && t > 1.4 && t < 2) || (move === 'raise' && t > s + 0.5 && t < s + 1.35)) jc.bwStickT = BW.T();   // 스틱을 만지는 중
         if (G.state === 'throw' && t > s) e.push(Math.abs(th(t) - BW.MO.th * 180 / Math.PI)); if (move === 'raise' && t > s + 0.4 && t < s + 1.4 && G.state !== 'aim') dead += 1 / 60; });
       return { thrown: G.stats.throws > n0, off: e.sort((a, b) => a - b)[Math.floor(e.length * 0.8)] || 0, dead };
@@ -556,6 +557,12 @@ console.log('\n[7b] 조이콘 몸짓 (가짜 IMU)');
     // 버튼이 없으면 높이 든 쪽을 앞으로 잘못 짐작할 수 있음: 그래도 그 자리에서 굴러가고, 다음부터도 됨 (예전엔 그 뒤로 휘두르는 게 계속 안 먹었음)
     const loose = ['R', 'L'].flatMap(k => { startGame([{ cpu: -1 }], 10); return ['highAuto', 'auto', 'auto'].map((m, i) => go(k, m, false, 0, false, i > 0).thrown); });
     assert(loose.every(Boolean), `버튼 없이 뒤로 높이 들고 쉬었다가 굴려도, 그다음에도 굴러감 (${loose.map(v => (v ? 'O' : 'X')).join('')})`);
+    // 리모컨처럼 손목을 꺾어 쥔 사람: 처음 한 번으로 팔이 뻗은 쪽을 알아냄 (예전엔 버튼 없이 휘두르면 열에 여섯은 계속 안 먹고, 화면 속 팔도 그만큼 앞으로 나가 있었음)
+    const bent = [['R', 35], ['L', 35], ['R', 50], ['L', -20]].map(([k, bend]) => { startGame([{ cpu: -1 }], 10); return [0, 1, 2].map(i => go(k, 'auto', false, 0, false, i > 0, bend)); });
+    assert(bent.every(r => r[1].thrown && r[2].thrown && r[2].off < 12), `손목을 꺾어 쥐어도(35·50·-20°) 버튼 없이 둘째부터는 굴러가고 화면 속 팔이 그대로 따라감 (오차 ${bent.map(r => r[2].off.toFixed(0) + '°').join(' ')})`);
+    // 손목을 꺾은 채 화면을 가리키면 조이콘은 비스듬히 위를 봄: 내리는 동안 손이 앞으로 나가는 걸 뒤로 빼는 줄 알고 '앞'을 옆으로 돌려 버렸음 (앗, 공을 떨어뜨렸어요)
+    const pointed = [['R', 35, 12], ['L', 35, -12], ['R', 50, 8], ['L', 50, -8]].map(([k, bend, tw]) => { startGame([{ cpu: -1 }], 10); return go(k, 'point', false, tw, false, false, bend).thrown; });
+    assert(pointed.every(Boolean), `손목을 꺾어 쥐고 화면을 가리키다가 R로 휘둘러도 처음부터 굴러감 (${pointed.map(v => (v ? 'O' : 'X')).join('')})`);
     JC.list.length = 0; JC.list.push(...old); startGame([{ cpu: -1 }], 10); waitAim();
   }
   {   // R을 누른 채 조이콘이 끊기면 바로 다시 조준 (예전엔 10초 동안 아무것도 안 됨)
