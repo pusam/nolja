@@ -790,6 +790,20 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   Object.assign(S, keep); ST.toMenu();
 }
 
+// 19-1) 늦게 치면 공을 따라가며 침: 이미 지나간 공을 멀리서 친 것처럼 보이지 않게
+{
+  const S = ST.settings, keep = { ...S }; Object.assign(S, { mode: '2p', latencyMs: 0 }); S.help = [false, false];
+  const gap = late => {   // 맞는 순간 선수와 공 사이 거리
+    const a = []; for (let i = 0; i < 30 && a.length < 10; i++) {
+      ST.startMatch(); G.server = 0; ST.startServe(); step(0.6, { render: false }); ST.doSwing(0, 0.5, ST.T(), null); while (ST.T() < G.toss.t0 + ST.TOSS.top) step(1 / 60, { render: false }); ST.doSwing(0, 0.5, ST.T(), null);
+      const s = G.shot; if (s.out || s.netT != null || !s.reachable || s.W < late + 0.02) continue;
+      while (ST.T() < s.hit.t + late) step(1 / 60, { render: false }); const p = ST.players[1], at = [p.x, p.y]; ST.doSwing(1, 0.5, ST.T(), 0.3, s.side); if (G.shot !== s) a.push(Math.hypot(G.shot.path[0] - at[0], G.shot.path[1] - at[1]));
+    } return a.reduce((x, y) => x + y, 0) / a.length; };
+  const onTime = gap(0), late = gap(0.15);
+  assert(onTime < 0.95 && late < 1.5, `제때 치면 공이 ${onTime.toFixed(2)}m 옆, 0.15초 늦으면 따라가서 ${late.toFixed(2)}m`);
+  Object.assign(S, keep); ST.toMenu();
+}
+
 // 20) 아이 도움 (볼링의 범퍼처럼 사람마다): 켜고 끄는 법 · 켠 사람에게만 듣는지 · 어른과 해도 할 만한지
 {
   const S = ST.settings, keep = { ...S, help: S.help.slice() }, JC = ST.joycon, on = () => S.help.map(v => (v ? '켬' : '끔')).join('·');

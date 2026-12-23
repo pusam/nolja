@@ -826,6 +826,9 @@ function updateRally(t) {
     if (game.state !== 'rally') return;
   }
   if (s.resolved || game.shot !== s) return;
+  if (t > s.hit.t && s.reachable && !s.miss) {   // 조금 늦으면 공을 따라가며 침 (이미 지나간 공을 멀리서 친 것처럼 보이지 않게)
+    const r = players[s.receiver]; r.tx = bp.x - s.hit.x + s.stand.x; r.ty = clamp(bp.y, BACK_LIMIT[0] - 0.6, BACK_LIMIT[1] + 0.6);
+  }
   // 판정 창이 지났는데 못 침. 판정은 타이밍 보정을 뺀 시각으로 하니 기다리는 것도 보정만큼 + 스윙 감지 여유(조이콘 0.09초)
   if (t > s.hit.t + s.W + settings.latencyMs / 1000 + 0.15) {
     s.resolved = true;
