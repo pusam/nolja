@@ -91,6 +91,7 @@
       const byCross = !!map.right && map.right.a === undefined, on = i => at(i).pressed && !Object.keys(map).some(k => map[k] && map[k].b === i);
       const h = byCross ? { x: Math.sign(x), y: Math.sign(y) } : std ? { x: on(15) - on(14), y: on(13) - on(12) } : hat(axes);
       [h.y < 0, h.y > 0, h.x < 0, h.x > 0].forEach((v, k) => { b[12 + k] = { pressed: v, value: v ? 1 : 0 }; });
+      for (const i of !std && axes.length === 8 && raw.length <= 11 ? [4, 5] : [4, 5, 6, 7]) if (on(i)) b[i] = at(i);   // L·R·ZL·ZR은 안 물어보니까 원래대로 (다른 데 쓴 것은 빼고 · 리눅스 순서에선 6·7이 선택·시작)
       if (byCross && map.stick && !x && !y) { x = num(axes[0]); y = num(axes[1]); }
       return { x, y, b, known: true };
     }
@@ -135,7 +136,8 @@
   }
   const seats = {}, seatMemo = {};   // 열쇠 → 2인일 때 자리 (다른 패드가 빠져도 안 바뀜) · 이름표 → 마지막 자리 (잠들었다 깨도 제자리로)
   const tags = {}, woke = {};        // 열쇠 → 이름표 · 붙을 때부터 눌려 있던 버튼
-  const ids = {};                    // 열쇠 → 패드 id (같은 번호에 다른 패드가 들어왔는지)
+  let touches = 0;
+  const ids = {}, touched = {};      // 열쇠 → 패드 id (같은 번호에 다른 패드가 들어왔는지) · 사람이 만진 차례 (켜져만 있는 패드는 없음)
   P.seatsInUse = () => Object.keys(seats).filter(k => (known.get(tags[k]) || {}).used).map(k => seats[k]);   // 한 번이라도 누른 패드만
   // 이름표: 끊겼다 다른 번호로 돌아와도 알아보게 패드 이름으로. 똑같은 패드가 또 있으면 #2, #3 … (붙어 있는 동안은 안 바뀜)
   //  조이콘은 L·R로: 합쳐진 것을 나눠 쓰다가 하나가 꺼져 남은 하나만 따로 보여도 같은 조이콘
@@ -146,13 +148,15 @@
     return (tags[p.index] = n > 1 ? `${base}#${n}` : base);
   }
   let swapped = null;
+  // 앉는 자리: 앉아 있던 자리 → 마지막에 앉았던 자리 → 빈자리. 셋째부터는, 켜져만 있고 아무도 안 만진 패드의 자리를 비켜 앉음 (둘이 쓰는데 가운데 패드가 놀고 있으면 둘 다 P1이 되던 것)
+  //  둘이 같은 자리면 먼저 만진 사람이 그대로 앉고 나중 사람이 옮김 (경기 중에는 안 옮김)
   function seatFor(key, n, tag) {
-    const others = Object.keys(seats).filter(k => k !== key).map(k => seats[k]);
+    const keys = Object.keys(seats).filter(k => k !== key), others = keys.map(k => seats[k]), used = keys.filter(k => touched[k]).map(k => seats[k]);
     const joy = J().list.filter(x => x.ok).map(x => (x.seat === 0 || x.seat === 1 ? x.seat : x.player)), cur = seats[key];
-    if (cur !== undefined && !joy.includes(cur)) return cur;
-    const order = J().swapped ? [1, 0] : [0, 1], open2 = s => !others.includes(s) && !joy.includes(s);
+    const order = J().swapped ? [1, 0] : [0, 1], open2 = s => !others.includes(s) && !joy.includes(s), idle = s => !!touched[key] && !used.includes(s) && !joy.includes(s);
+    if (cur !== undefined && !joy.includes(cur)) return !P.busy() && keys.some(k => touched[k] < touched[key] && seats[k] === cur) && idle(1 - cur) ? 1 - cur : cur;
     if (cur === undefined && seatMemo[tag] !== undefined && open2(seatMemo[tag])) return seatMemo[tag];
-    const free = order.find(open2);
+    const free = [order.find(open2), order.find(idle)].find(s => s !== undefined);
     if (free !== undefined) return free;
     if (cur !== undefined) return cur;
     const open = order.find(s => !others.includes(s));
@@ -166,8 +170,8 @@
         for (const side of ['L', 'R']) out.push(Object.assign(halfOf(gp, side), { index: gp.index + side, name: `조이콘 (${side})`, half: side, joy: true, raw: gp }));
       } else out.push(Object.assign(shape(gp), { index: String(gp.index), name: P.nameOf(gp.id), half: '', joy: /^[LR]$/.test(kindOf(gp.id)), raw: gp }));
     }
-    for (const m of [seats, tags, woke, ids]) for (const k in m) if (!out.some(p => p.index === k && ids[k] === p.raw.id)) delete m[k];
-    for (const p of out) ids[p.index] = p.raw.id;
+    for (const m of [seats, tags, woke, ids, touched]) for (const k in m) if (!out.some(p => p.index === k && ids[k] === p.raw.id)) delete m[k];
+    for (const p of out) { ids[p.index] = p.raw.id; if (!touched[p.index] && (p.b.some(b => b.pressed) || Math.hypot(p.x, p.y) > 0.5)) touched[p.index] = ++touches; }
     if (swapped === null) swapped = !!j.swapped;
     if (swapped !== !!j.swapped) { swapped = !!j.swapped; for (const m of [seats, seatMemo]) for (const k in m) m[k] = 1 - m[k]; }   // 'P1 ↔ P2 바꾸기'
     out.forEach((p, n) => {
@@ -245,7 +249,7 @@
     const pads = P.live(), now = new Map();
     for (const p of pads) {
       const old = known.get(p.tag), busy = p.buttons.some(b => b.pressed) || Math.hypot(p.axes[0], p.axes[1]) > 0.5;
-      now.set(p.tag, { name: p.name, id: p.id, tag: p.tag, at: p.raw.index, player: p.player, used: !!(old && old.used) || busy });
+      now.set(p.tag, { name: p.name, id: p.id, tag: p.tag, at: p.raw.index, player: p.player, used: !!(old && old.used) || gone.has(p.tag) || busy });   // 끊겼다 돌아온 패드는 아직 안 눌렀어도 쓰던 것
       if (!old && gone.delete(p.tag)) emit('found', p);
     }
     const raw = P.raw();

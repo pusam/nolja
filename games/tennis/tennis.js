@@ -101,7 +101,7 @@ function syncSound() {
 
 // ---------- 시계 (일시정지 시간을 뺀 게임 시간, 초) ----------
 let realNow = () => performance.now() / 1000;
-let pauseOffset = 0, pausedAt = 0, demoPauseAt = null;
+let pauseOffset = 0, pausedAt = 0, pauseHold = 1, demoPauseAt = null;
 const T = () => (game.paused ? pausedAt : demoPauseAt !== null ? demoPauseAt : realNow()) - pauseOffset;
 function setDemoPaused(on) {
   if (on) {
@@ -128,6 +128,7 @@ function makePlayer(i) {
 const players = [makePlayer(0), makePlayer(1)];
 const isCPU = i => game.demo || (game.forceCPU ? !!game.forceCPU[i] : (settings.mode === 'cpu' && i === 1));
 const nameOf = i => charOf(i).name;
+const whoOf = i => (settings.chars[0] === settings.chars[1] ? slotLabel(i) : nameOf(i));   // 둘이 같은 캐릭터면 이름으로는 누군지 몰라서 P1·P2로
 const slotLabel = i => (!game.demo && settings.mode === 'cpu' && i === 1) ? 'CPU' : (i === 0 ? 'P1' : 'P2');
 const powLabel = p => p < 0.25 ? '살살' : p > 0.7 ? '세게' : '보통';
 
@@ -545,13 +546,13 @@ function endPoint(winner, text, color, line = '') {
     game.games[winner]++; game.points = [0, 0]; game.gameWon = winner;
     game.server = 1 - game.server;
   }
-  showMsg(text, color || '#fff', game.gameWon >= 0 ? `${nameOf(winner)} 게임!` : '');
+  showMsg(text, color || '#fff', game.gameWon >= 0 ? `${whoOf(winner)} 게임!` : '');
   sfx.point(); rumblePlayer(winner, 0.35, 120);
   // 관중: 멋진 공·긴 랠리엔 큰 박수, 긴 랠리를 실수로 끝내거나 더블 폴트면 아쉬워함
   const great = ['위너!', '에이스!', '필살 샷!'].includes(text) || !!(game.shot && game.shot.kind === 'smash' && winner === game.shot.hitter);
   if (text === '더블 폴트!' || ((text === '네트!' || text === '아웃!') && game.rally >= 6)) sfx.groan();
   else sfx.applause(clamp((great ? 0.55 : 0.25) + game.rally * 0.04 + (game.gameWon >= 0 ? 0.25 : 0), 0.2, 1));
-  umpire((line ? line + ', ' : '') + (game.gameWon >= 0 ? `게임, ${nameOf(winner)}` : scoreCall()));
+  umpire((line ? line + ', ' : '') + (game.gameWon >= 0 ? `게임, ${whoOf(winner)}` : scoreCall()));
 }
 
 // 심판 목소리 (브라우저 음성 합성). 데모 중이거나 설정에서 끄면 조용히
@@ -569,7 +570,7 @@ function hush() { try { if (typeof speechSynthesis !== 'undefined') speechSynthe
 const CALL = ['러브', '피프틴', '서티', '포티'];
 function scoreCall() {
   const sv = game.server, a = game.points[sv], b = game.points[1 - sv];
-  if (a >= 3 && b >= 3) return a === b ? '듀스' : `어드밴티지 ${nameOf(a > b ? sv : 1 - sv)}`;
+  if (a >= 3 && b >= 3) return a === b ? '듀스' : `어드밴티지 ${whoOf(a > b ? sv : 1 - sv)}`;
   return a === b ? `${CALL[a]} 올` : `${CALL[a]} ${CALL[b]}`;
 }
 
@@ -587,23 +588,24 @@ function finishMatch(w) {
   const W = players[w], L = players[1 - w];
   W.x = W.tx = 0; W.y = W.ty = 2.3; L.x = L.tx = 1.75; L.y = L.ty = 4.4;
   W.swingT = L.swingT = -9; W.flash = L.flash = '';
-  $('resTitle').textContent = `${nameOf(w)} 승리! 🏆`;
+  $('resTitle').textContent = `${whoOf(w)} 승리! 🏆`;
   $('resHint').textContent = `${PADS.goText()} = 다시 하기`;
   $('resTitle').style.color = COLORS[w];
   $('resBody').innerHTML = `${slotLabel(0)} ${nameOf(0)} ${game.games[0]} : ${game.games[1]} ${nameOf(1)} ${slotLabel(1)}<br>최장 랠리 ${game.longest}회 · 나이스 샷 ${game.nice[0]} / ${game.nice[1]}`;
   $('result').classList.remove('hidden');
   sfx.cheer(2.2); A.jingle(true); snd.holdUntil = T() + 3.2;   // 축하 음악이 끝나면 다시 배경 음악
-  umpire(`게임 셋, ${nameOf(w)} 승리`);
+  umpire(`게임 셋, ${whoOf(w)} 승리`);
 }
 
 function hideOverlays(...ids) { for (const id of ids) $(id).classList.add('hidden'); }
 
-function startMatch() {
+function startMatch(again) {
   setDemoPaused(false);
   sfx.init(); saveSettings();
   game.demo = false; game.paused = false;
   game.points = [0, 0]; game.games = [0, 0]; game.rally = 0; game.longest = 0; game.nice = [0, 0];
-  game.server = 0; game.msg = null; game.winner = -1; selStartAt = 0;
+  game.first = again === true ? 1 - (game.first || 0) : 0;   // 한 판 더: 첫 서브를 번갈아
+  game.server = game.first; game.msg = null; game.winner = -1; selStartAt = 0;
   hideOverlays('menu', 'result', 'pause', 'select');
   assignJoyCons();
   for (const p of players) { p.swingT = -9; p.flash = ''; }
@@ -620,9 +622,9 @@ function toMenu() {
   syncMenu(); startServe(); hush();
 }
 
-function pause() {
+function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
   if (game.paused || game.demo || game.state === 'matchEnd' || game.state === 'select') return;
-  pausedAt = realNow(); game.paused = true; game.shake = 0; $('pause').classList.remove('hidden'); hush();
+  pausedAt = realNow(); pauseHold = why === 'lost' ? 2 : 1; game.paused = true; game.shake = 0; $('pause').classList.remove('hidden'); hush();
   $('pauseInfo').textContent = gfxInfoText();
 }
 function resume() {
@@ -635,8 +637,10 @@ const resultOpen = () => !$('result').classList.contains('hidden');
 const selectOpen = () => !$('select').classList.contains('hidden');
 // 결과가 뜬 직후 1.5초는 입력을 무시: 버튼을 연타하던 아이가 점수를 보기도 전에 다음 판이 시작되지 않게
 const resultWait = () => T() - game.stateT <= 1.5;
+// 멈춘 직후도: 같이 하던 사람이 누르고 있던 버튼에 바로 풀리지 않게 (끊겨서 멈췄으면 더 길게. 안 그러면 한 사람 없이 경기가 이어짐)
+const pauseWait = () => game.paused && realNow() - pausedAt < pauseHold;
 function onConfirm() {
-  if (resultOpen()) { if (!resultWait()) startMatch(); return; }
+  if (resultOpen()) { if (!resultWait()) startMatch(true); return; }
   if (game.paused) { resume(); return; }
   if (menuOpen()) openSelect();
 }
@@ -859,7 +863,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Escape') {
-    if (game.paused) resume(); else if (resultOpen()) toMenu(); else if (!game.demo) pause();
+    if (game.paused) resume(); else if (resultOpen()) { if (!resultWait()) toMenu(); } else if (!game.demo) pause();
     return;
   }
   if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); onConfirm(); return; }
@@ -937,7 +941,7 @@ JC.on('change', () => renderSlots());
 // 메뉴 UI
 // ============================================================
 function inputLabel(pi) {
-  if (isCPU(pi)) return `CPU 실력 ${['쉬움', '보통', '어려움'][settings.cpuLevel]}`;
+  if (isCPU(pi)) return `실력 ${['쉬움', '보통', '어려움'][settings.cpuLevel]}`;
   const j = JC.list.find(j => j.player === pi);
   if (j) return j.name;
   const pad = PADS.live().find(p => p.player === pi);
@@ -1021,7 +1025,7 @@ function resize() {
     const top = selectScreen.querySelector('.selection-top'), bottom = selectScreen.querySelector('.selbottom');
     if (top && bottom && top.getBoundingClientRect && bottom.getBoundingClientRect) {
       const a = top.getBoundingClientRect().bottom + 12, b = bottom.getBoundingClientRect().top - 14;
-      if (b - a > 90) G3.selectFraming = { height: (b - a) / cssH, center: (a + b) / (2 * cssH) };
+      if (b - a > 60) G3.selectFraming = { height: (b - a) / cssH, center: (a + b) / (2 * cssH) };
     }
   }
   const grown = stage && stage.getBoundingClientRect && stage.clientWidth ? stage.getBoundingClientRect().width / stage.clientWidth : 1;   // TV에서 메뉴를 키웠으면 미리 보기도 그만큼 또렷하게
@@ -1051,6 +1055,7 @@ function applyQuality(level) {
   gfx.level = level;
   gfx.mode3d = level !== '2d';
   if (gfx.mode3d) applyShadows(!!Q[level].shadows);
+  if (gfx.mode3d && G3.renderer) G3.renderer.compile(G3.scene, G3.camera);   // 셰이더 미리 만들기 (랠리 중에 처음 나오는 효과에서 멈칫하지 않게)
   const glc = $('gl'); if (glc) glc.style.display = gfx.mode3d ? 'block' : 'none';
   gfx.ignoreUntil = realNow() + 2.5; gfx.acc = 0; gfx.frames = 0;
   resize();
@@ -1084,8 +1089,8 @@ function autoStep(fps) {
     const from = gfx.pending; gfx.pending = null;
     if (fps < gfx.prevFps * 1.12) {   // 낮췄는데도 그대로면 그래픽 탓이 아님 (화면 주사율 등) → 원래대로
       gfx.locked = true; gfx.autoLevel = from; applyQuality(from);
-      gfx.note = '그래픽을 낮춰도 그대로라 원래대로 둠 (TV 출력이 30Hz면 1920×1080 60Hz로)';
-      showToast('그래픽 문제는 아니라서 원래대로 — 화면 주사율을 확인해 보세요');
+      gfx.note = '그래픽을 낮춰도 그대로라 원래대로 둠' + (PADS.tv ? '' : ' (TV 출력이 30Hz면 1920×1080 60Hz로)');
+      showToast(PADS.tv ? '그래픽을 낮춰도 그대로라 원래대로 뒀어요' : '그래픽 문제는 아니라서 원래대로 — 화면 주사율을 확인해 보세요');
       return;
     }
   }
@@ -1105,7 +1110,7 @@ function autoStep(fps) {
 // ============================================================
 function pointText() {
   const [a, b] = game.points, NN = ['0', '15', '30', '40'];
-  if (a >= 3 && b >= 3) return a === b ? { mid: '듀스' } : { mid: `어드밴티지 ${nameOf(a > b ? 0 : 1)}` };
+  if (a >= 3 && b >= 3) return a === b ? { mid: '듀스' } : { mid: `어드밴티지 ${whoOf(a > b ? 0 : 1)}` };
   return { l: NN[Math.min(a, 3)], r: NN[Math.min(b, 3)] };
 }
 function outlined(g, text, x, y, fill, lw = 7) { g.lineWidth = lw; g.strokeStyle = 'rgba(18,53,43,0.8)'; g.strokeText(text, x, y); g.fillStyle = fill; g.fillText(text, x, y); }
@@ -1139,8 +1144,9 @@ function drawScoreboard(g) {
     }
   }
   const pt = pointText();
-  g.textAlign = 'center'; g.fillStyle = '#7e8b77'; g.font = `800 14px ${FONT}`;
-  g.fillText('NOLJA MONSTER RALLY', VW / 2, Y + 26);
+  const rl = game.state === 'rally' && game.rally >= 3;
+  g.textAlign = 'center'; g.fillStyle = !rl ? '#7e8b77' : game.rally >= 8 ? '#c8602f' : '#2f6b50'; g.font = `800 ${rl ? 22 : 14}px ${FONT}`;
+  g.fillText(rl ? `랠리 ${game.rally}` : 'NOLJA MONSTER RALLY', VW / 2, Y + 26);
   g.fillStyle = '#173e30';
   if (pt.mid) { g.font = `900 26px ${FONT}`; g.fillText(pt.mid, VW / 2, Y + 69); }
   else { g.font = `900 49px ${FONT}`; g.fillText(`${pt.l}   ${pt.r}`, VW / 2, Y + 71); }
@@ -1193,14 +1199,11 @@ function drawHUD(g) {
   const t = T();
   if (game.state !== 'matchEnd') { drawScoreboard(g); drawCards(g); }
   if (game.state === 'serve' && !isCPU(game.server) && t - game.stateT > 0.45) {
-    g.font = `800 30px ${FONT}`;
+    g.font = `800 30px ${FONT}`; const hy = game.server === 1 ? 330 : 169;   // P2가 던진 공은 169 높이까지 올라가서 안내 글에 가림 → 발 아래로
     if (game.serveStage === 'toss') {   // 꼭대기 근처면 초록색으로 "지금!"
       const top = Math.abs(t - game.toss.t0 - TOSS.top) < 0.1;
-      pill(g, (top ? '지금! ' : '공이 제일 높을 때 ') + swingWord(game.server) + '요', VW / 2, 169, top ? '#c8f56b' : '#fff9e8', 1);
-    } else pill(g, `${nameOf(game.server)} ${game.faults ? '두 번째 서브' : '서브'} · ${swingWord(game.server)}서 토스`, VW / 2, 169, '#fff9e8', 0.9 + 0.1 * Math.sin(t * 4));
-  } else if (game.state === 'rally' && game.rally >= 3) {
-    g.font = `800 26px ${FONT}`;
-    pill(g, `랠리 ${game.rally}`, VW / 2, 169, game.rally >= 8 ? '#f4d28c' : '#fff9e8', 1);
+      pill(g, (top ? '지금! ' : '공이 제일 높을 때 ') + swingWord(game.server) + '요', VW / 2, hy, top ? '#c8f56b' : '#fff9e8', 1);
+    } else pill(g, `${whoOf(game.server)} ${game.faults ? '두 번째 서브' : '서브'} · ${swingWord(game.server)}서 토스`, VW / 2, hy, '#fff9e8', 0.9 + 0.1 * Math.sin(t * 4));
   }
   drawMsg(g);
   drawToast(g);
@@ -1208,7 +1211,7 @@ function drawHUD(g) {
 // 머리 위 이름표 · 판정 문구 (tag: 가상 좌표 + 1m당 픽셀 s)
 function drawTag(g, p, tag, t) {
   if (game.demo) return;
-  const label = game.state === 'select' ? slotLabel(p.i) : nameOf(p.i);
+  const label = game.state === 'select' ? slotLabel(p.i) : whoOf(p.i);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.font = `800 ${Math.round(clamp(0.2 * tag.s, 15, 30))}px ${FONT}`;
   const tw = g.measureText(label).width + 26, th = clamp(0.28 * tag.s, 26, 40);
@@ -1251,7 +1254,8 @@ function drawSideCue(g, gi, pt) {
   const name = gi.high ? '스매시' : gi.side === 'bh' ? '백핸드' : '포핸드';
   const left = !gi.high && (gi.side === 'bh') === (gi.pi === 0);
   g.font = `800 22px ${FONT}`;
-  pill(g, gi.high ? name : left ? `← ${name}` : `${name} →`, pt.x, pt.y - clamp(1.1 * pt.s, 40, 90), '#fff9e8', gi.inWin ? 1 : 0.85);
+  const tx = gi.high ? name : left ? `← ${name}` : `${name} →`, dir = gi.high ? (gi.pi === 0 ? 1 : -1) : left ? -1 : 1;
+  pill(g, tx, pt.x + dir * (g.measureText(tx).width / 2 + 24 + clamp(0.45 * pt.s, 26, 60)), pt.y - clamp(0.2 * pt.s, 0, 20), '#fff9e8', gi.inWin ? 1 : 0.85);
 }
 
 // ============================================================
@@ -1774,11 +1778,12 @@ function prepFor(p, t) {
 //  팔은 라켓 쪽으로 뻗되 조금 아래로, 서브 토스·스매시를 기다릴 땐 머리 위로. 상체는 라켓이 옆으로 갈수록 그쪽으로 틂
 //  왼손잡이와, 카메라를 보고 선 화면(캐릭터 고르기·결과)은 거울처럼 좌우를 바꿈
 const LV = { A: { x: 0, y: 0, z: 0 }, W: { x: 0, y: 0, z: 0 } };
-const liveJoy = p => (isCPU(p.i) ? null : JC.list.find(j => j.ok && j.q && j.player === p.i) || null);
+const liveJoy = p => { if (isCPU(p.i)) return null; const mine = JC.list.filter(j => j.ok && j.q && j.player === p.i); return mine.includes(p.motionJc) ? p.motionJc : mine[0] || null; };
 function updateLive(p, dt, t) {
   const jc = liveJoy(p);
   if (!jc) { p.live = null; return; }
-  const L = p.live || (p.live = { yaw: null, ov: 0, speed: 0, pose: null, root: null });
+  if (p.live && p.live.jc !== jc) p.live = null;
+  const L = p.live || (p.live = { jc, yaw: null, ov: 0, speed: 0, pose: null, root: null });
   const A = JC.armWorld(jc, LV.A), W = JC.rateWorld(jc, LV.W), wn = Math.hypot(W.x, W.y, W.z), flat = Math.hypot(A.x, A.y), yaw = Math.atan2(A.y, A.x);
   if (L.yaw === null) L.yaw = flat > 0.2 ? yaw : 0;
   else if (flat > 0.35 && wn < 1.5) {
@@ -2031,7 +2036,7 @@ function bindMenu() {
   $('btnHome').onclick = () => { location.href = '../../index.html'; };
   $('btnFull').onclick = toggleFull;
   $('btnResume').onclick = resume; $('btnQuit').onclick = toMenu;
-  $('btnAgain').onclick = startMatch; $('btnReselect').onclick = openSelect; $('btnMenu').onclick = toMenu;
+  $('btnAgain').onclick = () => startMatch(true); $('btnReselect').onclick = openSelect; $('btnMenu').onclick = toMenu;
   $('btnSelBack').onclick = toMenu;
   document.querySelectorAll('#select [data-p]').forEach(b => {
     b.onclick = () => {
@@ -2085,7 +2090,7 @@ startServe();
 requestAnimationFrame(frame);
 
 // 테스트용 훅
-window.__ST = { game, players, settings, T, update, render: renderFrame, startMatch, toMenu, openSelect, renderSelect, selMove, selReady, selSet, sel, pause, resume, resultWait,
+window.__ST = { game, players, settings, T, update, render: renderFrame, startMatch, toMenu, openSelect, renderSelect, selMove, selReady, selSet, sel, pause, resume, resultWait, pauseWait,
   doSwing, emitSwing, startServe, isCPU, ballPos, planShot, spinLabel, handSide, scoreCall, TOSS, C, gfx, G3, Q, applyQuality, parts, CHARS, autoStep, joycon: JC, setDemoPaused,
   setClock: f => { realNow = f; }, armPose, liveJoy };
 })();

@@ -180,6 +180,8 @@ assert(new Set(cpuMul.map(v => v.toFixed(4))).size > 1, 'CPU마다 빠르기가 
 const fakeJc = { ok: true, player: 0, kind: 'R', accel: { x: 0, y: 0, z: 1 }, hold: 0 };
 JC.handlers.buttons(0, B.B, fakeJc);
 assert(G.state === 'result', '결과가 뜬 직후 버튼을 연타해도 바로 다시 출발하지 않음');
+press('Escape'); release('Escape');
+assert(G.state === 'result' && !el('result').classList.contains('hidden'), 'Esc도 마찬가지 (순위를 보기도 전에 메뉴로 안 나감)');
 run(1);
 assert(!AU.eng || (!AU.eng.p0 && !AU.eng.p1), '결과 화면에선 엔진 소리 끔');
 run(3.5);
@@ -614,9 +616,9 @@ console.log('\n[15] 그랑프리 (몬스터 컵)');
   startRace('1p', true);   // 사람 카트도 CPU처럼 달리게
   assert(GP.on && GP.race === 0 && KT.COURSE === KT.COURSES[KT.GP_COURSES[0]], '레이서를 고르면 첫 코스부터 그랑프리 시작');
   const roster = karts.map(k => k.ch).join(','), me = KT.humanKart(0).ch;
-  let sameRoster = true, coursesOk = true, pointsOk = true, midUi = true;
+  let sameRoster = true, coursesOk = true, pointsOk = true, midUi = true, escOk = true;
   for (let r = 0; r < 4; r++) {
-    if (r > 0) { run(1.6); press('Enter'); release('Enter'); }   // 결과가 뜨고 1.5초 뒤 Enter = 다음 코스
+    if (r > 0) { run(1.6); press('Escape'); release('Escape'); escOk = escOk && GP.on && G.state === 'result'; press('Enter'); release('Enter'); }   // 결과가 뜨고 1.5초 뒤 Enter = 다음 코스
     coursesOk = coursesOk && GP.race === r && KT.COURSE === KT.COURSES[KT.GP_COURSES[r]];
     sameRoster = sameRoster && karts.map(k => k.ch).join(',') === roster;
     skipCountdown();
@@ -626,6 +628,7 @@ console.log('\n[15] 그랑프리 (몬스터 컵)');
     if (r < 3) midUi = midUi && html('btnAgain').includes('다음 코스') && els.btnReselect.classList.contains('hidden') && txt('resEyebrow') === `MONSTER CUP · RACE ${r + 1} / 4` && txt('btnMenu') === '그랑프리 그만두기';
   }
   assert(coursesOk, '코스 네 개를 차례로 (1 → 2 → 3 → 4)');
+  assert(escOk, '중간 결과에서 Esc를 눌러도 그랑프리가 안 끝남 (그만두기는 버튼으로만)');
   assert(sameRoster && KT.humanKart(0).ch === me, '네 코스 내내 같은 레이서 6명');
   assert(pointsOk, `레이스마다 등수대로 점수 (10·8·6·4·2·1, 모두 합 ${GP.pts.reduce((a, b) => a + b, 0)}점)`);
   assert(midUi, '중간 결과: 다음 코스 버튼 · 레이서 바꾸기 숨김 · 몇 번째 레이스인지');
@@ -674,7 +677,10 @@ console.log('\n[16] 바퀴 시간 · 기록 · 처음부터 다시');
   KT.settings.gp = 0; KT.settings.course = 0; KT.settings.laps = 3; KT.toMenu();
   startRace('1p'); skipCountdown();
   KT.lodFor(G3.camState[0].cam);   // (WebGL 없이 도는 테스트라 직접 고름)
-  const hi = G3.karts.filter(m => m.rider.hi.visible).length;
+  const hi = G3.karts.filter(m => m.rider.hi.visible).length, lv0 = KT.gfx.level;
+  KT.gfx.level = 'low'; KT.lodFor(G3.camState[0].cam);
+  assert(G3.karts.every(m => m.rider.hi.visible === false && m.rider.lo.visible === true), "그래픽 '낮음'·'최저'는 모든 캐릭터를 가벼운 모델로 (TV에서 둘이 달릴 때)");
+  KT.gfx.level = lv0; KT.lodFor(G3.camState[0].cam);
   assert(hi <= 3 && hi >= 1, `출발선에 몰려 있어도 매끈한 모델은 가까운 3대까지만 (${hi}대)`);
   const me = KT.humanKart(0), L0 = KT.L;
   G.only = [me];
@@ -1539,8 +1545,36 @@ console.log('\n[26] 코스 모양: 긴 직선을 줄이고 꼬불꼬불하게');
     G3.course.traverse(o => { if ((o.isMesh || o.isInstancedMesh) && o.geometry) { const g = o.geometry; n += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } });
     return Math.round(n);
   };
+  // 화면 밖은 안 그리려고 나눈 구역: 테두리(공 모양)가 안의 것을 다 감싸야 화면 가장자리에서 안 사라짐
+  const cells = { n: 0, big: 0, out: [] }, V = new sandbox.THREE.Vector3(), M = new sandbox.THREE.Matrix4();
+  const checkCells = nm => G3.course.traverse(o => {
+    if (!o.isMesh || o.matrixAutoUpdate) return;
+    const g = o.geometry, P = g.attributes.position, b = g.boundingSphere, step = o.isInstancedMesh ? 5 : 1, tris = (g.index || P).count / 3 * (o.isInstancedMesh ? o.count : 1);
+    cells.n++; if (tris > 13000) cells.big++;
+    let far = 0;
+    for (let i = 0; i < (o.isInstancedMesh ? o.count : 1); i++) { if (o.isInstancedMesh) o.getMatrixAt(i, M); else M.identity(); for (let k = 0; k < P.count; k += step) far = Math.max(far, V.fromBufferAttribute(P, k).applyMatrix4(M).distanceTo(b.center) - b.radius); }
+    if (far > 0.01 || !o.frustumCulled) cells.out.push(`${nm} ${far.toFixed(2)}m`);
+  });
+  // 움직이는 장애물: 카메라마다 보이는 것만 앞으로 모아 그림 → 색·자리가 안 섞이고, 다음 장면에선 다시 전부
+  const cam = G3.camState[0].cam, picked = [];
+  const checkMoving = () => {
+    KT.render();
+    for (const m of G3.moving) {
+      const n = m.userData.n, all = m.instanceMatrix.array.slice(), col = m.instanceColor && m.instanceColor.array.slice(), key = (A, C, i) => [...A.slice(i * 16 + 12, i * 16 + 15)].map(v => v.toFixed(3)).join() + (C ? '/' + [...C.slice(i * 3, i * 3 + 3)].map(v => v.toFixed(3)).join() : '');
+      cam.position.set(all[12] + 30, all[13] + 4, all[14]); cam.lookAt(all[12], all[13] + 1, all[14]); cam.updateMatrixWorld();
+      KT.cullMoving(cam);
+      const shown = Array.from({ length: m.count }, (_, i) => key(m.instanceMatrix.array, m.instanceColor && m.instanceColor.array, i)), was = Array.from({ length: n }, (_, i) => key(all, col, i));
+      const ok = shown.includes(was[0]) && shown.every(k => was.includes(k)) && new Set(shown).size === shown.length, few = m.count;
+      KT.render();
+      picked.push({ ok: ok && m.count === n, few, n });
+    }
+  };
+  // three r149: 하나하나 색을 입히는 인스턴스와 아닌 것이 재질을 같이 쓰면 그리는 순서에 따라 색이 빠지거나 새까매짐
+  const mixed = [];
+  const checkTint = nm => { const by = new Map(); G3.scene.traverse(o => { if (o.isInstancedMesh) for (const m of [].concat(o.material)) by.set(m, (by.get(m) || new Set()).add(!!o.instanceColor || o === G3.bombMesh)); }); if ([...by.values()].some(s => s.size > 1)) mixed.push(nm); };
   for (const ci of [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) {
     KT.settings.course = ci; KT.toMenu(); KT.switchCourse(ci); KT.toMenu();
+    checkCells(KT.COURSE.name); checkMoving(); checkTint(KT.COURSE.name);
     const T2 = KT.TR;
     let straight = 0, longest = 0, st = -1, turn = 0;
     for (let i = 0; i <= T2.n; i++) {
@@ -1551,6 +1585,9 @@ console.log('\n[26] 코스 모양: 긴 직선을 줄이고 꼬불꼬불하게');
     }
     shapes.push({ nm: KT.COURSE.name, straight: straight / T2.len, longest, turn: turn * 180 / Math.PI / T2.len * 100, tris: sceneTris() });
   }
+  assert(cells.n > 200 && !cells.out.length && !cells.big, `화면 밖은 안 그리게 나눈 구역 ${cells.n}개: 안의 것을 다 감싸고 너무 큰 것 없음${cells.out.length ? ' — ' + cells.out.slice(0, 3).join(', ') : ''}`);
+  assert(picked.length >= 5 && picked.every(p => p.ok) && picked.some(p => p.few < p.n), `움직이는 장애물 ${picked.length}종류: 보이는 것만 골라 그리고 색·자리 그대로 (${picked.map(p => p.few + '/' + p.n).join(' ')})`);
+  assert(!mixed.length, `색을 입힌 장애물·폭탄과 안 입힌 것이 재질을 따로 씀 (같이 쓰면 자동차가 하얘지고 먹구름이 까매짐)${mixed.length ? ' — ' + mixed.join(', ') : ''}`);
   const heavy = shapes.reduce((a, q) => q.tris > a.tris ? q : a);
   assert(heavy.tris <= 500000, `내장 그래픽에서도 돌게 코스마다 삼각형 50만 개 아래 (가장 무거운 ${heavy.nm} ${heavy.tris.toLocaleString()}개)`);
   assert(shapes.every(q => q.straight <= 0.41 && q.longest <= 150 && q.turn >= 78),
@@ -1716,6 +1753,10 @@ console.log('\n[27] 장애물 알림 소리 · 선택 화면에서 뒤로');
   assert(G.state === 'select' && !KT.sel[0].ready, '조이콘 브레이크 자리 = 준비 취소');
   JC.handlers.buttons(0, B.A, { kind: 'R' });
   assert(!els.menu.classList.contains('hidden') && els.select.classList.contains('hidden'), '준비 안 했으면 메뉴로 (컨트롤러만으로 돌아갈 수 있음)');
+  KT.openSelect(); KT.selReady(1, true); JC.handlers.buttons(1, B.MINUS, { kind: 'L' });
+  assert(G.state === 'select' && !KT.sel[1].ready, '왼쪽 조이콘의 −도 준비 취소 (테니스·볼링과 같게)');
+  JC.handlers.buttons(1, B.MINUS, { kind: 'L' });
+  assert(!els.menu.classList.contains('hidden') && els.select.classList.contains('hidden'), '−를 한 번 더 누르면 메뉴로 (예전엔 준비가 되어 버렸음)');
   KT.toMenu();
 }
 
@@ -1781,6 +1822,105 @@ console.log('\n[28] 점검에서 찾은 것들');
   KT.applyQuality(G.level || KT.gfx.level);
   assert(G3.camState.every(c => c.snap), '그래픽을 바꾸면 다시 잡음');
   Object.assign(KT.settings, { random: false, course: 0 }); KT.toMenu();
+}
+
+console.log('\n[29] 두 번째 점검에서 찾은 것들');
+{
+  const begin = (course, mode = '1p', auto = null) => { KT.toMenu(); Object.assign(KT.settings, { random: false, gp: 0, laps: 3, cpuLevel: 1, course }); startRace(mode, auto); skipCountdown(); const k = KT.humanKart(0); G.only = [k]; KT.traps.length = 0; return k; };
+  // 보호막: 장애물이 닿아 있는 동안 터지자마자 또 맞던 것
+  const spun = [];
+  for (const [c, type] of [[0, 'sheep'], [1, 'crab'], [4, 'stomp'], [9, 'bus'], [14, 'jelly']]) {
+    const k = begin(c), z = KT.HAZ.find(h => h.type === type && h.cut < 0);
+    for (let i = 0; i < 600 && !(KT.hazAt(z, KT.T()).hot && Math.abs(KT.HZ.d) < 6); i++) run(1 / 60);
+    placeK(k, KT.HZ.s, KT.HZ.d, 12); k.shieldT = 10;
+    run(0.6);
+    if (k.shieldT > 0 || k.spinT > 0) spun.push(`${type}(보호막 ${k.shieldT.toFixed(1)} 빙글 ${k.spinT.toFixed(1)})`);
+  }
+  assert(!spun.length, `보호막이 터지면 그 장애물에 바로 또 맞지 않음 (양·꽃게·쿵쿵 돌·버스·해파리)${spun.length ? ': ' + spun.join(' ') : ''}`);
+  // 갈림길·합류: 두 길 사이 벽을 스쳐도 옆으로 몇 m씩 옮겨지지 않음
+  {
+    let worst = 0, runs = 0; const keys = [null, 'KeyA', 'KeyD'];
+    for (const c of [8, 9]) {
+      const k = begin(c);
+      for (const C of KT.CUTS) for (const s0 of [C.from + C.e0 - 30, C.to - C.e1 - 15]) for (const d of [-6, -3, 3, 6]) for (const key of keys) {
+        placeK(k, s0, d, 20); k.immuneT = 99; k.a = wrapA(k.a - (d > 0 ? -0.3 : 0.3)); KT.traps.length = 0;
+        let px = k.x, pz = k.z; const r0 = G.stats.rescues; runs++;
+        press('KeyW'); if (key) press(key);
+        run(1.6, () => { const m = Math.hypot(k.x - px, k.z - pz); if (G.stats.rescues === r0) worst = Math.max(worst, m - Math.max(12, Math.hypot(k.v, k.vl)) / 60); px = k.x; pz = k.z; });
+        release('KeyW'); if (key) release(key);
+      }
+    }
+    assert(worst < 1.3, `갈림길·합류에서 사이 벽을 스쳐도 다른 길로 튕겨 가지 않음 (${runs}번 · 한 순간에 가장 크게 옮겨진 거리 ${worst.toFixed(1)}m)`);
+  }
+  // 자석: 앞 친구가 지름길에 있어도 내 길을 따라감 (벽으로 끌려가지 않음)
+  {
+    const k = begin(8, '1p', true), o = karts.find(x => x !== k), C = KT.CUTS[0]; let walls = 0, n = 0;
+    for (let u = C.e0 + 6; u < C.span - C.e1 - 60; u += 20) for (const gap of [15, 40]) {
+      let cs = C.e0 + 4; while (cs < C.P.len - C.e1 && KT.sdiff(C.from + cs / C.P.len * C.span, C.from + u) < gap) cs++;
+      if (cs >= C.P.len - C.e1) continue;
+      const setO = () => { cs += 19 / 60; const p = KT.pathPoint(C.P, Math.min(cs, C.P.len - 1), 0); Object.assign(o, { x: p.x, z: p.z, y: 0, cut: C.idx, cs, cd: 0, d: 0, s: KT.TR ? (C.from + cs / C.P.len * C.span) % KT.L : 0 }); o.prog = (o.lap - 1) * KT.L + o.s; };
+      placeK(k, C.from + u, 0, 21); k.immuneT = 9; k.ai.path = -1; k.ai.d = 0; k.ai.cutGo = {}; k.ai.itemAt = 1e9; setO();
+      k.magnetT = 3.5; k.magnetTarget = o; const w0 = G.stats.walls; n++;
+      run(3, setO); if (G.stats.walls > w0) walls++;
+    }
+    assert(n >= 6 && !walls, `자석: 앞 친구가 지름길에 있어도 내 길 가운데로 끌려감 (${n}번 중 벽에 부딪힘 ${walls}번)`);
+  }
+  // 1등이 쓴 바리케이드·로켓·UFO는 뒤에서 쫓아오는 2등에게
+  {
+    const res = [];
+    for (const [it, gap] of [['barricade', 8], ['barricade', 25], ['rocket', 45], ['ufo', 45]]) {
+      const k = begin(0), o = karts.find(x => x !== k); G.only = [];
+      karts.forEach((x, i) => { x.lap = 1; if (x !== k && x !== o) { placeK(x, 20 + i * 6, 0); x.lap = 1; } });
+      k.lap = 2; o.lap = 2; placeK(o, 200 - gap, 0); placeK(k, 200, 0);
+      k.item = it; k.itemN = 1; KT.useItem(k);
+      if (it === 'barricade') { const at = KT.sdiff(KT.traps[KT.traps.length - 1].s, 200); res.push(at < -1 && at > -gap ? '' : `${it} ${gap}m: 나보다 ${at.toFixed(0)}m 앞`); }
+      else { let t = 0; run(3, () => { t += 1 / 60; if (o.spinT > 0 || o.ufoT > 0) return false; }); res.push(t < 2 ? '' : `${it}: ${t.toFixed(1)}초`); }
+    }
+    assert(res.every(x => !x), `1등이 쓴 바리케이드는 내 뒤에, 로켓·UFO는 뒤로 날아가 곧 2등에게${res.some(x => x) ? ': ' + res.filter(x => x).join(' · ') : ''}`);
+  }
+  // 번개 구슬은 골인한 카트를 쫓지 않음
+  {
+    const k = begin(0), [a, b] = karts.filter(x => x !== k); G.only = [];
+    placeK(k, 100, 0); placeK(a, 108, 0); placeK(b, 122, 0); karts.forEach((x, i) => { if (![k, a, b].includes(x)) placeK(x, 400 + i * 8, 0); });
+    a.finished = true; k.item = 'zap'; k.itemN = 1; KT.useItem(k);
+    assert(KT.shots.length && KT.shots[KT.shots.length - 1].target === b, '번개 구슬은 골인한 카트를 건너뛰고 달리는 카트를 쫓음');
+    KT.shots.length = 0; a.finished = false;
+  }
+  // 공중에서 누른 드리프트 버튼을 누른 채 내려오면 그대로 드리프트
+  {
+    const k = begin(0); placeK(k, KT.L * 0.04, 0, 20); k.y += 1.6; k.air = true; k.rampAir = true; k.vy = 1;
+    press('KeyW'); run(0.1); press('Space'); press('ShiftLeft'); press('KeyD');
+    let drift = 0; run(1.4, () => { if (k.drift) drift += 1 / 60; });
+    for (const c of ['KeyW', 'Space', 'ShiftLeft', 'KeyD']) release(c);
+    assert(drift > 0.25, `공중에서 누른 버튼을 누른 채 내려와 꺾으면 드리프트 (${drift.toFixed(2)}초)`);
+  }
+  // 골인 뒤: 골인 문구가 그대로 · 카메라가 카트 앞쪽으로 돌아감
+  {
+    const k = begin(0, '2p'); k.lap = 3; KT.finishKart(k); const text = G.msg[0].text;
+    run(0.4); KT.hitBy(k, karts[3], 'zap'); run(0.1);
+    assert(/골인/.test(text) && G.msg[0].text === text, `골인한 뒤엔 다른 문구가 골인 문구를 덮지 않음 (${G.msg[0].text})`);
+    G.only = [k, KT.humanKart(1)]; run(6);
+    const turn = Math.abs(wrapA(G3.camState[0].yaw - k.a)); assert(turn > 1.5, `먼저 골인하면 카메라가 앞쪽으로 돌아가 내 캐릭터가 보임 (${(turn * 57.3).toFixed(0)}°)`);
+  }
+  // 멈춘 직후엔 버튼을 안 받음: 같이 하던 사람이 누르고 있던 버튼에 바로 풀리지 않게 (컨트롤러가 끊겨서 멈췄으면 더 길게)
+  {
+    begin(0, '2p'); const hold = why => { KT.pause(why); const r = []; for (let i = 0; i < 25; i++) { r.push(KT.pauseWait()); run(0.1); } KT.resume(); return r.filter(Boolean).length / 10; };
+    const plain = hold(), lost = hold('lost');
+    assert(Math.abs(plain - 1) < 0.15 && Math.abs(lost - 2) < 0.15 && !KT.pauseWait(), `일시정지 직후 ${plain}초 · 컨트롤러가 끊겨서 멈췄으면 ${lost}초 동안은 버튼에 안 풀림`);
+  }
+  // 시간이 다 되도록 못 들어오면 '골인'이라고 하지 않음
+  {
+    const k = begin(0); G.only = []; karts.forEach((x, i) => { if (x !== k) { x.lap = 3; KT.finishKart(x); } });
+    k.finished = false; run(75, () => G.state !== 'result');
+    const title = els.resTitle ? els.resTitle.textContent : '';
+    assert(G.state === 'result' && !/골인/.test(title) && /시간 끝/.test(title), `시간이 끝나 못 들어오면 "${title}"`);
+    // 시상대: 결과 창 위 빈 곳이 좁아도 카메라는 땅 위
+    const low = [];
+    for (const [height, trophy] of [[0.5, 0], [0.34, 0], [0.28, 0], [0.36, 1]]) { G3.resultFraming = { height, center: height / 2 }; const was = G3.trophyOn; G3.trophyOn = !!trophy; KT.render(); const y = G3.camState[0].cam.position.y; if (y < 1) low.push(`${height}: ${y.toFixed(1)}m`); G3.trophyOn = was; }
+    assert(!low.length, '시상대 카메라는 늘 땅 위 (결과 창이 커도 땅속에서 올려다보지 않음)' + (low.length ? ': ' + low.join(' ') : ''));
+    G3.resultFraming = null;
+  }
+  Object.assign(KT.settings, { course: 0 }); KT.toMenu();
 }
 
 assert(draw.nan === 0, 'HUD 그리기에 NaN 없음' + (draw.nan ? ' (' + draw.nanAt + ')' : ''));

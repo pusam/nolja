@@ -126,6 +126,14 @@ console.log('\n[4] P1 · P2 자리');
   assert(idleSeats === 0 && W.P.seatsInUse().join() === '0', '쓰고 있는 패드 자리만 차지한 것으로');
   const F = env(); F.J.list.push({ kind: 'L', ok: true, seat: 1, player: 1 }); F.plug(0, XB);
   assert(F.P.live()[0].player === 0, '조이콘이 P2면 패드는 P1');
+  // 패드 셋이 켜져 있고 둘만 쓸 때: 켜져만 있는 패드가 자리를 차지해서 두 사람이 같은 P가 되지 않게
+  const three = (use, busy) => { const X = env(), g = [X.plug(0, XB), X.plug(1, GEN), X.plug(2, PRO)]; X.P.busy = () => !!busy; for (const i of use) { down(g[i], 0); X.P.live(); down(g[i]); X.P.live(); } return X.P.live().map(q => q.player + 1); };
+  const pairs = [[0, 1], [1, 0], [0, 2], [2, 0], [1, 2], [2, 1]].map(u => { const s = three(u), one = three([u[0]]); return [u.join('→'), s[u[0]] !== s[u[1]], s.join(''), s[u[0]] === one[u[0]]]; });
+  assert(pairs.every(q => q[1]), `패드 셋 중 어느 둘을 써도 P1과 P2로 (${pairs.map(q => q[0] + ':' + q[2]).join(' ')})`);
+  assert(pairs.every(q => q[3]), '먼저 만진 사람 자리는 나중 사람이 만져도 그대로 (고르던 캐릭터가 남의 것이 되지 않게)');
+  assert(three([]).join('') === '121' && three([0]).join('') === '121', '아무도 안 만졌거나 하나만 쓰면 먼저 붙은 차례대로');
+  { const X = env(), g = [X.plug(0, XB), X.plug(1, GEN), X.plug(2, PRO)]; down(g[0], 0); X.P.live(); down(g[0]); X.P.busy = () => true; down(g[2], 0); const during = X.P.live()[2].player; down(g[2]); X.P.live(); X.P.busy = () => false; const after = X.P.live()[2].player;
+    assert(during === 0 && after === 1, '경기 중에는 자리를 안 바꾸고, 끝나면 바꿈'); }
 }
 
 console.log('\n[5] 표준 배치가 아닌 패드');
@@ -153,6 +161,7 @@ console.log('\n[6] 끊김 · 진동 · 글');
   E.plug(1, XB); down(E.slots[1], 0); E.P.watch(); E.events.length = 0;
   E.unplug(1); E.P.watch(); assert(E.events.includes('lost:엑스박스 패드'), '쓰던 패드가 빠지면 알림 (똑같은 패드가 하나 더 있어도)');
   E.plug(1, XB); E.P.watch(); assert(E.events.includes('found:엑스박스 패드'), '돌아오면 알림');
+  { E.P.watch(); E.events.length = 0; const g1 = E.slots[1]; E.unplug(1); E.P.watch(); assert(E.events.includes('lost:엑스박스 패드'), '돌아와서 아직 안 눌렀는데 또 빠져도 알림 (배터리가 간당간당한 패드)'); E.slots[1] = g1; E.P.watch(); }
   E.P.rumble(0, 0.5, 80); assert(a.rum.length === 1 && a.rum[0].duration === 80 && !E.slots[1].rum.length, '진동은 그 사람 패드만');
   assert(E.P.status('조', '없') === 'P1 엑스박스 패드 · P2 엑스박스 패드 연결됨 · 메뉴는 스틱이나 방향키로 골라요.', '연결 카드 글');
   { const tv = env({ ua: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 9.0) TV Safari/537.36' }).P, pc = env().P; assert(tv.withKeys(['프로콘 ✓'], '키보드').join() === '프로콘 ✓' && tv.withKeys([], '키보드').join() === '패드 없음' && pc.withKeys(['프로콘 ✓'], '키보드').join() === '프로콘 ✓,키보드', '컨트롤러 칸: TV에는 키보드를 안 적음'); }
@@ -189,6 +198,12 @@ console.log('\n[7] 버튼 맞추기');
   assert(p.known && pressed(p) === '0,8' && Math.abs(p.axes[0] - 0.8) < 1e-9 && p.axes[1] === 0, '그대로 읽음: 7번 = A, 6번 = 아이템 바꾸기, 1번 축 = 좌우');
   down(g); g.axes = [0.9, 0, 1, 0, 0, 0]; p = E.P.live()[0];
   assert(pressed(p) === '9' && Math.abs(p.axes[1] + 0.9) < 1e-9, '0번 축 + = 위 · 트리거 = 일시정지');
+  // 창에서 안 물어보는 L·R·ZL·ZR은 맞춘 뒤에도 원래대로 (다른 데 쓴 버튼은 그것만)
+  { const X = env(), x = X.plug(0, XB), q = X.P.startTune(), st = () => X.P.stepTune(q), rest = () => { x.axes[0] = x.axes[1] = 0; down(x); st(); st(); }; st(); down(x, 0); st(); rest();
+    for (const [i, v] of [[0, 1], [0, -1], [1, -1], [1, 1]]) { x.axes[i] = v; st(); rest(); } for (const i of [0, 1, 2, 3, 8, 9]) { down(x, i); st(); rest(); }
+    const each = [4, 5, 6, 7].map(i => { down(x, i); const r = pressed(X.P.live()[0]); down(x); return r; }); assert(q.done && each.join() === '4,5,6,7', `맞춘 뒤에도 L·R·ZL·ZR이 그대로 (${each.map(r => r || '없음').join()})`);
+    down(x, 3); assert(pressed(X.P.live()[0]) === '3', '맞춘 버튼은 맞춘 대로 하나만'); down(x); }
+  down(g); g.axes = [0, 0, -1, 0, 0, 0]; { const each = [4, 5, 6, 7].map(i => { down(g, i); const r = pressed(E.P.live()[0]); down(g); return r; }); assert(each.join('|') === '4|5|8|0', `6·7번을 다른 데 쓴 패드에선 그 뜻만 (${each.join('|')})`); }
   // 방향키가 9번 축으로 오는 패드 (가만히 = 3.29라서 축으로 재면 어느 쪽이든 '-'로 보임)
   const H = env(), h9 = H.plug(0, GEN, { mapping: '', nb: 12, na: 10 }); h9.axes[9] = 3.2857;
   const u = H.P.startTune(), still = () => { h9.axes[0] = 0; for (let i = 0; i < 3; i++) H.P.stepTune(u); }, stick = v => { h9.axes[0] = v; H.P.stepTune(u); still(); };

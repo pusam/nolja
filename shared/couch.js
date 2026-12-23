@@ -232,6 +232,7 @@
   const dirOf = e => KEYDIR[e.code] || KEYDIR[e.key] || '';
   // 패드 하나에 진짜 키보드로 둘이 할 때는 경기 중 방향키가 P2 것 (리모컨·패드는 글자 키나 Shift를 못 보내니까, 그런 키가 온 적 있으면 키보드가 있는 것)
   let typed = false;
+  const downOn = {};   // 키 → 누르기 시작할 때 열려 있던 화면
   const typing = () => typed && !active() && !PADS.live().some(p => p.player === 1);
   function fromTv(e) {   // TV에서 온 방향 · 확인 · 뒤로: 조금 기다렸다가 패드와 겹친 게 아니면 그때 함. true면 여기서 맡음
     const dir = dirOf(e), what = dir || (e.key === 'Enter' ? 'ok' : isBack(e) ? 'back' : '');
@@ -255,7 +256,10 @@
     if (fromTv(e)) return;
     if (isBack(e)) { if (goBack()) swallow(e); return; }
     const L = active(), dir = dirOf(e), at = e.target && e.target.matches ? e.target : null;
+    if (!e.repeat) downOn[e.code] = L;
     if (!L) return;
+    // 운전하느라 누르고 있던 방향키가 방금 뜬 일시정지 칸을 옮기거나, 연타하던 스페이스가 방금 뜬 결과를 넘기지 않게 (스틱은 tickDir, 패드 버튼은 wait가 막음)
+    if (!L.dialog && (dir || /^(Enter|NumpadEnter|Space)$/.test(e.code)) && ((e.repeat && downOn[e.code] !== L) || (L.wait && L.wait()))) { swallow(e); return; }
     if (dir) {
       if (at && at.matches('textarea, select, input:not([type=checkbox]):not([type=range])')) return;
       if (at && at.matches('input[type=range]') && (dir === 'left' || dir === 'right')) { if (e.again) { nudgeRange(at, dir === 'right' ? 1 : -1); swallow(e); } return; }   // 슬라이더는 브라우저가 움직임

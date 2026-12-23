@@ -271,6 +271,22 @@ console.log('\n[7-0] 접힌 칸 · 기다리는 동안');
   state.wait = false; state.result = false; state.menu = true; tick();
 }
 
+console.log('\n[7-3] 누르고 있던 키 · 막 뜬 화면');
+{
+  const key = (k, repeat = false) => { const e = { key: k, code: k, repeat, target: { matches: () => false }, preventDefault() {}, stopImmediatePropagation() { e.stopped = true; } }; fire(winEvents, 'keydown', e); return e; };
+  fire(winEvents, 'pointerdown', {}); state.menu = false; tick();
+  key('ArrowRight'); state.pause = true; tick();   // 오른쪽으로 핸들을 꺾은 채 같이 하던 사람이 일시정지
+  let e = key('ArrowRight', true); key('ArrowRight', true);
+  assert(e.stopped && C.current() !== pauseKids[1], '운전하느라 누르고 있던 방향키가 일시정지 칸을 옆(그만두기)으로 옮기지 않음');
+  key('ArrowRight'); key('ArrowRight'); assert(C.current() === pauseKids[1], '떼었다 다시 누르면 옮김');
+  key('ArrowLeft'); key('ArrowRight', true); assert(C.current() === pauseKids[1], '이 화면에서 누르기 시작한 키는 꾹 눌러 되풀이');
+  state.pause = false; state.result = true; state.wait = true; tick(); const n = [resultKids[0].clicks, resultKids[1].clicks];
+  for (const k of ['Space', 'Enter', 'NumpadEnter', 'ArrowRight']) assert(key(k).stopped && resultKids[0].clicks === n[0] && resultKids[1].clicks === n[1], `결과가 막 떴을 땐 키보드 ${k}도 안 받음`);
+  assert(!key('KeyF').stopped, '전체화면 키는 그대로');
+  state.wait = false; key('ArrowLeft'); const r = C.current(), m = r.clicks; key('Enter'); assert(r.clicks === m + 1, '1.5초가 지나면 키보드로도 누름');
+  state.result = false; state.menu = true; fire(winEvents, 'pointerdown', {}); tick();
+}
+
 console.log('\n[7-2] 뒤로 가기');
 {
   const back = () => { const e = { key: 'XF86Back', keyCode: 10009, target: { matches: () => false }, preventDefault() { e.p = true; }, stopImmediatePropagation() {} }; fire(winEvents, 'keydown', e); return e.p; };

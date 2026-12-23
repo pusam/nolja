@@ -19,6 +19,7 @@ function fakeCtx() {
       if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop: noop });
       return (...args) => {
         draw.calls++;
+        if (draw.log && k === 'fillText') draw.log.push({ text: String(args[0]), x: args[1], y: args[2] });
         for (const a of args) if (typeof a === 'number' && !Number.isFinite(a)) { draw.nan++; draw.nanAt = String(k); }
       };
     },
@@ -358,8 +359,12 @@ assert(ST.sel[0].ready, '게임패드 A → 준비');
   el('result').classList.remove('hidden'); G.state = 'matchEnd'; G.stateT = ST.T();
   press(B.A);
   assert(!hidden('result') && ST.resultWait(), '결과가 뜬 직후의 버튼은 무시 (연타하던 아이가 점수를 보기도 전에 다음 판이 시작되지 않게)');
+  for (const fn of windowEvents.keydown || []) fn({ code: 'Escape', preventDefault: noop });
+  assert(!hidden('result') && !G.demo, 'Esc도 마찬가지 (점수를 보기도 전에 메뉴로 안 나감)');
   G.stateT -= 2; press(B.A);
   assert(hidden('result') && G.state !== 'matchEnd', '조금 지나면 버튼 = 한 판 더');
+  { const hold = why => { ST.pause(why); let n = 0; for (let i = 0; i < 25; i++) { if (ST.pauseWait()) n++; step(0.1, { render: false }); } ST.resume(); return n / 10; }, plain = hold(), lost = hold('lost');
+    assert(Math.abs(plain - 1) < 0.15 && Math.abs(lost - 2) < 0.15 && !ST.pauseWait(), `일시정지 직후 ${plain}초 · 컨트롤러가 끊겨서 멈췄으면 ${lost}초 동안은 버튼에 안 풀림`); }
   // 일시정지하면 화면 흔들림도 멈춤
   G.shake = 0.8; G.paused = false; ST.pause();
   assert(G.shake === 0, '일시정지하면 화면이 흔들리다 멈춤');
@@ -708,6 +713,51 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   ST.toMenu();
 }
 
+// 18) 두 번째 점검에서 찾은 것들: 글자가 공·캐릭터를 가리던 것, 같은 캐릭터일 때 이름, 첫 서브 번갈아, 손에 든 조이콘
+{
+  const frame = () => { draw.log = []; ST.render(); const l = draw.log; draw.log = null; return l; }, at = (l, re) => l.find(x => re.test(x.text));
+  const keep = ST.settings.chars.slice();
+  ST.toMenu(); ST.settings.mode = '2p'; ST.settings.chars = [0, 2]; ST.joycon.list.length = 0; ST.startMatch(); step(0.7);
+  const h1 = at(frame(), /서브 · .*토스/);
+  G.server = 1; ST.startServe(); step(0.7);
+  const h2 = at(frame(), /서브 · .*토스/);
+  ST.emitSwing(1, 0.6, now); step(0.35);
+  const h3 = at(frame(), /제일 높을 때|지금!/);
+  assert(h1 && h1.y < 200 && h2 && h2.y > 300 && h3 && h3.y > 300, `P2가 서브할 땐 안내 글이 발 아래에 (던진 공이 159~281 높이를 지나감 · 지금 ${h3 ? Math.round(h3.y) : '-'})`);
+  // 공이 올 때 '← 포핸드' 안내가 공 떨어질 자리 옆에 (예전엔 P2의 공과 캐릭터를 덮음)
+  const cue = [Infinity, Infinity]; let rallyAt = null, seen = 0;
+  for (let n = 0; n < 24 && (seen < 160 || !rallyAt); n++) {
+    if (G.state !== 'rally') { step(3, { render: false }); G.server = n % 2; ST.startServe(); step(0.6, { render: false }); serveBall(G.server); }
+    for (let i = 0; i < 90 && G.state === 'rally'; i++) {
+      const s = G.shot; now += 1 / 60; ST.update();
+      const l = frame(), c = at(l, /^(← )?(포핸드|백핸드)( →)?$/), rl = at(l, /^랠리 \d/);
+      if (rl) rallyAt = rl;
+      if (c && s && s === G.shot && s.hit) { const who = at(l, new RegExp('^' + ST.CHARS[ST.settings.chars[s.receiver]].name + '$')); seen++; const tags = l.filter(x => x.text === ST.CHARS[ST.settings.chars[s.receiver]].name && x.y > 140 && x.y < 950); if (tags.length) cue[s.receiver] = Math.min(cue[s.receiver], Math.abs(c.x - tags[tags.length - 1].x)); }
+      if (s && s === G.shot && s.reachable && ST.T() >= s.hit.t + lat()) ST.emitSwing(s.receiver, 0.6, now);
+    }
+  }
+  assert(seen > 100 && cue[0] > 45 && cue[1] > 45, `포핸드·백핸드 안내가 캐릭터를 덮지 않고 옆에 (${seen}장면 · 캐릭터와의 가로 거리 P1 ${cue[0].toFixed(0)} P2 ${cue[1].toFixed(0)})`);
+  assert(rallyAt && rallyAt.y < 80, `랠리 횟수는 점수판 안에 (P2의 '나이스!'를 가리지 않게, 높이 ${rallyAt ? Math.round(rallyAt.y) : '-'})`);
+  // 둘이 같은 캐릭터: 누구 이야기인지 P1·P2로
+  ST.settings.chars = [0, 0]; ST.toMenu(); ST.startMatch(); G.points = [3, 4]; step(0.6);
+  const adv = at(frame(), /어드밴티지/);
+  assert(adv && adv.text === '어드밴티지 P2' && ST.scoreCall() === '어드밴티지 P2', `둘 다 같은 캐릭터면 이름 대신 P1·P2 (${adv && adv.text})`);
+  ST.settings.chars = [0, 2]; assert(ST.scoreCall() === `어드밴티지 ${ST.CHARS[2].name}`, '캐릭터가 다르면 이름 그대로');
+  // 한 판 더: 첫 서브를 번갈아. 새로 시작하면 P1부터
+  const first = []; ST.toMenu(); ST.startMatch(); first.push(G.server);
+  for (let i = 0; i < 3; i++) { G.state = 'matchEnd'; els.btnAgain.onclick(); first.push(G.server); }
+  ST.toMenu(); ST.startMatch(); first.push(G.server);
+  assert(first.join() === '0,1,0,1,0', `한 판 더를 누르면 첫 서브가 번갈아 (${first.map(i => 'P' + (i + 1)).join(' ')})`);
+  // 혼자 CPU와: 조이콘 둘이 저절로 붙어 있어도 손에 든 쪽을 따라감
+  ST.toMenu(); ST.settings.mode = 'cpu'; ST.startMatch(); step(0.2);
+  const card = at(frame(), /실력/); assert(card && !/CPU/.test(card.text), `CPU 카드 글이 공 속도와 겹치지 않게 짧음 (${card && card.text})`);
+  const mk = name => ({ ok: true, q: [1, 0, 0, 0], player: 0, name, kind: 'R', stick: { x: 2048, y: 2048 }, hold: 0 }), table = mk('책상'), hand = mk('손');
+  ST.joycon.list.push(table, hand); ST.players[0].motionJc = hand;
+  assert(ST.liveJoy(ST.players[0]) === hand, '라켓은 책상에 놓인 조이콘 말고 방금 휘두른 조이콘을 따라감');
+  ST.players[0].motionJc = null; assert(ST.liveJoy(ST.players[0]) === table, '아직 아무것도 안 휘둘렀으면 첫 조이콘');
+  ST.joycon.list.length = 0; ST.settings.chars = keep; ST.settings.mode = '2p'; ST.toMenu();
+}
+
 // 16) 조이콘 자리 (가짜 WebHID): 하나가 끊겨도 남은 조이콘 자리는 그대로 · 못 열면 오류를 알려주고 목록에서 빠짐
 const finishChecks = () => {
   assert(errors.length === 0, '전체 예외 없음' + (errors[0] ? ' — ' + errors[0] : ''));
@@ -745,6 +795,10 @@ const finishChecks = () => {
   const a1 = kind('왼', 0x2006), b1 = kind('오', 0x2007); hid.connect({ device: a1 }); hid.connect({ device: b1 });
   hid.disconnect({ device: a1 }); hid.disconnect({ device: b1 }); hid.connect({ device: kind('오', 0x2007) }); hid.connect({ device: kind('왼', 0x2006) });
   assert(slots() === '오:P2 왼:P1', `둘 다 끊겼다 P2 것이 먼저 돌아와도 원래 자리 (${slots()})`);
+  // 조이콘 넷(두 벌): 셋째·넷째도 P1과 P2로 하나씩 (둘 다 P2로 몰리면 P1은 준비를 못 함)
+  J.list.length = 0; J.single = true; for (const [n, pid] of [['왼1', 0x2006], ['오1', 0x2007], ['왼2', 0x2006], ['오2', 0x2007]]) hid.connect({ device: kind(n, pid) });
+  const four = slots(); J.single = false; J.assign(); const two = slots(); J.assign(); J.swapped = true; J.assign(); const sw = slots(); J.swapped = false; J.assign();
+  assert(J.list.length === 4 && [two, slots()].every(t => (t.match(/P1/g) || []).length === 2) && (sw.match(/P1/g) || []).length === 2 && two === slots(), `조이콘 넷이면 자리마다 둘씩, 경기를 새로 시작해도 그대로 (${four} → ${two})`);
   J.list.length = 0; hid.pick = [dev('X', true)];
   const r = await J.connect();
   assert(!r.ok && /열기 실패/.test(r.error) && J.list.length === 0, '조이콘을 못 열면 오류를 알려주고 목록에서 빠져 다시 연결할 수 있음');

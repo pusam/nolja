@@ -67,7 +67,7 @@
     button.dataset.group = group.id;
     button.textContent = group.label;
     button.setAttribute('aria-controls', 'courseRow');
-    button.addEventListener('click', () => showCourseGroup(group.id));
+    button.addEventListener('click', () => { showCourseGroup(group.id); courseRow.scrollIntoView({ block: 'nearest' }); });
     courseFilters.appendChild(button);
   });
   courseRow.classList.add('is-filtered');
@@ -221,7 +221,7 @@
   // 소파에서 컨트롤러만으로: 메뉴·일시정지·결과·창을 스틱과 버튼으로 (shared/couch.js)
   const couch = window.Nolja.couch, audio = window.Nolja.audio, shown = id => () => !$(id).classList.contains('hidden');
   couch.attach({
-    wheel: true, audio, tick: () => audio.tick(), skip: pads.tv ? '#btnConnect' : '#btnConnect, #btnFull', lost: () => game.pause(),
+    wheel: true, audio, tick: () => audio.tick(), skip: pads.tv ? '#btnConnect' : '#btnConnect, #btnFull', lost: () => game.pause('lost'),
     playing,
     leave: () => {   // TV 리모컨·브라우저의 뒤로 가기: 캐릭터 고르기면 메뉴로, 경기 중이면 일시정지
       if (!$('select').classList.contains('hidden')) { game.toMenu(); return true; }
@@ -231,7 +231,7 @@
     layers: [
       { el: records, on: () => records.open, dialog: true, auto: true, first: '.record-next' },
       { el: guide, on: () => guide.open, dialog: true, auto: true },
-      { el: $('pause'), on: shown('pause'), first: '#btnResume', back: '#btnResume', auto: true },
+      { el: $('pause'), on: shown('pause'), first: '#btnResume', back: '#btnResume', auto: true, wait: () => game.pauseWait() },
       { el: $('result'), on: shown('result'), first: '#btnAgain', back: () => game.gp.on ? null : '#btnMenu', auto: true, wait: () => game.resultWait() },   // 그랑프리 중엔 브레이크 자리를 연타해도 안 나가짐
       { el: menu, on: shown('menu'), first: '#btnStart' },
     ],

@@ -118,7 +118,7 @@
     const i = J.list.findIndex(j => j.device === device);
     if (i >= 0) { const [jc] = J.list.splice(i, 1); emit('change'); if (!jc.quiet) emit('lost', jc); }
   }
-  // 새로 붙은 조이콘은 빈자리로 (P1부터, 바꿈이면 P2부터). 둘 다 차 있으면 번갈아
+  // 새로 붙은 조이콘은 빈자리로 (P1부터, 바꿈이면 P2부터). 둘 다 차 있으면 번갈아 (덜 붐비는 쪽)
   //  jc.seat = 2인일 때 앉는 자리 (모두 P1인 1인 모드에서도 기억해 둠) · jc.player = 지금 자리
   const seatMemo = {};   // 조이콘 이름(key) → 마지막 자리: 둘 다 잠들었다가 P2 것이 먼저 깨도 P1·P2가 안 뒤바뀜
   function freeSeat(jc) {
@@ -126,7 +126,8 @@
     const open = pi => !used.includes(pi) && !pads.includes(pi), last = seatMemo[jc.key];
     if (last !== undefined && open(last)) return last;
     const free = [order.find(open), order.find(pi => !used.includes(pi))].find(pi => pi !== undefined);   // 먼저 온 패드 자리는 비켜 앉음
-    return free !== undefined ? free : order[(J.list.length - 1) % 2];
+    const n = pi => used.filter(s => s === pi).length;
+    return free !== undefined ? free : n(order[0]) <= n(order[1]) ? order[0] : order[1];   // 둘 다 차 있으면 덜 붐비는 쪽
   }
 
   // 이미 앉은 자리는 그대로 둠: 경기를 새로 시작할 때 연결 순서대로 다시 앉히면, 끊겼다 돌아온 조이콘 때문에 P1·P2가 뒤바뀜
@@ -136,8 +137,8 @@
       for (const jc of J.list) if (jc.seat === 0 || jc.seat === 1) jc.seat = 1 - jc.seat;
       for (const k in seatMemo) seatMemo[k] = 1 - seatMemo[k];
     }
-    const seen = [];
-    for (const jc of J.list) { if ((jc.seat !== 0 && jc.seat !== 1) || seen.includes(jc.seat)) jc.seat = undefined; else seen.push(jc.seat); }
+    const seen = [], both = [0, 1].every(s => J.list.some(jc => jc.seat === s));   // 두 자리에 다 누가 있으면 셋째·넷째도 그대로 (예전엔 둘 다 P2로 몰렸음)
+    for (const jc of J.list) { if ((jc.seat !== 0 && jc.seat !== 1) || (!both && seen.includes(jc.seat))) jc.seat = undefined; else seen.push(jc.seat); }
     J.list.forEach(jc => {
       if (jc.seat === undefined) jc.seat = freeSeat(jc);
       if (jc.key) seatMemo[jc.key] = jc.seat;

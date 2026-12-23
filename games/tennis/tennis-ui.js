@@ -107,7 +107,7 @@
   // 소파에서 컨트롤러만으로: 메뉴·일시정지·결과·창을 스틱과 버튼으로 (shared/couch.js)
   const couch = window.Nolja.couch, audio = window.Nolja.audio, shown = id => () => !$(id).classList.contains('hidden');
   couch.attach({
-    audio, tick: () => audio.tick(), skip: pads.tv ? '#btnConnect' : '#btnConnect, #btnFull', lost: () => game.pause(),
+    audio, tick: () => audio.tick(), skip: pads.tv ? '#btnConnect' : '#btnConnect, #btnFull', lost: () => game.pause('lost'),
     playing,
     leave: () => {   // TV 리모컨·브라우저의 뒤로 가기: 캐릭터 고르기면 메뉴로, 경기 중이면 일시정지
       if (!$('select').classList.contains('hidden')) { game.toMenu(); return true; }
@@ -116,7 +116,7 @@
     },
     layers: [
       { el: guide, on: () => guide.open, dialog: true, auto: true },
-      { el: $('pause'), on: shown('pause'), first: '#btnResume', back: '#btnResume', auto: true },
+      { el: $('pause'), on: shown('pause'), first: '#btnResume', back: '#btnResume', auto: true, wait: () => game.pauseWait() },
       { el: $('result'), on: shown('result'), first: '#btnAgain', back: '#btnMenu', auto: true, wait: () => game.resultWait() },
       { el: menu, on: shown('menu'), first: '#btnStart' },
     ],

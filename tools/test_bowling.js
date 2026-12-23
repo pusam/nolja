@@ -258,6 +258,8 @@ const rec = JSON.parse(storage['nolja.bowling.best'] || '{}');
 assert(rec[3] && rec[3].score === Math.max(...tots), `3프레임 최고 기록 저장 ${rec[3] && rec[3].score}점`);
 tap('Enter');
 assert(!el('result').classList.contains('hidden') && BW.resultWait(), '결과가 뜬 직후의 Enter는 무시 (연타하던 아이가 점수를 보기도 전에 다음 판이 시작되지 않게)');
+tap('Escape');
+assert(!el('result').classList.contains('hidden') && G.state === 'end' && !G.demo, 'Esc도 마찬가지');
 run(1.6);
 tap('Enter');
 assert(G.state === 'turn' && G.players.length === 2 && G.players.every(p => p.frames.length === 0) && el('result').classList.contains('hidden'), '결과에서 Enter → 같은 사람들로 한 판 더');
@@ -267,6 +269,8 @@ const st = G.state, stT = G.stateT; run(3);
 assert(G.state === st && G.stateT === stT, '일시정지 동안은 그대로');
 tap('Escape');
 assert(!G.paused, 'Esc 한 번 더 → 계속');
+{ const hold = why => { BW.pause(why); let n = 0; for (let i = 0; i < 25; i++) { if (BW.pauseWait()) n++; run(0.1, null, false); } BW.resume(); return n / 10; }, plain = hold(), lost = hold('lost');
+  assert(Math.abs(plain - 1) < 0.15 && Math.abs(lost - 2) < 0.15 && !BW.pauseWait(), `일시정지 직후 ${plain}초 · 컨트롤러가 끊겨서 멈췄으면 ${lost}초 동안은 버튼에 안 풀림`); }
 BW.toMenu();
 assert(G.demo && !el('menu').classList.contains('hidden'), '메뉴로 돌아가면 다시 시범 경기');
 
@@ -304,6 +308,13 @@ playBall([4]); const sp = playBall([]);
 assert(sp === '스페어!' && G.state === 'turn' && pins.every(q => q.st === 'up'), '마지막 프레임 스페어 → 핀 새로 세우고 보너스 공');
 playBall([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 assert(G.state === 'end' && G.players[0].frames[2].join() === '9,1,0', '보너스 공까지 치고 끝');
+{   // 첫 공 0개 → 둘째 공 열 개는 스트라이크가 아니라 스페어 (점수판도 '/')
+  const none = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], said = [];
+  startGame([{ cpu: -1 }], 3);
+  playBall(none); said.push(playBall([])); said.push(playBall([])); playBall(none); said.push(playBall([])); said.push(playBall([]));
+  const p = G.players[0];
+  assert(said.join() === '스페어!,스트라이크!,스페어!,스트라이크!' && p.strikes === 2 && p.spares === 2, `0개 뒤 열 개는 스페어 (${said.join(' → ')} · 스트라이크 ${p.strikes} · 스페어 ${p.spares})`);
+}
 const strikesMsg = [];
 startGame([{ cpu: -1 }], 5);
 for (let k = 0; k < 4; k++) strikesMsg.push(playBall([]));
@@ -459,11 +470,11 @@ console.log('\n[7b] 조이콘 몸짓 (가짜 IMU)');
   run(1.5);
   assert(G.players[0].frames.flat().length === n0, '둘 다 점수엔 안 들어감');
   // 어디가 앞인지 잘못 알고 있어도: 팔을 늘어뜨린 채 R을 누르고 뒤로 → 앞으로 휘두르면 제대로 굴러감
-  const hangPlan = (rest = 0, o = {}) => {
+  const hangPlan = (rest = 0, o = {}) => {   // o.at: 놓는 각도 (기본 +10°)
     const t0 = 0.7, tB = 1.1, bk = o.back === undefined ? -75 : o.back, tF = o.noBack ? tB : tB + 0.55, tE = tF + 0.6, from = o.noBack ? rest : bk;
     const th = t => t < t0 ? 110 + (rest - 110) * smoothT(t / t0) : t < tB ? rest : t < tF ? rest + (bk - rest) * smoothT((t - tB) / 0.55) : t < tE ? from + (110 - from) * smoothT((t - tF) / 0.6) : 110;
     let lo = tF, hi = tE;
-    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (th(m) < 10) lo = m; else hi = m; }
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (th(m) < (o.at || 10)) lo = m; else hi = m; }
     return { th, rel: (lo + hi) / 2, dur: tE + 0.6 };
   };
   const turnHead = deg => { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), h = jcR.bwH; jcR.bwH = { x: h.x * c - h.y * s, y: h.x * s + h.y * c }; };
@@ -487,6 +498,55 @@ console.log('\n[7b] 조이콘 몸짓 (가짜 IMU)');
     assert(G.state === 'roll' || G.state === 'result', `팔을 뒤로 뺀 채 R을 눌러도 앞을 뒤로 착각하지 않음 (${G.state})`);
     waitAim();
   }
+  // 뒤로 빼지 않고 앞으로만 휘두르기: 앞을 확인해 뒀으면 팔이 그대로 따라가고, 몰랐으면 놓는 순간 바로잡음 (예전엔 둘 다 '앗, 공이 뒤로!')
+  for (const known of [true, false]) {
+    const P = hangPlan(0, { noBack: true, at: 60 });
+    let off = 0;
+    drive(jcR, SIM.bowl(P.th, { zr: t => t >= 0.9 && t < P.rel }), P.dur, t => { if (t < 0.95) jcR.bwAt = known ? BW.T() : -99; if (G.state === 'throw') off = Math.max(off, Math.abs(P.th(t) - BW.MO.th * 180 / Math.PI)); });
+    assert((G.state === 'roll' || G.state === 'result') && BW.MO.last.pow > 0.2 && (!known || off < 15), `앞으로만 휘둘러도 굴러감: 앞을 ${known ? `알 때 (화면 속 팔 오차 ${off.toFixed(0)}°)` : '모를 때'}`);
+    waitAim();
+  }
+  {   // 앞을 확인해 둔 뒤: 앞으로 살짝 밀었다가 뒤로 빼도 (진짜 볼링처럼) 팔이 뒤집히지 않음
+    const kf = K => t => { let i = 1; while (i < K.length - 1 && t > K[i][0]) i++; const [a, b] = [K[i - 1], K[i]]; return a[1] + (b[1] - a[1]) * smoothT((t - a[0]) / (b[0] - a[0])); };
+    const th = kf([[0, 110], [0.7, 0], [1.1, 0], [1.4, 45], [2.0, -70], [2.6, 110], [3.2, 110]]);
+    let off = 0;
+    drive(jcR, SIM.bowl(th, { zr: t => t >= 0.9 && t < 2.32 }), 3.2, t => { if (t < 0.95) jcR.bwAt = BW.T(); if (G.state === 'throw') off = Math.max(off, Math.abs(th(t) - BW.MO.th * 180 / Math.PI)); });
+    assert((G.state === 'roll' || G.state === 'result') && off < 15, `앞으로 밀었다가 뒤로 → 앞으로 휘둘러도 팔이 그대로 따라감 (오차 ${off.toFixed(0)}°)`);
+    waitAim();
+  }
+  // 처음 쥔 조이콘(앞을 모름)·쥔 모양을 바꿔 가며: 팔을 늘어뜨리고 있다가 바로 / 들어서 스틱으로 조준하고 내린 뒤에
+  {
+    const kf = K => t => { let i = 1; while (i < K.length - 1 && t > K[i][0]) i++; const [a, b] = [K[i - 1], K[i]]; return a[1] + (b[1] - a[1]) * smoothT((t - a[0]) / (b[0] - a[0])); };
+    const old = JC.list.splice(0, JC.list.length), up = [[0, 0], [0.7, 0], [1.2, 75], [2.2, 75], [2.7, 0]];
+    const moves = {   // 앞으로만 · 뒤로 뺐다가 앞으로 (R) · 버튼 없이 · 뒤에서 0.6초 쉬었다가 버튼 없이 · 들었다가 도로 내리기만
+      forward: s => [[s, 0], [s + 0.45, 105], [s + 1.4, 0]], normal: s => [[s, 0], [s + 0.45, -70], [s + 0.9, 100], [s + 1.8, 0]],
+      auto: s => [[s, 0], [s + 0.45, -70], [s + 0.9, 100], [s + 1.8, 0]], pause: s => [[s, 0], [s + 0.45, -70], [s + 1.05, -70], [s + 1.5, 100], [s + 2.4, 0]],
+      raise: s => [[s, 0], [s + 0.4, 65], [s + 1.4, 65], [s + 1.75, -20], [s + 2.2, 0]],
+    };
+    const go = (kind, move, aim, twist = 0) => {
+      JC.list.length = 0; const jc = mk(kind); JC.list.push(jc); waitAim();
+      const s = aim ? 3.3 : 1.1, K = [...(aim ? up : [[0, 0]]), ...moves[move](s)], th = kf(K), n0 = G.stats.throws, zr = move === 'forward' ? s + 0.26 : move === 'normal' ? s + 0.69 : 0, e = []; let dead = 0;
+      drive(jc, SIM.bowl(th, { twist: () => twist, zr: t => t > s - 0.3 && t < zr }), K[K.length - 1][0] + 0.2, t => {
+        if ((aim && t > 1.4 && t < 2) || (move === 'raise' && t > s + 0.5 && t < s + 1.35)) jc.bwStickT = BW.T();   // 스틱을 만지는 중
+        if (G.state === 'throw' && t > s) e.push(Math.abs(th(t) - BW.MO.th * 180 / Math.PI)); if (move === 'raise' && t > s + 0.4 && t < s + 1.4 && G.state !== 'aim') dead += 1 / 60; });
+      return { thrown: G.stats.throws > n0, off: e.sort((a, b) => a - b)[Math.floor(e.length * 0.8)] || 0, dead };
+    };
+    for (const kind of ['R', 'L']) for (const aim of [false, true]) {
+      startGame([{ cpu: -1 }], 10);
+      const r = ['forward', 'normal', 'auto', 'pause'].map(m => go(kind, m, aim)), what = `${kind === 'R' ? '오른쪽' : '왼쪽'} · ${aim ? '스틱으로 조준한 뒤' : '처음 쥐고 바로'}`;
+      assert(r.every(x => x.thrown && x.off < 15), `${what}: 앞으로만·뒤→앞·버튼 없이·뒤에서 쉬었다가 — 다 굴러가고 화면 속 팔이 그대로 따라감 (오차 ${r.map(x => x.off.toFixed(0) + '°').join(' ')})`);
+      const up2 = go(kind, 'raise', aim); assert(!up2.thrown && up2.dead < 0.7, `${what}: 조준하려고 들었다가 도로 내리는 건 굴러가지 않음 (스틱이 안 먹은 시간 ${up2.dead.toFixed(1)}초)`);
+    }
+    const odd = [-90, 40, 180].map(tw => { startGame([{ cpu: -1 }], 10); return ['forward', 'normal', 'auto', 'pause'].map(m => go('R', m, true, tw)); });
+    assert(odd.every(r => r.every(x => x.thrown && x.off < 15)), '손목을 돌려 쥐거나 조이콘을 뒤집어 쥐어도 한 번 조준하면 똑같이 따라감');
+    JC.list.length = 0; JC.list.push(...old); startGame([{ cpu: -1 }], 10); waitAim();
+  }
+  {   // R을 누른 채 조이콘이 끊기면 바로 다시 조준 (예전엔 10초 동안 아무것도 안 됨)
+    drive(jcR, SIM.bowl(() => 80, { zr: () => true }), 0.4);
+    const was = G.state + BW.MO.mode; JC.list.splice(JC.list.indexOf(jcR), 1); run(0.05, null, false);
+    assert(was === 'throwgrip' && G.state === 'aim', '공을 쥔 채 조이콘이 끊기면 바로 다시 조준');
+    JC.list.push(jcR); jcR.hold = 0; run(0.05, null, false);
+  }
   // 차례가 오기 전부터 R을 누르고 있었어도 쥠 (팔을 조금만 빼도 돼서 '아무 일도 안 일어남'이 없음)
   G.state = 'turn'; G.stateT = BW.T(); G.same = true;
   jcR.hold = B.TRIGGER;
@@ -501,6 +561,10 @@ console.log('\n[7b] 조이콘 몸짓 (가짜 IMU)');
   JC.list.push(jcL);
   const rl = throwOne(jcL);
   assert(rl.sawThrow && rl.minArm < -65 && (rl.state === 'roll' || rl.state === 'result') && rl.last && rl.last.pow > 0.2, `왼쪽 조이콘(ZL)도 똑같이: 팔 ${rl.minArm.toFixed(0)}°까지 · 시속 ${rl.kmh}km`);
+  // 고르기 화면: ZL을 누른 채 휘둘러도 한 사람만 준비
+  BW.toMenu(); BW.settings.mode = 'family'; BW.settings.count = 2; BW.openSelect(); run(0.1, null, false);
+  drive(jcL, SIM.bowl(t => (t < 0.6 ? 60 : t < 1.05 ? 60 - 130 * smoothT((t - 0.6) / 0.45) : t < 1.5 ? -70 + 170 * smoothT((t - 1.05) / 0.45) : 100), { zr: t => t > 0.3 && t < 1.4 }), 2.2);
+  assert(G.state === 'select' && BW.sel.cards.filter(c => c.ready).length === 1, '고르기 화면에서 ZL을 누른 채 한 번 휘두르면 한 사람만 준비됨');
   JC.list.splice(JC.list.indexOf(jcL), 1);
   BW.toMenu();
 }
@@ -522,6 +586,16 @@ assert(G.state === 'throw' || G.state === 'roll', 'A 떼면 굴러감');
 runUntil(() => G.state === 'aim', 14, false);
 padTap(5);
 assert(G.state === 'throw' && G.pow > 0.9, 'RB → 세게 바로 굴리기');
+{   // 차례 알림이 떠 있을 때 미리 눌러도 조준이 되면 힘이 모임 (예전엔 아무 일도 없었음)
+  const early = (down, up, what) => {
+    startGame([{ cpu: -1 }], 3); run(0.7, null, false); down(); runUntil(() => G.state === 'aim', 3, false); run(0.3, null, false);
+    const on = !!G.charge; up(); run(0.05, null, false); assert(on && G.state === 'throw', `차례 알림 때부터 ${what} 누르고 있으면 조준이 되자마자 힘이 모이고, 떼면 굴러감`);
+  };
+  early(() => { pad.buttons[0].pressed = true; }, () => { pad.buttons[0].pressed = false; }, 'A를');
+  early(() => press('Space'), () => release('Space'), 'Space를');
+  startGame([{ cpu: -1 }], 3); G.stateT -= 1.45; pad.buttons[0].pressed = true; run(0.02, null, false); pad.buttons[0].pressed = false; run(0.3, null, false);
+  assert(G.state === 'aim' && !G.charge, '알림 때 톡 눌렀다 뗀 것은 그냥 지나감');
+}
 pads = [];
 
 // ---------- 8-1. 각자 자기 컨트롤러 ----------
@@ -557,6 +631,14 @@ console.log('\n[8-1] 각자 자기 컨트롤러로');
   for (const f of windowEvents.keyup || []) f({ code: 'Enter' });
   press(1, 0, 0.1); assert(G.charge && G.state === 'aim', '다른 사람이 키·버튼을 떼도 그대로');
   two[0].buttons[0].pressed = false; run(0.05, null, false); assert(G.state === 'throw', 'P1이 떼면 굴러감');
+  // P1은 패드, P2는 키보드: P2가 키보드로 굴려 본 뒤에는 P1 패드가 P2 공을 못 굴림
+  BW.toMenu(); BW.openSelect(); run(0.05, null, false); press(0, 0); tap('Enter');
+  for (let i = 0; i < 6 && !(BW.cur().slot === 1 && BW.cur().dev); i++) { runUntil(() => G.state === 'aim', 20, false); if (BW.cur().slot === 0) press(0, 5); else tap('KeyA'); run(0.1, null, false); }
+  assert(BW.cur().slot === 1 && BW.cur().dev === 'key', '키보드로 굴리면 키보드가 그 사람 것');
+  for (let i = 0; i < 6; i++) { runUntil(() => G.state === 'aim', 20, false); if (BW.cur().slot === 1) break; press(0, 5); run(0.1, null, false); }
+  press(0, 5); press(0, 0, 0.2); assert(G.state === 'aim' && BW.cur().slot === 1, '키보드 쓰는 사람 차례엔 남의 패드가 안 먹힘');
+  tap('KeyS'); assert(G.state === 'throw', '키보드는 됨');
+  BW.toMenu(); BW.openSelect(); run(0.05, null, false); press(0, 0); press(1, 0); runUntil(() => G.state === 'aim', 5, false);
   // 똑같은 패드 둘이 모두 꺼지면 돌아왔을 때 누구 것인지 모름 → 아무거나 되게. 하나만 꺼지면 이름표로 알아봄
   const same = G.players.map(p => p.dev), keep = same.slice(); G.players[0].dev = 'padSame'; G.players[1].dev = 'padSame#2';
   BW.devLost(); assert(G.players.every(p => !p.dev), '똑같은 패드가 모두 꺼지면 주인을 잊음 (자기 차례에 못 치는 일이 없게)');
@@ -620,8 +702,14 @@ let worst = 0, camBad = false;
 run(6, () => { const c = G3.camera.position; if (![c.x, c.y, c.z].every(Number.isFinite)) camBad = true; for (const m of G3.pinMeshes) worst = Math.max(worst, Math.abs(m.position.y)); });
 assert(!camBad && worst < 1.5, `카메라·핀 위치 유한함 (핀 높이 최대 ${worst.toFixed(2)}m)`);
 assert(G3.mons.every((m, i) => !m.root.visible || i === G.cur), '경기 중엔 치는 사람 몬스터만 보임 (공을 따라가는 카메라가 지나가면 그 사람도 숨김)');
+{   // 범퍼: 켠 사람 차례에만 레인 양옆에 막이가 보임
+  const see = [];
+  for (const bumper of [true, false]) { startGame([{ cpu: -1, bumper }], 3); runUntil(() => G.state === 'aim', 4, false); BW.render(); see.push(G3.rails.visible); }
+  assert(see[0] === true && see[1] === false, '범퍼를 켠 사람 차례에만 양옆 막이가 보임');
+}
 BW.openSelect(); BW.render();
 assert(G3.mons.every(m => m.root.visible) && !G3.ball.visible, '고르기 화면: 몬스터들이 줄 서고 공은 숨김');
+assert(!G3.rails.visible, '고르기 화면엔 범퍼 막이가 없음');
 const xs = G3.mons.map(m => m.root.position.x);
 assert(xs[0] < xs[1] - 0.5 || G3.mons.length < 2 || xs[0] > xs[1], '몬스터가 서로 떨어져 섬');
 assert(draw.nan === 0, `HUD에 NaN 없음 ${draw.nanAt}`);
