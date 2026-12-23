@@ -47,11 +47,15 @@
   //  밤늦게 놀다 자정을 넘겨도 이어지게 새벽 5시에 새로 셈
   let today = null;   // 저장이 막힌 브라우저에서도 페이지를 떠날 때까지는 셈
   N.versus = function (game, winner) {
-    const day = new Date(Date.now() - 5 * 3600000).toDateString(), kept = N.store.get('versus', today);
-    today = kept && kept.day === day && kept.wins && typeof kept.wins === 'object' ? kept : { day, wins: {} };
-    const w = [0, 1].map(i => Math.max(0, Math.floor((today.wins[game] || [])[i]) || 0));
+    const w = N.versus.wins(game);
     if (winner === 0 || winner === 1) w[winner]++;
     today.wins[game] = w; N.store.set('versus', today);
     return `<p class="versus">오늘 둘의 대결 <span class="badge b1">P1</span> <b>${w[0]} : ${w[1]}</b> <span class="badge b2">P2</span></p>`;
+  };
+  // 오늘 그 게임에서 [P1, P2]가 이긴 판 수. 세지 않고 읽기만 함 (홈 화면이 씀)
+  N.versus.wins = function (game) {
+    const day = new Date(Date.now() - 5 * 3600000).toDateString(), kept = N.store.get('versus', today);
+    today = kept && kept.day === day && kept.wins && typeof kept.wins === 'object' ? kept : { day, wins: {} };
+    return [0, 1].map(i => Math.max(0, Math.floor((today.wins[game] || [])[i]) || 0));
   };
 })();

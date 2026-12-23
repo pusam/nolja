@@ -123,7 +123,7 @@ const RACKET_SIDE = [1, -1];                   // 오른손잡이: 공이 몸 �
 
 // ---------- 선수 ----------
 function makePlayer(i) {
-  return { i, x: 0, y: BASE[i], tx: 0, ty: BASE[i], speed: 5.0, swingT: -9, anim: 'drive', lastPow: 0, lastPowT: -9, tries: 9, flash: '', flashT: -9,
+  return { i, x: 0, y: BASE[i], tx: 0, ty: BASE[i], speed: 4.4, swingT: -9, anim: 'drive', lastPow: 0, lastPowT: -9, tries: 9, flash: '', flashT: -9,
     lastSpin: 0.5, swingSpin: 0.5, lastSpeed: 0, lastSpeedT: -9, motion: null, motionJc: null, motionT: -9, swingLive: false, run: 0 };
 }
 const players = [makePlayer(0), makePlayer(1)];
@@ -499,7 +499,7 @@ function doSwing(pi, pow, tSwing, spin, side = null, jc = null) {
   }
 }
 
-function hitBall(pi, u, pow, spin, side, tc = T()) {
+function hitBall(pi, u, pow, spin, side, tc = T(), kept = false) {   // kept: 너무 일찍 휘둘러서 붙잡아 뒀던 스윙
   const s = game.shot, p = players[pi], t = T();
   s.resolved = true;
   game.rally++;
@@ -517,20 +517,23 @@ function hitBall(pi, u, pow, spin, side, tc = T()) {
   const special = game.rally >= 8 && perfect && kind !== 'lob';
   // 방향: 포핸드는 일찍(u<0) 치면 치는 사람 기준 왼쪽, 늦으면 오른쪽. 백핸드는 반대 (일찍 맞히면 오른쪽 대각선)
   const dirSign = (pi === 0 ? 1 : -1) * (s.side === 'bh' && from.z <= 1.85 ? -1 : 1);
-  const spread = (kind === 'smash' ? 3.6 : kind === 'lob' ? 3.2 : 4.4) * (wrong ? 1.3 : 1);
-  let tx = u * spread * dirSign;
+  //  조금만 어긋나게 쳐도 꽤 벌어지고('나이스' 안에서 2m까지) 많이 어긋나도 옆줄 안에 떨어짐: 상대가 끌려 나간 빈 쪽을 노릴 수 있게.
+  //  반대쪽으로 휘두른 공과 너무 일찍 휘둘러 붙잡아 둔 공은 어긋난 만큼 흔들려서 옆으로 나가기도 함 (버튼만 마구 눌러서 구석을 찌르지는 못하게)
+  const spread = kind === 'smash' ? 3.2 : kind === 'lob' ? 2.7 : 3.7;
+  let tx = (wrong ? u * 1.55 : kept ? u * 1.19 : Math.tanh(u / 0.35) * (helped(pi) ? 0.8 : 1)) * spread * dirSign;
   const depth = kind === 'lob' ? 0.88 : kind === 'smash' ? 0.6 : lerp(0.62, 0.88, pow);
   let ty = pi === 0 ? C.net + depth * C.net : C.net - depth * C.net;
   let flight = kind === 'lob' ? 1.7 : kind === 'smash' ? 0.6 : lerp(1.3, 0.8, pow);
   if (perfect && kind === 'drive') flight *= 0.9;
-  flight *= Math.max(0.8, 1 - 0.012 * game.rally);   // 랠리가 길수록 빨라짐
+  // 랠리가 길수록 빨라짐: 잘 치는 둘이 끝없이 주고받지 않게. 아이 도움을 켠 사람이 있으면 덜 (안 놓치는 아이와 주고받는 어른만 힘들지 않게)
+  flight *= helped(0) || helped(1) ? Math.max(0.8, 1 - 0.012 * game.rally) : Math.max(0.62, 1 - 0.014 * game.rally);
   if (special) flight *= 0.78;
   if (sp < 0) flight *= 1 - 0.12 * sp;               // 슬라이스는 떠서 느리게 감
   flight = flightTo(1 - pi, flight);
   // 실수: 판정 창 끝으로 너무 늦으면 네트, 너무 이르면 길게. 세고 평평한 공도 길어지기 쉬움 (탑스핀은 아래로 떨어져서 안전)
   let err = '';
   if (!perfect && (kind === 'drive' || kind === 'lob')) {
-    const late = Math.max(0, u - 0.45) / 0.55, early = Math.max(0, -u - 0.45) / 0.55;
+    const late = Math.max(0, u - 0.55) / 0.45, early = Math.max(0, -u - 0.55) / 0.45;
     const flatHard = Math.max(0, pow - 0.7) / 0.3 * (1 - clamp(sp, 0, 1));
     const pNet = kind === 'drive' ? 0.18 * late + (wrong ? 0.2 : 0) + (sp < -0.2 && from.z < 0.45 ? 0.05 : 0) : 0;
     const pLong = 0.14 * early + 0.07 * flatHard, r = Math.random();
@@ -855,7 +858,7 @@ function updateRally(t) {
   }
   if (s.resolved || game.shot !== s) return;
   const h = s.held;   // 일찍 휘둘러 둔 것 (아이 도움·쉬움): 공이 라켓에 닿을 만큼 오면. 뒤로 뺀 것 같으면 진짜 스윙을 조금 더 기다려 봄
-  if (h && (h.back ? t - lag() >= s.hit.t + 0.08 && !h.jc.swinging : t >= s.hit.t - s.W0 / 2)) { hitBall(s.receiver, h.back ? 0.3 : h.u, h.pow, h.spin, h.side, t); return; }
+  if (h && (h.back ? t - lag() >= s.hit.t + 0.08 && !h.jc.swinging : t >= s.hit.t - s.W0 / 2)) { hitBall(s.receiver, h.back ? 0.3 : h.u, h.pow, h.spin, h.side, t, true); return; }
   if (t > s.hit.t && s.reachable && !s.miss) {   // 조금 늦으면 공을 따라가며 침 (이미 지나간 공을 멀리서 친 것처럼 보이지 않게)
     const r = players[s.receiver]; r.tx = bp.x - s.hit.x + s.stand.x; r.ty = clamp(bp.y, BACK_LIMIT[0] - 0.6, BACK_LIMIT[1] + 0.6);
   }
@@ -1050,9 +1053,8 @@ function syncMenu() {
   $('gfxInfo').textContent = gfxInfoText();
   renderSlots();
 }
-function toggleFull() {
-  try { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* 무시 */ }
-}
+if (N.screen) N.screen.keys = ['Escape'];   // 전체화면에서도 Esc는 일시정지 (길게 누르면 전체화면이 풀림)
+const toggleFull = () => { if (N.screen) N.screen.full(); };
 
 // ============================================================
 // 그래픽 단계 · 화면 크기
@@ -2136,7 +2138,7 @@ function bindMenu() {
     if (e.detail > 0 && a && a.matches && a.matches('button, summary, input[type=checkbox], input[type=range]')) a.blur();
   });
   // 전체화면에서 Esc를 누르면 크롬이 전체화면만 풀고 키는 안 넘겨줌 → 경기 중이면 일시정지
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) pause(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !(COUCH && COUCH.byPad())) pause(); });
   window.addEventListener('pointerdown', () => sfx.init());
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('resize', resize);

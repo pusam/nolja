@@ -1,4 +1,4 @@
-// 큰 글자 테스트: TV에서 저절로 · PC에서 켜고 끄기 · 화면 크기마다 같은 비율 · 키운 칸의 진짜 자리 (shared/screen.js)
+// 화면 테스트: 큰 글자(TV에서 저절로 · PC에서 켜고 끄기 · 화면 크기마다 같은 비율 · 키운 칸의 진짜 자리) · 전체화면 이어가기 (shared/screen.js)
 //  실행: node tools/test_screen.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const code = fs.readFileSync(path.join(__dirname, '..', 'shared/screen.js'), 'utf8');
@@ -12,7 +12,7 @@ function page({ ua = PC, w = 1920, h = 1080, saved, blocked = false } = {}) {
   const no = () => { throw new Error('막힘'); };
   const el = type => { const e = { type, checked: false, attrs: {}, cls: new Set(), seen: 0, setAttribute(k, v) { e.attrs[k] = v; }, scrollIntoView() { e.seen++; }, closest: s => (s === 'button[data-far]' && type === 'button' ? e : null), matches: s => s === 'input[data-far]' && type === 'checkbox' }; e.classList = { toggle: (c, on) => (on ? e.cls.add(c) : e.cls.delete(c)) }; return e; };
   E.box = el('checkbox'); E.button = el('button');
-  const sb = { console, Math, String, navigator: { userAgent: ua }, innerWidth: w, innerHeight: h, Event: class { constructor(t) { this.type = t; } },
+  const sb = { console, Math, String, performance: { now: () => 0 }, navigator: { userAgent: ua }, innerWidth: w, innerHeight: h, Event: class { constructor(t) { this.type = t; } },
     localStorage: blocked ? { getItem: no, setItem: no } : { getItem: k => (k in E.store ? E.store[k] : null), setItem: (k, v) => { E.store[k] = String(v); } },
     addEventListener: (t, f) => { (E.win[t] = E.win[t] || []).push(f); }, dispatchEvent: e => { E.resized++; for (const f of E.win[e.type] || []) f(e); },
     getComputedStyle: e => ({ zoom: e.zoom || '1' }),
@@ -73,5 +73,40 @@ console.log('\n[4] 키운 칸의 진짜 자리');
   assert(S.rect({ ...el, currentCSSZoom: 1.3 }) === r, '새 크롬(PC): 이미 진짜 자리라 그대로');
   assert(S.rect({ ...el, parentElement: top }) === r, '안 키운 칸은 그대로');
 }
-console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);
-process.exitCode = fail ? 1 : 0;
+
+// 전체화면이 되는 브라우저 탭 하나 흉내: open() 새 페이지 · tap() 사람이 누름(5초 동안 전체화면을 허락) · run(초) 시간이 감. store는 페이지를 옮겨도 남음
+function tab({ ua = PC, blocked = false, can = true } = {}) {
+  const T = { store: {}, t: 0, said: [], locks: [], asked: 0 }; let jobs = [], until = -1, n = 0, win, doc, D;
+  const add = (f, ms, every) => { jobs.push({ f, at: T.t + ms, every, id: ++n }); return n; }, drop = id => { jobs = jobs.filter(j => j.id !== id); }, on = m => (t, f) => (m[t] = m[t] || []).push(f), no = () => { throw new Error('막힘'); };
+  const fire = (m, t, e = {}) => (m[t] || []).forEach(f => f(e)), put = v => { if (!!D.fullscreenElement !== v) { D.fullscreenElement = v ? D.documentElement : null; fire(doc, 'fullscreenchange'); } };
+  T.run = s => { const end = T.t + s * 1000; for (;;) { const j = jobs.filter(j => j.at <= end).sort((a, b) => a.at - b.at)[0]; if (!j) break; T.t = Math.max(T.t, j.at); if (j.every) j.at += j.every; else drop(j.id); j.f(); } T.t = end; };
+  T.open = () => {
+    jobs = []; until = -1; win = {}; doc = {};
+    D = { fullscreenElement: null, hidden: false, addEventListener: on(doc), querySelectorAll: () => [], exitFullscreen: async () => put(false), documentElement: { classList: { toggle() {} }, style: { setProperty() {}, removeProperty() {} }, ...(can ? { requestFullscreen: async () => { T.asked++; if (T.t > until || can === 'never') throw new Error('거절'); until = -1; put(true); } } : {}) } };
+    const sb = { console, Math, String, Promise, innerWidth: 1366, innerHeight: 768, performance: { now: () => T.t }, setTimeout: (f, ms) => add(f, ms), clearTimeout: drop, setInterval: (f, ms) => add(f, ms, ms), clearInterval: drop, addEventListener: on(win), document: D,
+      navigator: { userAgent: ua, userActivation: { get isActive() { return T.t <= until; } }, keyboard: { lock: async k => { T.locks.push(k); } } }, localStorage: { getItem: () => null, setItem() {} }, sessionStorage: blocked ? { getItem: no, setItem: no, removeItem: no } : { getItem: k => (k in T.store ? T.store[k] : null), setItem: (k, v) => { T.store[k] = String(v); }, removeItem: k => { delete T.store[k]; } } };
+    sb.window = sb; vm.createContext(sb); vm.runInContext(code, sb); T.S = sb.Nolja.screen; sb.Nolja.couch = { toast: t => T.said.push(t) }; return T;
+  };
+  T.tap = () => { until = T.t + 5000; }; T.full = () => !!D.fullscreenElement; T.esc = () => put(false); T.fire = (t, e) => fire(win, t, e); T.press = async () => { T.tap(); await T.S.full(); await null; };
+  return T.open();
+}
+(async () => {
+  console.log('\n[5] 전체화면 이어가기');
+  const t = tab(); t.tap(); t.run(3); assert(!t.full() && t.asked === 0, '켠 적이 없으면 눌러도 저절로 안 켜짐');
+  await t.press(); const first = t.full(); t.run(9); t.fire('beforeunload'); t.open(); t.run(9); const quiet = !t.full() && t.S.lost(); t.tap(); t.run(0.2); const early = t.full(); t.run(0.3);
+  assert(first && quiet && !early && t.full() && !t.S.lost(), '켠 채로 옮겨 오면 가만히 있다가 첫 누름에 다시 켜짐 (0.3초쯤 뒤)');
+  t.open(); t.tap(); t.run(0.1); t.fire('beforeunload'); t.run(4.5); const passed = t.full(); t.open(); t.tap(); t.run(0.5);
+  assert(!passed && t.full(), '누른 것이 다른 페이지로 가는 칸이면 번쩍 켜지지 않고, 그다음 화면에서 켜짐');
+  t.esc(); t.run(1); t.open(); t.tap(); t.run(2); assert(!t.full() && !('nolja.full' in t.store) && !t.S.lost(), '스스로 끄면 옮겨 가도 안 켜짐');
+  await t.press(); t.open(); t.tap(); t.run(0.4); const auto = t.full(); await t.S.full(); const held = t.full(); t.run(2); await t.S.full();
+  assert(auto && held && !t.full(), '단추를 천천히 누르는 사이에 저절로 켜졌으면 도로 끄지 않음 · 나중에 누르면 꺼짐');
+  t.run(1); await t.press(); t.fire('pagehide'); t.run(60); t.fire('pageshow', { persisted: true }); t.esc(); t.run(2); const kept = 'nolja.full' in t.store; t.tap(); t.run(0.5);
+  assert(kept && t.full(), '뒤로 가기로 되살아난 화면에서도 이어짐 (떠날 때 풀린 것은 스스로 끈 것이 아님)');
+  t.esc(); t.run(9); t.S.leave(true); t.run(1); t.S.leave(false); await t.press(); t.run(1); t.esc(); t.run(1); assert(!('nolja.full' in t.store), '단추를 누르려고 잠깐 멈췄던 것은 떠나는 게 아님: 바로 꺼도 꺼진 채로');
+  const k = tab(); k.S.keys = ['KeyW', 'Escape']; await k.press(); await null; assert(k.locks.length === 1 && k.locks[0].join() === 'KeyW,Escape', '켜지면 게임이 정한 키만 잠금');
+  const r = tab({ can: 'never' }); r.store['nolja.full'] = '1'; r.open(); for (let i = 0; i < 9; i++) { r.tap(); r.run(6); } const tries = r.asked; await r.press(); const tv = tab({ ua: TV, can: 'never' }); await tv.press(); const old = tab({ can: false }); await old.press();
+  assert(tries === 3 && /키보드 F/.test(r.said[0]) && /리모컨/.test(tv.said[0]) && /켤 수 없어요/.test(old.said[0]), `브라우저가 거절하면 세 번만 해 보고, 단추로 누르면 말해 줌 (${r.said[0]})`);
+  const b = tab({ blocked: true }); await b.press(); const on = b.full(); b.open(); b.tap(); b.run(1); assert(on && !b.full(), '저장이 막힌 브라우저에서도 켜고 끄기는 됨');
+  console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);
+  process.exitCode = fail ? 1 : 0;
+})();

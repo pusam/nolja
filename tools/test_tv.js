@@ -189,6 +189,10 @@ console.log('\n[5] 특별한 경우');
   assert(wt.enter.textContent === '확인' && wt.arrow.textContent === '←' && wt.f.gone && wt.hint.textContent.includes('리모컨'), '화면에 적힌 키보드·마우스 말을 리모컨 말로');
   assert(wt.help.textContent.startsWith('아이 도움') && ['kart', 'tennis'].every(g => { const h = fs.readFileSync(path.join(__dirname, '..', 'games', g, 'index.html'), 'utf8'), at = h.indexOf('selection-hint'); return at > 0 && /<(span|p|div) class="hint help-hint"/.test(h.slice(at, at + 900)); }), "그 아래 '아이 도움' 설명은 TV에서도 그대로 보임");
   assert(wp.enter.textContent === 'Enter' && !wp.f.gone && wp.hint.textContent.startsWith('클릭'), 'PC에서는 적힌 그대로');
+  // 전체화면에서 패드 버튼이 TV의 '뒤로'로도 가서 전체화면만 풀린 것이면 경기를 멈추지 않음 (세 게임이 물어봄)
+  { const E = TV(), p = E.plug(0, PRO); E.wake(p); E.wait(900); const calm = E.C.byPad(); p.buttons[1].pressed = true; E.wait(60); const hot = E.C.byPad(); p.buttons[1].pressed = false; E.wait(900); const after = E.C.byPad(), W = TV({ ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/130' }), q = W.plug(0, PRO); W.wake(q); q.buttons[1].pressed = true; W.wait(60);
+    const asks = ['tennis', 'kart', 'bowling'].every(g => /'fullscreenchange', \(\) => \{ if \(!document\.fullscreenElement && !\(COUCH && COUCH\.byPad\(\)\)\) pause\(\);/.test(fs.readFileSync(path.join(__dirname, '..', 'games', g, g + '.js'), 'utf8')));
+    assert(!calm && hot && !after && !W.C.byPad() && asks, '패드 버튼과 겹쳐 전체화면이 풀리면 경기는 그대로 · 리모컨이나 PC에서 풀면 일시정지'); }
   // PC는 기다리지 않음
   const W = TV({ ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/130' }); W.wait(100); W.key('keydown', 'ArrowDown'); assert(W.C.current() === W.a, 'PC에서는 바로'); assert(W.level() === 1, 'PC에서는 표시 하나만');
 }

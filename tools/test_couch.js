@@ -37,6 +37,7 @@ const sandbox = { console, Math, performance: { now: () => now * 1000 }, documen
   history, navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130', wakeLock, userActivation: { get hasBeenActive() { return everTouched; } }, getGamepads: () => gamepads }, getComputedStyle: () => ({ overflowY: 'auto' }),
   setTimeout: () => 0, setInterval: f => { ticks = f; return 0; }, addEventListener: (t, f) => { (winEvents[t] = winEvents[t] || []).push(f); } };
 sandbox.window = sandbox; sandbox.globalThis = sandbox;
+const view = { gone: false, lost: () => view.gone, leave() {} }; sandbox.Nolja = { screen: view };   // shared/screen.js 대신: gone = 켜 둔 전체화면이 페이지를 옮기며 풀린 채
 vm.createContext(sandbox);
 for (const f of ['shared/joycon.js', 'shared/pads.js', 'shared/couch.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), sandbox);
 const J = sandbox.Nolja.joycon, C = sandbox.Nolja.couch, B = J.BTN;
@@ -384,6 +385,13 @@ console.log('\n[9] 소식이 끊긴 조이콘 (브라우저가 끊김을 안 알
   now += 2; J.checkQuiet();
   assert(q.quiet && lost[0] === q && J.stateText(q) === '조이콘 (R) (신호 없음)', '두 번 잇달아 늦으면 끊긴 것으로 보고 일시정지');
   report(q, { acc: UP }); assert(!q.quiet && J.stateText(q) === '조이콘 (R) ✓ 배터리 가득', '다시 소식이 오면 돌아옴');
+}
+
+console.log('\n[전체화면] 조이콘만 쓰면 브라우저가 다시 못 켜게 함');
+{
+  const said = () => doc.kids.filter(k => k.id === 'couchToasts').flatMap(k => k.kids).filter(k => /전체화면이 풀렸어요.*F11/.test(k.textContent)).length, hit = () => J.nav(0, B.B, jc);
+  hit(); const quiet = said(); view.gone = true; hit(); const once = said(); hit(); hit();
+  assert(quiet === 0 && once === 1 && said() === 1, '풀린 채로 조이콘을 누르면 F11을 한 번만 알려 줌'); view.gone = false;
 }
 
 async function awake() {

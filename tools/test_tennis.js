@@ -1106,6 +1106,37 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   list.length = 0; Object.assign(S, keep); ST.toMenu(); step(0.2, { render: false });
 }
 
+// 23) 빈 쪽을 노릴 수 있고, 노리면 이득: 조금만 어긋나게 쳐도 벌어지되 옆줄 안에 떨어지고, 잘 친 공은 못 따라가는 '위너!'가 됨
+{
+  const S = ST.settings, keep = { ...S }; let sd = 5; const R = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }, N = () => Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R());
+  Object.assign(S, { mode: '2p', gamesToWin: 2, help: [false, false], sideCheck: true, latencyMs: 0 });
+  const dir = (p, s) => (p === 0 ? 1 : -1) * (s.side === 'bh' && s.hit.z <= 1.85 ? -1 : 1);   // 일찍 치면 왼쪽(-)인가 오른쪽인가
+  // who: 사람마다 받은 공을 얼마나 어긋나게(판정 창의 몇 배) 칠지 정함. 서브는 꼭대기에서
+  const rally = (who, sec, onHit) => {
+    let seen = null, plan = null, stage = '', at = 0; const t0 = now;
+    while (G.winner < 0 && now - t0 < sec) {
+      now += 1 / 60; const t = ST.T(), s = G.shot;
+      if (G.state === 'serve') { const k = G.server + G.serveStage; if (stage !== k) { stage = k; at = G.serveStage === 'toss' ? G.toss.t0 + ST.TOSS.top + 0.02 : t + 0.7; } if (t >= at) { ST.doSwing(G.server, 0.6, t, null); at = t + 0.5; } } else stage = '';
+      if (G.state === 'rally' && s && s !== seen) { seen = s; plan = { u: who(s.receiver, s), pow: 0.6 + R() * 0.3 }; plan.at = s.hit.t + plan.u * s.W; }
+      if (plan && G.shot === seen && t >= plan.at) { const p = seen.receiver, k = dir(p, seen); ST.doSwing(p, plan.pow, plan.at, null); if (onHit && G.shot !== seen && G.shot.netT == null) onHit(plan.u * k, ST.ballPos(G.shot, G.shot.t0 + G.shot.T1).x, G.shot); plan = null; }
+      ST.update();
+    }
+  };
+  const land = {}; for (const u of [-0.8, -0.5, -0.2, 0, 0.2, 0.5, 0.8]) { randomSeed = 77; ST.startMatch(); rally(() => u, 25, (k, x, s) => { if (!s.out) (land[k.toFixed(1)] = land[k.toFixed(1)] || []).push(x); }); }
+  const mid = k => { const a = (land[k] || [NaN]).slice().sort((x, y) => x - y); return a[a.length >> 1]; }, far = Math.max(...Object.values(land).flat().map(Math.abs));
+  assert(mid('0.2') > 1.3 && mid('0.2') < 2.4 && mid('-0.2') < -1.3 && mid('0.5') > 2.9 && mid('-0.5') < -2.9 && Math.abs(mid('0.0')) < 0.3 && far < ST.C.halfW, `조금 어긋나면 ${mid('0.2').toFixed(1)}m, 더 어긋나면 ${mid('0.5').toFixed(1)}m 옆으로, 그래도 옆줄(${ST.C.halfW}m) 안 (가장 먼 것 ${far.toFixed(1)}m)`);
+  // 박자는 똑같이 정확한 둘: P1은 상대가 한쪽으로 끌려 나가 있으면 빈 쪽으로, P2는 늘 가운데로
+  const pts = [0, 0], how = {}; let hits = 0;
+  for (let m = 0; m < 4; m++) {
+    sd = 300 + m * 91; randomSeed = 0x4000 + m * 7919; G.log.length = 0; ST.startMatch(m % 2 === 1);
+    rally((p, s) => { const x = ST.players[1 - p].x; return (p === 0 && Math.abs(x) > 0.8 ? -Math.sign(x) * dir(p, s) * 0.32 : 0) + N() * 0.055 / s.W; }, 900);
+    for (const l of G.log) { pts[l.winner]++; how[l.text] = (how[l.text] || 0) + 1; hits += l.rally; }
+  }
+  const all = pts[0] + pts[1], best = ((how['위너!'] || 0) + (how['필살 샷!'] || 0)) / all;
+  assert(best > 0.15 && pts[0] / all > 0.33 && hits / all < 19, `잘 치는 둘은 못 따라가는 공으로 점수가 남 (${(best * 100).toFixed(0)}% · 랠리 평균 ${(hits / all).toFixed(0)}번 · 빈 쪽을 노린 사람 점수 ${(pts[0] / all * 100).toFixed(0)}%)`);
+  Object.assign(S, keep); ST.toMenu(); step(0.2, { render: false });
+}
+
 // 16) 조이콘 자리 (가짜 WebHID): 하나가 끊겨도 남은 조이콘 자리는 그대로 · 못 열면 오류를 알려주고 목록에서 빠짐
 const finishChecks = () => {
   assert(errors.length === 0, '전체 예외 없음' + (errors[0] ? ' — ' + errors[0] : ''));

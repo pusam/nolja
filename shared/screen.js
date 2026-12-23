@@ -1,5 +1,5 @@
 /* ============================================================
- * 놀자 큰 글자 — 거실 TV처럼 멀리서 보는 화면에서 글자와 단추를 크게
+ * 놀자 화면 — 큰 글자(거실 TV처럼 멀리서 볼 때 글자와 단추를 크게) · 전체화면 이어가기
  *
  *  TV 브라우저면 저절로 켜지고, PC를 TV에 연결해 쓸 때는 '큰 글자'를 눌러 켬 (저장: far · 홈과 모든 게임이 같이 씀)
  *  켜지면 <html class="far" style="--far: 배율">. 모양은 shared/far.css
@@ -11,6 +11,9 @@
  *  tv          TV 브라우저인가 (삼성 · LG 등) · on() 켜 두었나 · set(켤까)
  *  rect(칸)    화면에서의 진짜 자리: 크롬 127까지는 zoom으로 키운 칸의 자리를 키우기 전 크기로 알려 줌 (TV 브라우저는 거의 다 여기)
  *  [data-far]  누르면 켜고 끄는 단추 · 체크 칸
+ *
+ *  full()      전체화면 켜고 끄기 · keys 전체화면에서 브라우저 대신 게임이 받을 키 (카트의 Ctrl+W 같은 것. Escape를 넣으면 길게 눌러야 전체화면이 풀림)
+ *  lost()      켜 둔 전체화면이 페이지를 옮기며 풀린 채인가 · leave(true) 곧 다른 페이지로 감 (그 사이에 다시 켜지 않게) · leave(false) 안 감
  * ============================================================ */
 (function () {
   'use strict';
@@ -53,4 +56,34 @@
   const flip = (el, v) => { S.set(v); el.scrollIntoView({ block: 'nearest' }); };   // 글자가 커지면 아래쪽 칸은 밀려나므로 누른 자리를 다시 보이게
   document.addEventListener('change', e => { const el = e.target; if (el && el.matches && el.matches('input[data-far]')) flip(el, el.checked); });
   document.addEventListener('click', e => { const el = e.target && e.target.closest && e.target.closest('button[data-far]'); if (el) flip(el, !want); });
+
+  // ---------- 전체화면 ----------
+  //  페이지를 옮기면(홈 ↔ 게임) 브라우저가 전체화면을 풀어 버림 → 켠 채로 옮겨 왔으면 첫 누름에 다시 켬. 스스로 끄면(Esc · F · 단추) 그때부터는 안 켬
+  //  브라우저는 사람이 누른 뒤 몇 초 안에만 허락함: 키보드 · 마우스 · 리모컨 · 게임패드 버튼. '조이콘 연결'로 붙인 조이콘은 안 쳐 줘서 shared/couch.js가 F11을 알려 줌
+  const FULL = 'nolja.full', full = () => !!document.fullscreenElement, ms = () => performance.now(), active = () => { const u = navigator.userActivation; return !!u && u.isActive; };
+  let keep = false, goneAt = -9e9, autoAt = -9e9, heldAt = 0, tries = 0, timer = 0, offT = 0;
+  const kept = () => { try { keep = sessionStorage.getItem(FULL) === '1'; } catch (e) { /* 저장이 막힌 환경 */ } };
+  const mark = v => { keep = v; try { if (v) sessionStorage.setItem(FULL, '1'); else sessionStorage.removeItem(FULL); } catch (e) { /* 저장이 막힌 환경 */ } };
+  const leaving = () => ms() - goneAt < 5000;
+  const enter = async () => { await root.requestFullscreen(); const K = navigator.keyboard; if (S.keys && K && K.lock) K.lock(S.keys).catch(() => {}); };
+  S.keys = null;
+  S.leave = (go = true) => { goneAt = go ? ms() : -9e9; };
+  S.lost = () => keep && !full() && !leaving() && !active();
+  S.full = async function () {
+    if (full()) { if (ms() - autoAt > 1000) mark(false), Promise.resolve(document.exitFullscreen()).catch(() => {}); return; }   // 단추를 천천히 누르는 사이에 저절로 다시 켜졌으면 그대로 둠
+    try { await enter(); } catch (e) { if (N.couch) N.couch.toast(!root.requestFullscreen ? '이 브라우저에서는 전체화면을 켤 수 없어요' : S.tv ? '전체화면은 리모컨으로 눌러 켜 주세요' : '전체화면은 키보드 F를 눌러 켜 주세요', 6000); }
+  };
+  function look() {
+    if (!keep || full() || tries > 2) { clearInterval(timer); return; }
+    if (leaving() || document.hidden || !active()) { heldAt = 0; return; }
+    if (!heldAt) heldAt = ms(); else if (ms() - heldAt > 250) { heldAt = 0; tries++; autoAt = ms(); enter().catch(() => {}); }   // 누른 것이 다른 페이지로 가는 칸이면 그 사이에 떠남
+  }
+  const watch = () => { if (!keep || full()) return; tries = heldAt = 0; clearInterval(timer); timer = setInterval(look, 100); };
+  document.addEventListener('fullscreenchange', () => {
+    clearTimeout(offT);
+    if (full()) mark(true); else offT = setTimeout(() => { if (!full() && !leaving()) mark(false); else watch(); }, 400);   // 떠나는 중에 풀린 것은 스스로 끈 것이 아님
+  });
+  for (const type of ['beforeunload', 'pagehide']) window.addEventListener(type, S.leave);
+  window.addEventListener('pageshow', e => { if (e.persisted) { kept(); goneAt = ms() - 4000; watch(); } });
+  kept(); watch();
 })();

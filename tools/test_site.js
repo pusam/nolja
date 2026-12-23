@@ -51,8 +51,8 @@ console.log('\nTV 브라우저가 모르는 문법');
 {
   const list = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(f => (f.isDirectory() ? (f.name === 'vendor' ? [] : list(dir + '/' + f.name)) : [dir + '/' + f.name]));
   const all = ['index.html', ...list('games'), ...list('shared')], find = (ext, bad) => all.filter(f => ext.test(f)).flatMap(f => bad.map(re => read(f).match(re)).filter(Boolean).map(m => `${f}: ${m[0].trim()}`));
-  const js = find(/\.(js|html)$/, [/\.at\(-?\w+\)/, /structuredClone/, /Object\.(hasOwn|groupBy)/, /\.findLast(Index)?\(/, /\.to(Sorted|Reversed|Spliced)\(/, /\.roundRect\(/, /static \{/, /AbortSignal\.(timeout|any)/, /randomUUID/, /Promise\.withResolvers/]);
-  const css = find(/\.(css|html)$/, [/:(has|is|where)\(/, /color-mix\(/, /@(container|layer|property)\b/, /[\s{;](inset|aspect-ratio|translate|rotate|scale):/, /[\s{;]&[\s:.]/]);
+  const js = find(/\.(js|html)$/, [/\.at\(-?\w+\)/, /structuredClone/, /Object\.(hasOwn|groupBy)/, /\.findLast(Index)?\(/, /\.to(Sorted|Reversed|Spliced)\(/, /\.roundRect\(/, /static \{/, /AbortSignal\.(timeout|any)/, /randomUUID/, /Promise\.withResolvers/, /\.replaceChildren\(/, /createConicGradient/, /\.checkVisibility\(/, /Intl\.Segmenter/, /(show|toggle|hide)Popover/, /startViewTransition/, /\.with\(\d/, /Array\.fromAsync/]);
+  const css = find(/\.(css|html)$/, [/:(has|is|where)\(/, /color-mix\(/, /@(container|layer|property)\b/, /[\s{;](inset|aspect-ratio|translate|rotate|scale):/, /[\s{;]&[\s:.]/, /:modal\b/, /[\s{;](margin|padding|inset)-(inline|block):/, /@media[^{]*[<>]=/, /\d(cqw|cqh|cqi|lh|svh|lvh)\b/, /[\s{;]mask(-image)?:/, /animation-timeline|@starting-style/]);
   assert(!js.length, `스크립트${js.length ? ' — ' + js.join(', ') : ''}`);
   assert(!css.length, `모양${css.length ? ' — ' + css.join(', ') : ''}`);
   const dvh = all.filter(f => f.endsWith('.css')).flatMap(f => read(f).split(/[{}]/).filter(b => /\ddvh/.test(b)).flatMap(b => { const d = b.split(';').map(x => x.trim()); return d.filter((x, i) => /\ddvh/.test(x) && !(i > 0 && /\dvh/.test(d[i - 1]) && d[i - 1].split(':')[0] === x.split(':')[0])).map(x => f + ': ' + x); }));
@@ -62,15 +62,23 @@ console.log('\nTV 브라우저가 모르는 문법');
 console.log('\n홈으로 돌아왔을 때');
 {
   const html = read('index.html'), body = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1], cards = [...html.matchAll(/<a class="ch [^"]*" href="([^"]+)" data-name="([^"]+)"/g)];
+  let kept = {}, note, again, fulls = 0;   // 저장소는 진짜 shared/store.js를 씀 (오늘 둘의 대결)
   const open = (from, base) => {
-    const node = () => ({ dataset: {}, classList: { toggle() {} }, setAttribute() {}, appendChild() {}, addEventListener() {} }), keys = [], tiles = cards.map(([, href, name]) => ({ ...node(), href: new URL(href, base).href, dataset: { name } })), location = {}, none = { on() {}, start() {}, attach(o) { first = o.layers[0].first; }, live: () => [], list: [], rect: () => ({ top: 0, bottom: 0 }), get: () => true }; let first;
-    const window = { Nolja: { characters: { CHARS: [] }, joycon: none, couch: none, pads: none, store: none, screen: { ...none, on: () => true } }, addEventListener: (type, f) => { if (type === 'keydown') keys.push(f); } };
-    new Function('window', 'document', 'location', body)(window, { referrer: from ? new URL(from, base).href : '', getElementById: node, querySelector: node, querySelectorAll: () => tiles }, location);
-    const marked = tiles.filter(t => 'first' in t.dataset); keys.forEach(f => f({ key: 'Enter', target: { closest: () => null }, preventDefault() {} }));
+    const shop = {}; new Function('window', 'localStorage', read('shared/store.js'))(shop, { getItem: k => k in kept ? kept[k] : null, setItem: (k, v) => { kept[k] = String(v); } });
+    const node = () => ({ innerHTML: '안내 글', dataset: {}, classList: { toggle() {} }, setAttribute() {}, appendChild() {}, addEventListener() {} }), keys = [], tiles = cards.map(([, href, name]) => ({ ...node(), href: new URL(href, base).href, dataset: { name } })), location = {}, none = { on() {}, start() {}, attach(o) { first = o.layers[0].first; }, live: () => [], list: [], rect: () => ({ top: 0, bottom: 0 }), get: () => true }; let first;
+    const window = { Nolja: { characters: { CHARS: [] }, joycon: none, couch: none, pads: none, store: none, versus: shop.Nolja.versus, screen: { ...none, on: () => true, full() { fulls++; } } }, addEventListener: (type, f) => { if (type === 'keydown') keys.push(f); if (type === 'pageshow') again = f; } };
+    new Function('window', 'document', 'location', body)(window, { referrer: from ? new URL(from, base).href : '', getElementById: node, querySelector: s => s === '.intro-note' ? note = node() : node(), querySelectorAll: () => tiles }, location);
+    const marked = tiles.filter(t => 'first' in t.dataset); keys.forEach(f => f({ key: 'ㄹ', code: 'KeyF', target: { closest: () => null } })); if (location.href) return 'F에 넘어감'; keys.forEach(f => f({ key: 'Enter', target: { closest: () => null }, preventDefault() {} }));
     return first === '[data-first]' && marked.length === 1 && location.href === marked[0].href ? marked[0].dataset.name : '어긋남';
   };
   const bases = ['https://example.test/nolja/', 'https://example.test/', 'file:///C:/nolja/'], all = f => bases.every(f);
   assert(cards.length === 3 && all(b => cards.every(([, href, name]) => open(href, b) === name && open(href + '?a=1', b) === name)), '하던 게임 칸이 골라져 있고 확인을 누르면 다시 그 게임');
+  fulls = 0; open('', bases[0]); assert(fulls === 1 && /<kbd>F<\/kbd> 전체화면/.test(html), '홈에서도 F를 누르면 전체화면 (한글 자판이어도)');
+  const day = new Date(Date.now() - 5 * 3600000).toDateString(), text = () => note.innerHTML.replace(/<br>/g, ' / ').replace(/<[^>]+>/g, ''), see = wins => { kept = wins ? { 'nolja.versus': JSON.stringify({ day, wins }) } : {}; open('', bases[0]); return text(); };
+  const none = [see(null), see({ tennis: [0, 0] }), see({ baseball: [3, 1] })], one = see({ bowling: [2, 1] }), three = see({ tennis: [2, 1], kart: [0, 3], bowling: [1, 0] });
+  assert(none.every(t => t === '안내 글') && one === '오늘 둘의 대결 P1 2 : 1 P2 / 볼링 다음은 어떤 게임으로 붙어 볼까요?' && three === '오늘 둘의 대결 P1 3 : 4 P2 / 테니스 2 : 1 · 카트 0 : 3 · 볼링 1 : 0', `오늘 둘이 붙은 판이 있으면 안내 글 자리에 몇 대 몇 (${three})`);
+  kept = { 'nolja.versus': JSON.stringify({ day, wins: { kart: [1, 0] } }) }; again(); const back = text(); kept = { 'nolja.versus': JSON.stringify({ day: '어제', wins: { kart: [1, 0] } }) }; again();
+  assert(/P1 1 : 0 P2/.test(back) && text() === '안내 글', '뒤로 가기로 되살아난 홈도 새 점수 · 어제 점수는 안 나옴');
   assert(all(b => ['', 'index.html', 'games/check/index.html', 'https://other.test/games/kart/index.html'].every(from => open(from, b) === cards[0][2])), '처음 열거나 점검 화면·다른 곳에서 오면 첫 칸부터');
 }
 console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);

@@ -2680,15 +2680,8 @@ function syncMenu() {
   $('gfxInfo').textContent = gfxInfoText();
   renderSlots();
 }
-function toggleFull() {
-  try {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else {
-      const p = document.documentElement.requestFullscreen();
-      if (p && p.then) p.then(() => navigator.keyboard && navigator.keyboard.lock && navigator.keyboard.lock()).catch(() => {});   // Ctrl+W 같은 브라우저 단축키도 게임 키로 (Esc는 길게 눌러야 전체화면이 풀림)
-    }
-  } catch (e) { /* 무시 */ }
-}
+if (N.screen) N.screen.keys = [...GAME_KEYS, 'Escape'];   // 전체화면에서는 Ctrl+W 같은 브라우저 단축키도 게임 키로 · Esc는 일시정지 (길게 누르면 전체화면이 풀림)
+const toggleFull = () => { if (N.screen) N.screen.full(); };
 window.addEventListener('beforeunload', e => { if (racingNow()) { e.preventDefault(); e.returnValue = ''; } });
 
 // ============================================================
@@ -6223,7 +6216,7 @@ function bindMenu() {
     if (e.detail > 0 && a && a.matches && a.matches('button, summary, input[type=checkbox], input[type=range]')) a.blur();
   });
   // 전체화면에서 Esc를 누르면 크롬이 전체화면만 풀고 키는 안 넘겨줌 → 경주 중이면 일시정지
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) pause(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !(COUCH && COUCH.byPad())) pause(); });
   window.addEventListener('pointerdown', () => sfxInit());
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('resize', resize);

@@ -32,7 +32,7 @@ a:focus-visible { outline: 3px solid var(--purple); outline-offset: 5px; }
 .intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding: 34px 0 26px; }
 .eyebrow { font: 700 11px/1.5 Arial, sans-serif; letter-spacing: 1.8px; color: var(--muted); margin: 0 0 10px; }
 h1 { font-size: clamp(26px, 3vw, 38px); font-weight: 800; line-height: 1.35; letter-spacing: -1.7px; margin: 0; text-wrap: balance; word-break: keep-all; }
-.intro-note { margin: 0 0 3px; font-size: 13px; color: var(--muted); line-height: 1.8; }
+.intro-note { margin: 0 0 3px; font-size: 13px; color: var(--muted); line-height: 1.8; } .intro-note b { color: var(--ink); }
 .channels { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: stretch; }
 .ch { scroll-margin: 24px; }
 .hero { position: relative; display: grid; grid-template-columns: .85fr 1fr; min-height: 0; border: 1px solid #dcd3ef; border-radius: var(--radius); color: #332c4e; background: var(--lavender); isolation: isolate; overflow: hidden; transition: border-color 180ms ease, box-shadow 180ms ease; }

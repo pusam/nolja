@@ -11,7 +11,7 @@
  *      layers  위에서부터 먼저 맞는 화면 하나: { el, on() 지금 열렸나, first 처음 고를 칸(선택자), back 뒤로 버튼(선택자, 함수면 그때그때),
  *                dialog <dialog>면 true, auto 컨트롤러가 있으면 칸을 바로 보여 줌, wait() true면 잠깐 입력을 안 받음,
  *                home 맨 앞 메뉴의 '놀자 라운지' 단추(선택자): 뒤로 버튼을 두 번 누르면 누름 }
- *      skip    고르지 않을 칸 (브라우저가 사람이 직접 누른 것만 허락하는 전체화면·조이콘 연결 버튼)
+ *      skip    고르지 않을 칸 (브라우저가 사람이 직접 누른 것만 허락하는 조이콘 연결 버튼 · 조이콘만 있을 때의 전체화면)
  *      lost    조이콘·패드가 끊겼을 때 부름 (경기 일시정지)
  *      leave   뒤로 가기를 눌렀는데 열린 화면(layers)이 없을 때: 경기 중이면 일시정지, 캐릭터 고르기면 메뉴로. true면 여기 남음
  *      playing 지금 경기 중인가 (화면 꺼짐 막기 · 커서 숨기기)
@@ -20,6 +20,7 @@
  *      wheel   조이콘을 가로로 쥐는 게임 · pads 게임패드를 여기서 읽음 (게임 루프가 없는 홈 화면)
  *  - pad(p)         shared/pads.js의 패드 하나 읽기. true면 메뉴가 받은 입력이라 게임은 넘어감 (게임이 자기 루프에서 부름)
  *  - toast(글, ms)  화면 위 짧은 알림
+ *  - byPad()        TV에서 지금 온 '뒤로'나 전체화면 풀림이 패드 버튼과 겹친 것인가
  *  - current()      지금 고른 칸 · poll() 한 번 살피기 (테스트에서도 직접 부름) · used() 누가 조작함 (화면 꺼짐 시계를 되돌림)
  *  - pick(지금 칸 사각형, [{ el, rect }], 방향)  다음 칸 고르기
  *  - tickDir(상태, x, y, 초, 켜짐)  스틱 → 방향 (밀면 한 번, 오래 밀면 되풀이)
@@ -27,7 +28,7 @@
 (function () {
   'use strict';
   const N = window.Nolja = window.Nolja || {};
-  const J = N.joycon, PADS = N.pads, TV = !!(PADS && PADS.tv);
+  const J = N.joycon, PADS = N.pads, VIEW = N.screen, TV = !!(PADS && PADS.tv);
   const FOCUSABLE = 'a[href], button, summary, input, select';
   const ON = 0.55, OFF = 0.35, FIRST_REPEAT = 0.42, REPEAT = 0.16;   // 스틱: 민 것으로 칠 값 · 놓은 것으로 칠 값 · 되풀이 간격(초)
   const AWAKE = 600, CURSOR = 3;   // 마지막 조작 뒤 화면을 켜 둘 시간 · 커서를 숨길 때까지 (초)
@@ -138,7 +139,8 @@
   function leaveBy(el) {
     if (!TV) { el.click(); return; }
     if (opening) return;   // TV에서 다른 페이지로 가는 칸 · 전체화면: 패드의 '뒤로'가 겹쳐 오면 취소돼서, 버튼을 놓고 잠잠해진 뒤에 누름
-    opening = true; calm(() => { opening = false; el.click(); });
+    opening = true; if (VIEW) VIEW.leave(true);
+    calm(() => { opening = false; if (VIEW) VIEW.leave(el.matches('a[href], #btnHome')); el.click(); });
   }
   let backT = -9, homeT = -9, been = false;   // been: 이 페이지에서 한 번이라도 메뉴를 떠나 봤나 (캐릭터 고르기 · 경기)
   const backName = p => (p.joy ? '아래' : p.known && !PADS.tuned(p) ? PADS.btn(p, 1) : '같은');   // 배치를 모르거나 직접 맞춘 패드는 글자를 모름
@@ -162,7 +164,7 @@
 
   // ---------- 조이콘 ----------
   function joyButtons(pi, m, jc) {
-    C.used();
+    C.used(); sayFull();
     const L = active(), f = J.faceOf(jc, m), fast = f.back && backBtn();
     if (!L) return false;
     mouse = false;
@@ -222,6 +224,7 @@
     if (what !== 'ok' && what !== 'back') return t - (dirAt[what] || -9) < ECHO;
     return t - btnAt < ECHO || (held && (t - btnAt < 10 || (what === 'ok' && !active())));   // 꾹 누르면 되풀이되어 옴. 10초 넘게 눌려 있으면 고장 난 버튼
   }
+  C.byPad = () => TV && echo('back');
   function calm(fn) {   // 패드 버튼을 다 놓고 잠잠해지면 (길어야 2초)
     const t0 = clock(), look = () => { const t = feel(); if (t - t0 > 2 || (!sign.includes('#') && t - btnAt > 0.3)) fn(); else setTimeout(look, 50); };
     look();
@@ -396,6 +399,14 @@
     if (hidSaid || !J || !J.supported || !document.getElementById('btnConnect')) return;
     if (!list.some(p => p.joy || PADS.kindOf(p.id) === 'LR')) return;
     hidSaid = true; C.toast('조이콘이 보여요! 메뉴의 ‘조이콘 연결’을 누르면 휘두르고 기울여서 할 수 있어요', 10000);
+  }
+
+  let fullSaid = false;
+  function sayFull() {   // 전체화면이 페이지를 옮기며 풀렸는데 조이콘만 쓰면 다시 켜 줄 수가 없음 (브라우저가 사람이 누른 것으로 안 침) → 한 저녁에 한 번 알려 줌
+    if (fullSaid || !VIEW || !VIEW.lost()) return;
+    fullSaid = true;
+    try { if (sessionStorage.getItem('nolja.fullTip')) return; sessionStorage.setItem('nolja.fullTip', '1'); } catch (e) { /* 저장이 막힌 환경 */ }
+    C.toast('전체화면이 풀렸어요 · 키보드 F11로 켜 두면 게임을 옮겨도 그대로예요', 9000);
   }
 
   // ---------- 살피기 ----------

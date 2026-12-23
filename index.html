@@ -99,7 +99,7 @@
         </div>
       </div>
       <article class="upcoming" aria-label="야구, 준비 중"><svg class="icon" aria-hidden="true"><use href="#i-baseball"/></svg><div><h2>다음은, 야구.</h2><p>담장 너머로 날릴 다음 한 판을 준비하고 있어요.</p></div><span class="soon-label">COMING SOON</span></article>
-      <p class="keyboard-hint"><span><kbd>←</kbd><kbd>→</kbd> 게임 고르기</span><span><kbd>Enter</kbd> 시작하기</span><span id="padHint" class="pad-hint" hidden><kbd>스틱</kbd> 게임 고르기 · <kbd>버튼</kbd> 시작하기</span><span id="gameHint" class="selection-status" aria-live="polite" aria-atomic="true"></span></p>
+      <p class="keyboard-hint"><span><kbd>←</kbd><kbd>→</kbd> 게임 고르기</span><span><kbd>Enter</kbd> 시작하기</span><span class="pad-hint" id="fullHint"><kbd>F</kbd> 전체화면</span><span id="padHint" class="pad-hint" hidden><kbd>스틱</kbd> 게임 고르기 · <kbd>버튼</kbd> 시작하기</span><span id="gameHint" class="selection-status" aria-live="polite" aria-atomic="true"></span></p>
     </section>
     <section id="how-to-play" class="club-lounge" aria-labelledby="lounge-title">
       <div class="lounge-copy"><p class="eyebrow">EVERYONE'S INVITED.</p><h2 id="lounge-title">준비물은, 같이 놀 마음.</h2><p>PC 크롬이나 엣지에서 열고, 편한 컨트롤러로 즐겨요. <br>TV에 연결하면 거실이 우리만의 게임 클럽이 돼요.</p><ol class="play-steps"><li><b>01</b> 게임 고르기</li><li><b>02</b> 친구 고르기</li><li><b>03</b> 함께 플레이!</li></ol><span class="controller-note"><svg class="icon" aria-hidden="true"><use href="#i-controller"/></svg> 키보드로 바로 시작하거나, 게임 메뉴에서 조이콘을 연결해요.</span><a class="check-link" href="games/check/index.html">이 화면에서 잘 되나 10초 점검 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
@@ -134,13 +134,22 @@
   const announceChoice = () => { hint.textContent = tiles[choice].dataset.name + ' 선택됨'; };
   tiles.forEach((tile, i) => tile.addEventListener('focus', () => { choice = i; announceChoice(); }));
   window.addEventListener('keydown', e => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.key !== 'Enter' || e.target.closest('a, button')) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.code === 'KeyF' && !e.repeat) window.Nolja.screen.full();   // 여기서 한 번 켜 두면 게임을 옮겨 다녀도 이어짐 (shared/screen.js)
+    if (e.key !== 'Enter' || e.target.closest('a, button')) return;
     e.preventDefault(); location.href = tiles[choice].href;
   });
   // 소파에서 조이콘·게임패드·방향키(TV 리모컨)로 고르기 (예전에 허락한 조이콘은 저절로 붙음)
-  const { joycon, couch, pads, store, screen: view } = window.Nolja, padHint = document.getElementById('padHint');
+  const { joycon, couch, pads, store, versus, screen: view } = window.Nolja, padHint = document.getElementById('padHint');
   const showPadHint = () => { padHint.hidden = !joycon.list.some(j => j.ok) && !pads.live().length; };
-  if (pads.tv) document.querySelector('.intro-note').innerHTML = `TV에 연결한 ${pads.wakeText}.<br>스틱이나 리모컨 방향키로 게임을 골라요.`;
+  document.getElementById('fullHint').hidden = !!pads.tv;   // TV에는 F 키가 없음
+  const note = document.querySelector('.intro-note'); if (pads.tv) note.innerHTML = `TV에 연결한 ${pads.wakeText}.<br>스틱이나 리모컨 방향키로 게임을 골라요.`;
+  // 오늘 둘이 붙은 판이 있으면 그 자리에 몇 대 몇인지 (뒤로 가기로 되살아난 홈도 새로 읽음)
+  const invite = note.innerHTML, showToday = () => {
+    const rows = tiles.map(tile => [tile.dataset.name.replace('몬스터 ', ''), versus.wins(tile.href.split('/').slice(-2)[0])]).filter(([, w]) => w[0] + w[1]), sum = i => rows.reduce((n, [, w]) => n + w[i], 0);
+    note.innerHTML = !rows.length ? invite : `오늘 둘의 대결 <b>P1 ${sum(0)} : ${sum(1)} P2</b><br>${rows.length > 1 ? rows.map(([name, w]) => `${name} ${w.join(' : ')}`).join(' · ') : `${rows[0][0]} 다음은 어떤 게임으로 붙어 볼까요?`}`;
+  };
+  showToday(); window.addEventListener('pageshow', showToday);
   // PC를 TV에 연결해 쓰는 집: 컨트롤러가 처음 잡히면 '큰 글자'가 있다고 딱 한 번 알려 줌 (TV 브라우저에선 저절로 켜져 있음)
   const tipFar = () => {
     if (view.on() || store.get('farTip', false) || !document.querySelector('.far-toggle').offsetWidth || !(pads.live().length || joycon.list.some(j => j.ok))) return;
