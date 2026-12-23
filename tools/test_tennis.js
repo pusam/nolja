@@ -867,7 +867,27 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   const faults = help => { let n = 0; for (let i = 0; i < 30; i++) { S.help = help; ST.startMatch(); step(0.6, { render: false }); ST.doSwing(0, 0.6, ST.T(), null); while (ST.T() < G.toss.t0 + ST.TOSS.top + 0.3) step(1 / 60, { render: false }); ST.doSwing(0, 0.6, ST.T(), null); if (G.shot.out || G.shot.netT != null) n++; } return n; };
   const f0 = faults([false, false]), f1 = faults([true, false]);
   assert(f1 <= 3 && f0 > f1 + 5, `서브를 0.3초 늦게 쳐도 도움을 켜면 들어감 (30번 중 실수 ${f0} → ${f1}번)`);
-  S.help = [false, true]; ST.startMatch(); step(0.2); draw.log = []; ST.render(); const words = draw.log.map(o => o.text); draw.log = null;
+  // 조이콘: 뒤로 빼는 동작이 스윙으로 잡혀도 그걸로 치지 않고 진짜 스윙으로 침 · 한쪽으로만 휘둘러도 맞음 · 일찍 휘두른 건 공이 오면 맞음 · 너무 일찍 휘두르기만 했으면 '빠름!'
+  const swings = (help, plan, joy = true, mode = '2p') => {   // P2가 보낸 공에 P1이 plan([맞는 순간부터 몇 초, 공과 반대쪽인지])대로 휘두름
+    const r = { hit: 0, wait: 0, far: 0, wide: 0, text: [] };
+    for (let i = 0; i < 40 && r.hit + r.text.length < 10; i++) {
+      S.mode = mode; S.cpuLevel = 0; S.help = [help, false]; ST.startMatch(); G.server = 1; ST.startServe();
+      if (mode === 'cpu') { for (let k = 0; k < 400 && G.state !== 'rally'; k++) step(1 / 60, { render: false }); }
+      else { step(0.6, { render: false }); ST.doSwing(1, 0.5, ST.T(), null); while (ST.T() < G.toss.t0 + ST.TOSS.top) step(1 / 60, { render: false }); ST.doSwing(1, 0.5, ST.T(), null); }
+      const s = G.shot, n = G.log.length, jc = joy ? { cool: 9, swinging: false, lastPath: 0 } : null; if (!s || G.state !== 'rally' || s.out || s.netT != null || !s.reachable) continue;
+      for (const [d, other] of plan) { while (G.shot === s && !s.resolved && ST.T() < s.hit.t + d) step(1 / 120, { render: false }); if (G.shot !== s || s.resolved) break; ST.doSwing(0, 0.5, ST.T(), 0.5, joy ? (other ? (s.side === 'fh' ? 'bh' : 'fh') : s.side) : null, jc); }
+      while (G.shot === s && G.log.length === n) step(1 / 120, { render: false });
+      if (G.shot === s) { r.text.push(G.log[n].text); continue; }
+      const p = ST.players[0], f = G.shot.path; r.hit++; r.wait += ST.T() - s.hit.t; r.far = Math.max(r.far, Math.hypot(f[0] - p.x, f[1] - p.y)); if (G.shot.out) r.wide++;
+    }
+    r.wait /= r.hit || 1; return r;
+  };
+  const real = swings(true, [[-0.26, true], [0.02, false]]), easyReal = swings(false, [[-0.21, true], [0.02, false]], true, 'cpu'), oneWay = swings(true, [[-0.1, true]]), soon = swings(true, [[-0.26, false]]), key = swings(true, [[-0.26, false]], false), much = swings(true, [[-0.6, false]]), none = swings(true, []);
+  assert([real, easyReal].every(r => r.hit === 10 && r.wait > 0 && r.wait < 0.05 && !r.wide), `뒤로 빠르게 빼도 그걸로 치지 않고 이어지는 진짜 스윙으로 침 (맞는 순간에서 ${real.wait.toFixed(2)}초 · 쉬움 ${easyReal.wait.toFixed(2)}초)`);
+  assert(oneWay.hit === 10 && oneWay.wait > 0.05 && oneWay.wait < 0.13, `늘 한쪽으로만 휘두르는 아이도 맞음 (${oneWay.hit}/10번, ${oneWay.wait.toFixed(2)}초 뒤)`);
+  assert([soon, key].every(r => r.hit === 10 && r.wait < 0 && r.far < 1.4), `조금 일찍 휘두르면 공이 라켓에 닿을 만큼 와서 맞음 (공까지 ${soon.far.toFixed(1)}m · 버튼 ${key.far.toFixed(1)}m)`);
+  assert(much.text.length === 10 && much.text.every(x => x === '빠름!') && none.text.every(x => x === '늦음!'), `너무 일찍 휘두르기만 했으면 '늦음!'이 아니라 '빠름!' (안 휘두르면 '늦음!')`);
+  S.mode = '2p'; S.help = [false, true]; ST.startMatch(); step(0.2); draw.log = []; ST.render(); const words = draw.log.map(o => o.text); draw.log = null;
   assert(words.filter(w => /아이 도움/.test(w)).length === 1 && words.some(w => /^P2 .*아이 도움/.test(w)), '점수판에 켠 사람만 \'아이 도움\'이 보임');
 
   // 꾸준히 잘 치는 어른(P1)과 박자가 흔들리는 아이(P2)
@@ -896,12 +916,13 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   S.mode = '2p'; S.help = [false, false]; ST.startMatch(); step(0.2); ST.toggleHelp(1); const inPlay = on(); ST.pause(); const shownOff = el('pauh1').textContent; ST.toggleHelp(1); const paused = on(), shownOn = el('pauh1').textContent; ST.resume();
   assert(inPlay === '끔·끔' && paused === '끔·켬' && shownOff === 'P2 아이 도움 끔' && shownOn === 'P2 아이 도움 켬' && !el('pauh0').classList.contains('hidden'), `일시정지에서도 켜고 끔 ('${shownOff}' → '${shownOn}')`);
   S.mode = 'cpu'; S.help = [false, false]; ST.startMatch(); step(0.2); ST.pause(); const cpuHid = el('pauh1').classList.contains('hidden') && !el('pauh0').classList.contains('hidden'); ST.resume(); S.mode = '2p';
-  const told = (help, whiffs) => {   // P2가 박자를 내리 놓칠 때 나오는 알림들
-    S.help = help; S.gamesToWin = 3; ST.startMatch(); ST.gfx.toast = null; const out = [];
+  const told = (help, whiffs, games = 3) => {   // P2가 박자를 내리 놓칠 때 나오는 알림들
+    S.help = help; S.gamesToWin = games; ST.startMatch(); ST.gfx.toast = null; const out = [];
     for (let i = 0; i < whiffs; i++) { while (G.state !== 'serve' && G.winner < 0) step(1 / 30, { render: false }); G.server = 0; ST.startServe(); step(0.6, { render: false }); ST.doSwing(0, 0.4, ST.T(), null); while (ST.T() < G.toss.t0 + ST.TOSS.top) step(1 / 60, { render: false }); ST.doSwing(0, 0.4, ST.T(), null); const n = G.log.length; for (let k = 0; k < 600 && G.log.length === n && G.state !== 'serve'; k++) step(1 / 60, { render: false }); if (G.log.length === n) { i--; continue; } if (ST.gfx.toast) { out.push((i + 1) + ':' + ST.gfx.toast.text); ST.gfx.toast = null; } }
     return out; };
-  const t1 = told([false, false], 10), t2 = told([false, true], 6);
+  const t1 = told([false, false], 10), t2 = told([false, true], 6), t3 = told([false, false], 3, 1);
   assert(cpuHid && t1.length === 1 && /P2가 어려워하면 .*아이 도움/.test(t1[0]) && +t1[0].split(':')[0] >= 4 && !t2.length, `박자를 내리 놓치면 한 경기에 한 번만 알려 줌, 이미 켰으면 안 알림 (${t1.join(' / ')})`);
+  assert(t3.length === 1 && t3[0].startsWith('3:'), `한 게임짜리 경기는 금방 끝나니까 세 번 만에 알려 줌 (${t3.join(' / ')})`);
 
   const mashOff = share([false, false], true, 4), mashOn = share([false, true], true, 4);
   assert(mashOff < 0.1 && mashOn > 0.33 && mashOn < 0.67, `버튼을 마구 누르는 어린아이: 도움 없이 ${(mashOff * 100).toFixed(0)}% → 켜면 ${(mashOn * 100).toFixed(0)}% (너무 일찍 휘둘러도 다시 휘두르면 됨)`);

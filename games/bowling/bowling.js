@@ -464,7 +464,7 @@ const isCPU = p => !!p && (game.demo || game.forceCPU || p.cpu >= 0);
 const labelOf = p => p.cpu >= 0 ? 'CPU' : 'P' + (p.slot + 1);
 const nameOf = p => CHARS[p.ch].name;
 function makePlayer(slot, ch, cpu = -1, bumper = false, dev = null) {
-  return { slot, ch, cpu, bumper, dev, frames: [], x: 0.14, ang: -0.3, spin: 0, streak: 0, strikes: 0, spares: 0,
+  return { slot, ch, cpu, bumper, dev, last: null, frames: [], x: 0.14, ang: -0.3, spin: 0, streak: 0, strikes: 0, spares: 0,
     color: cpu >= 0 ? COLORS[4] : COLORS[slot % 4], hand: Math.random() < 0.75 ? 1 : -1 };   // hand: CPU가 거는 휘기 (1 = 왼쪽으로 휘어 1·3번 사이로)
 }
 const THROW = { release: 0.36, dur: 0.95 };   // 휘두르기 시작 → 공을 놓는 순간 · 팔로스루 끝
@@ -487,9 +487,9 @@ function enterAim(t) {
   if (isCPU(p)) game.cpuPlan = planCPU(p, t);
   else if (['Space', 'Enter', 'NumpadEnter'].some(k => held.has(k) && early(heldAt[k]))) chargeStart();
 }
-function startThrow(pow, t = T(), known = true) {
+function startThrow(pow, t = T(), known = true, dev = null) {
   if (game.state !== 'aim' || game.paused) return false;
-  notKey();   // 키보드였으면 byKey가 도로 정함
+  rolledBy(dev);   // 키보드는 byKey가
   game.state = 'throw'; game.stateT = t; game.throwT = t;
   game.pow = clamp(pow, 0, 1); game.powKnown = known; game.charge = null;
   sfx.whoosh(0.25 + 0.35 * game.pow);
@@ -666,7 +666,7 @@ function toggleBumperNow() {
   showToast(p.bumper ? '범퍼 켬 — 공이 도랑에 안 빠져요' : '범퍼 끔');
 }
 function chargeStart(by = 'key') { if (game.state !== 'aim' || game.paused || game.demo || isCPU(cur()) || game.charge) return; game.charge = { t0: realNow(), by }; }
-function chargeEnd(by = 'key') { if (!game.charge || game.charge.by !== by) return; const pow = chargePow(); game.charge = null; if (game.state === 'aim') startThrow(pow); }
+function chargeEnd(by = 'key') { if (!game.charge || game.charge.by !== by) return; const pow = chargePow(); game.charge = null; if (game.state === 'aim') startThrow(pow, T(), true, by === 'key' ? null : by); }
 function chargePow() {   // 힘 막대: 0.15 ↔ 1 을 오르내림 (원하는 때 떼기)
   if (!game.charge) return 0;
   const u = ((realNow() - game.charge.t0) / 1.0) % 2;
@@ -858,9 +858,9 @@ function onConfirm() {
 }
 
 // ---------- 키보드 ----------
-// 키보드로 굴려 본 사람은 키보드가 자기 것 (설명도 키보드로, 기다리는 사람 조이콘이 그 공을 굴리지 않게)
-const notKey = () => { const p = cur(); if (p && p.dev === 'key') p.dev = null; };   // 키보드로 굴렸던 사람이 이번엔 패드·조이콘으로 굴림 (설명도 다시 그걸로)
-const byKey = f => { const was = game.state, p = cur(); f(); if (was === 'aim' && game.state === 'throw' && !p.dev) p.dev = 'key'; };
+// 마지막으로 굴린 것 (키보드는 'key'): 설명을 거기에 맞추고, 준비를 컨트롤러로 안 누른 사람은 이게 자기 것 (기다리는 사람 조이콘이 그 공을 굴리지 않게). 남의 것을 빌려 굴렸으면 그대로
+const rolledBy = dev => { const p = cur(); if (p && dev && !game.players.some(o => o !== p && o.dev === dev)) p.last = dev; };
+const byKey = f => { const was = game.state; f(); if (was === 'aim' && game.state === 'throw') rolledBy('key'); };
 function aimKeyDown(code) {
   if (game.state !== 'aim' || isCPU(cur())) return;
   if (code === 'ArrowLeft') nudge(-1);
@@ -906,8 +906,8 @@ window.addEventListener('blur', () => { held.clear(); game.charge = null; });
 const joyDev = jc => 'joy' + ((jc && jc.key) || ''), padDev = gp => 'pad' + gp.tag;
 const devOn = dev => dev === 'key' || (dev.startsWith('pad') ? PADS.live().some(p => padDev(p) === dev) : JC.list.some(j => j.ok && !j.quiet && joyDev(j) === dev));
 function mine(dev) {
-  const p = cur();
-  if (!p || !p.dev || p.dev === dev || !devOn(p.dev)) return true;
+  const p = cur(), own = p && (p.dev || p.last);
+  if (!own || own === dev || !devOn(own)) return true;
   return !game.players.some(o => o !== p && o.dev === dev);
 }
 // 똑같은 컨트롤러(같은 패드 둘, 같은 쪽 조이콘 둘)가 모두 꺼지면 돌아왔을 때 누구 것인지 알 수 없음 → 주인을 잊고 아무거나 되게
@@ -950,9 +950,10 @@ function pollGamepads() {
     if (sy && sy !== prev.sy) stepBy(sy);
     if (rise(0) || (now[0] && early(downAt))) chargeStart(padDev(gp));
     if (fall(0)) chargeEnd(padDev(gp));   // 모으기 시작한 컨트롤러를 뗄 때만 굴러감
-    if (rise(5) || rise(7)) startThrow(0.92);
-    else if (rise(4) || rise(6)) startThrow(0.25);
-    else if (rise(2)) startThrow(0.6);
+    const roll = pow => startThrow(pow, T(), true, padDev(gp));
+    if (rise(5) || rise(7)) roll(0.92);
+    else if (rise(4) || rise(6)) roll(0.25);
+    else if (rise(2)) roll(0.6);
     if (rise(3)) toggleBumperNow();
   }
   padAxis = clamp(padAxis, -1, 1);
@@ -1018,7 +1019,7 @@ let selSwingT = -9;
 // 자세를 모르는 조이콘(가속도가 아직 안 옴)만: 휘두르기 시작하자마자 팔을 뒤로 뺌 (세기는 0.09초 뒤 'swing'에서)
 function onSwingStart(jc) {
   if (selectOpen() || menuOpen() || resultOpen() || game.paused || game.demo || motionJoy(jc)) return;
-  if (game.state === 'aim' && !isCPU(cur()) && mine(joyDev(jc))) startThrow(0.5, T(), false);
+  if (game.state === 'aim' && !isCPU(cur()) && mine(joyDev(jc))) startThrow(0.5, T(), false, joyDev(jc));
 }
 function onSwing(pow, jc) {
   if (selectOpen()) {   // 뒤로 뺐다가 앞으로 한 번 휘두르면 스윙이 둘로 잡힘: 한 사람만 준비되게
@@ -1027,7 +1028,7 @@ function onSwing(pow, jc) {
   }
   if (menuOpen() || resultOpen() || game.paused || game.demo || motionJoy(jc) || !mine(joyDev(jc))) return;
   if (game.state === 'throw' && !game.powKnown) { game.pow = clamp(pow, 0, 1); game.powKnown = true; return; }
-  if (game.state === 'aim' && !isCPU(cur())) startThrow(pow, T(), true);
+  if (game.state === 'aim' && !isCPU(cur())) startThrow(pow, T(), true, joyDev(jc));
 }
 JC.on('swingstart', (pi, t, jc) => onSwingStart(jc));
 JC.on('swing', (pi, pow, t, jc) => onSwing(pow, jc));
@@ -1215,7 +1216,7 @@ function releaseMotion(t, s, win) {
   const pow = clamp((dps - 100) / 400, 0, 1);                                                       // 초당 100° → 가장 느림, 500° → 가장 빠름
   const spin = Math.abs(twist) < 1.2 ? 0 : clamp((twist - Math.sign(twist) * 1.2) / 4.8, -1, 1);    // 초당 70° 안쪽은 그냥 흔들림, 340°면 가장 많이 휨
   const dirDeg = s.th < 1.3 ? s.dir * 180 / Math.PI : 0, dAng = Math.abs(dirDeg) < 3 ? 0 : clamp((dirDeg - Math.sign(dirDeg) * 3) * 0.12, -1.5, 1.5);
-  notKey();
+  rolledBy(joyDev(MO.jc));
   game.pow = pow; game.powKnown = true;
   MO.last = { pow, spin, dAng, dps, th: s.th }; MO.mode = ''; MO.relT = t; if (MO.trust) MO.jc.bwAt = t;   // 짐작뿐이었으면 팔로스루가 높이 올라가야 믿음 (motionStep)
   release(t, { spin, dAng });
@@ -1957,7 +1958,7 @@ const posText = x => Math.abs(x) < 0.015 ? '가운데' : `${x < 0 ? '왼쪽' : '
 const angText = a => Math.abs(a) < 0.08 ? '똑바로' : `${a < 0 ? '왼쪽' : '오른쪽'}으로 ${Math.abs(a).toFixed(1)}°`;
 const spinText = s => Math.abs(s) < 0.05 ? '안 휨' : `${s < 0 ? '왼쪽' : '오른쪽'}으로 ${Math.round(Math.abs(s) * 100)}%`;
 function hintText() {
-  const p = cur(), own = p && p.dev && devOn(p.dev) ? p.dev : '', joys = JC.list.filter(j => j.ok && (!own || joyDev(j) === own));   // 지금 치는 사람이 쥔 것에 맞는 설명
+  const p = cur(), own = (p && [p.last, p.dev].find(d => d && devOn(d))) || '', joys = JC.list.filter(j => j.ok && (!own || joyDev(j) === own));   // 지금 치는 사람이 쥔 것에 맞는 설명
   if (joys.some(motionJoy)) return '스틱 ↕ 고르기 · ↔ 바꾸기 · R(ZR)을 누른 채 뒤로 → 앞으로 휘두르며 놓아요 · 손목을 비틀면 휘어요';
   if (joys.length) return '스틱 ↕ 고르기 · ↔ 바꾸기 · 조이콘을 아래에서 앞으로 휘두르면 굴러가요 (R·ZR을 꾹 눌렀다 떼도 돼요)';
   const pad = PADS.live().find(q => !own || padDev(q) === own);

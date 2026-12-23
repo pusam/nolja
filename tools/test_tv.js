@@ -170,9 +170,10 @@ console.log('\n[5] 특별한 경우');
   // 패드를 깨운 첫 누름이 클릭으로도 옴 (홈에서 게임을 열고 막 넘어왔을 때)
   ok(each(lead => { const K = TV(), p = K.plug(0, XBOX); K.wait(300); K.press(p, 0, { lead, cursor: K.a }); return K.a.clicks === 0 && !K.state.play; }), '패드를 깨운 첫 누름이 커서 클릭으로도 와도 메뉴가 안 눌림');
   // 화면에 적힌 말: TV에는 키보드·마우스가 없으니 리모컨 말로
-  const page = () => { const k = t => { const e = { textContent: t, remove() { e.gone = true; } }; return e; }, w = { enter: k('Enter'), arrow: k('←'), f: k('F'), hint: k('클릭 = P1 · 우클릭 = P2') }; w.map = { '.start-hint kbd, .keyboard-hint kbd': [w.arrow, w.enter], 'button kbd': [w.f], '.selection-hint .hint': [w.hint] }; return w; };
+  const page = () => { const k = t => { const e = { textContent: t, remove() { e.gone = true; } }; return e; }, w = { enter: k('Enter'), arrow: k('←'), f: k('F'), hint: k('클릭 = P1 · 우클릭 = P2'), help: k('아이 도움 = 공이 천천히') }; w.map = { '.start-hint kbd, .keyboard-hint kbd': [w.arrow, w.enter], 'button kbd': [w.f], '.selection-hint .hint': [w.hint, w.help], '.selection-hint .hint:not(.help-hint)': [w.hint] }; return w; };
   const wt = page(), wp = page(); TV({ words: wt.map }); TV({ words: wp.map, ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/130' });
   assert(wt.enter.textContent === '확인' && wt.arrow.textContent === '←' && wt.f.gone && wt.hint.textContent.includes('리모컨'), '화면에 적힌 키보드·마우스 말을 리모컨 말로');
+  assert(wt.help.textContent.startsWith('아이 도움') && ['kart', 'tennis'].every(g => { const h = fs.readFileSync(path.join(__dirname, '..', 'games', g, 'index.html'), 'utf8'), at = h.indexOf('selection-hint'); return at > 0 && /<(span|p|div) class="hint help-hint"/.test(h.slice(at, at + 900)); }), "그 아래 '아이 도움' 설명은 TV에서도 그대로 보임");
   assert(wp.enter.textContent === 'Enter' && !wp.f.gone && wp.hint.textContent.startsWith('클릭'), 'PC에서는 적힌 그대로');
   // PC는 기다리지 않음
   const W = TV({ ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/130' }); W.wait(100); W.key('keydown', 'ArrowDown'); assert(W.C.current() === W.a, 'PC에서는 바로'); assert(W.level() === 1, 'PC에서는 표시 하나만');

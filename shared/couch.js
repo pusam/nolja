@@ -412,7 +412,7 @@
       // 화면에 적힌 말도 TV에 맞게: 키보드·마우스가 없고 리모컨이 있음
       for (const k of document.querySelectorAll('.start-hint kbd, .keyboard-hint kbd')) if (k.textContent === 'Enter') k.textContent = '확인';
       for (const k of document.querySelectorAll('button kbd')) k.remove();
-      for (const h of document.querySelectorAll('.selection-hint .hint')) h.textContent = '리모컨으로는 아래 화살표와 준비 버튼을 눌러요';
+      for (const h of document.querySelectorAll('.selection-hint .hint:not(.help-hint)')) h.textContent = '리모컨으로는 아래 화살표와 준비 버튼을 눌러요';
     }
     setInterval(C.poll, 40);
   };

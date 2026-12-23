@@ -2570,7 +2570,11 @@ let selHintT = 0;
 function updateSelectHints() {
   if (!selectOpen() || realNow() - selHintT < 0.15) return;
   selHintT = realNow();
-  for (const i of [0, 1]) { const el = $('selh' + i), txt = selHint(i); if (el.textContent !== txt) el.textContent = txt; }
+  for (const i of [0, 1]) {
+    const el = $('selh' + i), txt = selHint(i), b = $('selu' + i), key = PADS.helpKey(i, 'EO'[i]);
+    if (el.textContent !== txt) el.textContent = txt;
+    if (b.dataset.key !== key) b.dataset.key = key;
+  }
 }
 
 // ============================================================
@@ -6224,7 +6228,7 @@ setupRace(true); game.goT = T();
 requestAnimationFrame(frame);
 
 // 테스트용 훅
-window.__KT = { game, gpMid, karts, settings, T, update, render: renderFrame, startRace, toMenu, openSelect, selMove, selReady, selSet, toggleHelp, sel, pause, resume, resultWait, pauseWait, selBack,
+window.__KT = { game, gpMid, karts, settings, T, update, render: renderFrame, startRace, toMenu, openSelect, selMove, selReady, selSet, toggleHelp, updateSelectHints, sel, pause, resume, resultWait, pauseWait, selBack,
   TRACK, boxes, shots, traps, KART, trackPoint, locate, groundAt, elevAt, elevCurv, sdiff, useItem, spinOut, joySteer, tilt, readInputs, keys, inCreek,
   gfx, G3, Q, applyQuality, autoStep, parts, CHARS, joycon: JC, setDemoPaused, showResult, mergeGeoms, views, humanKart, levelFor,
   finishKart, lapUp, trophyOf, newTrophy, hasCrown, recordBoard, TROPHY_NAME,

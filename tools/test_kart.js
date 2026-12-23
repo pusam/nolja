@@ -1992,7 +1992,8 @@ console.log('\n[31] 아이 도움');
   Object.assign(S, { course: 0, laps: 3, random: false, gp: 0, mode: '2p', cpuLevel: 1 }); JC.list.length = 0; pads = []; KT.toMenu(); KT.openSelect();
   const first = on(); tapKey('KeyE'); const k1 = on(); tapKey('KeyO'); const k2 = on(); tapKey('KeyE'); tapKey('KeyO');
   assert(first === '끔·끔' && k1 === '켬·끔' && k2 === '켬·켬' && on() === '끔·끔' && !KT.sel[0].ready && !KT.sel[1].ready, `처음엔 꺼져 있고, 키보드 E = P1, O = P2 (${first} → ${k1} → ${k2} → ${on()})`);
-  pads = [padOf(4)]; run(0.05); pads = [padOf()]; run(0.05); KT.selSet(0, KT.sel[0].idx + 1, true); const label = el('selu0').textContent + ' · ' + el('selu0').dataset.key;   // 패드를 깨우고 화면을 새로 그림
+  const keyNow = () => { run(0.2); KT.updateSelectHints(); return el('selu0').dataset.key; }, before = keyNow(); pads = [padOf(4)]; run(0.05); pads = [padOf()]; run(0.05); const awake = keyNow(), label = el('selu0').textContent + ' · ' + awake; pads = []; const gone = keyNow(); pads = [padOf()]; run(0.05);
+  assert(before === 'E' && awake === 'X' && gone === 'E', `단추에 적힌 키가 패드를 깨우거나 빼면 바로 바뀜 (${before} → ${awake} → ${gone})`);
   pads = [padOf(2)]; run(0.05); const x = on(), aria = el('selu0').getAttribute('aria-pressed'), lit = el('selu0').classList.contains('on'); pads = [padOf()]; run(0.05); pads = [padOf(3)]; run(0.05); pads = []; run(0.05);   // 앞 구역들이 쓴 패드의 자리 기억과 섞이지 않게 처음 보는 패드로
   assert(x === '켬·끔' && on() === '끔·끔' && /끔 · X$/.test(label) && aria === 'true' && lit && !KT.sel[0].ready, `패드 X·Y = 켜고 끔 (단추 글 '${label}')`);
   const jc = { ok: true, player: 1, kind: 'R', accel: { x: 0, y: 0, z: 1 }, hold: 0, stick: { x: 2048, y: 2048 } }, push = (up, side = 0, n = 0.05) => { jc.stick = { x: 2048 - 1400 * up, y: 2048 + 1400 * side }; run(n); }, seq = [];   // 가로로 쥔 R: 위로 밀기 = 긴 축 쪽

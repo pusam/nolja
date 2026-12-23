@@ -318,6 +318,7 @@ function computeIntercept(s) {
   const dist = Math.hypot(s.stand.x - r.x, s.stand.y - r.y);
   s.reachable = !s.out && s.netT == null && dist <= r.speed * Math.max(0, hit.t - now - REACT) + 0.35;
   s.W = clamp(0.26 - speed * 0.0076, 0.13, 0.23);   // 판정 창(±초): 빠른 공일수록 좁음 (speed = 타점에서 공의 수평 속도 m/s)
+  s.W0 = s.W;
   s.W = Math.max(s.W, Math.min(s.W * wideFor(s.receiver), s.bounces.length > 1 ? s.t0 + s.bounces[1].t - hit.t - 0.03 : 1));   // 쉬움·아이 도움은 넉넉하게 (두 번 튀기 전까지만)
   if (!s.out && s.netT == null) { r.tx = s.stand.x; r.ty = s.stand.y; }
 }
@@ -474,11 +475,14 @@ function doSwing(pi, pow, tSwing, spin, side = null, jc = null) {
   const d = (tSwing - settings.latencyMs / 1000) - s.hit.t;
   if (d < -0.75) return;            // 공이 아직 멀리 있음 → 무시
   if (!s.reachable) return;         // 못 따라가는 공
+  // 박자를 넉넉하게 봐 주는 사람(아이 도움·쉬움): 넉넉해진 만큼 일찍 휘두른 것과 공 쪽과 반대로 도는 이른 스윙(뒤로 빼는 동작일 수 있음)은 붙잡아 뒀다가 공이 오면 침 (updateRally). 그 사이에 다시 휘두르면 그걸로
+  const back = !!(jc && side && side !== s.side);
+  if (wideFor(pi) > 1 && d >= -s.W && d < (back ? 0 : -s.W0)) { s.held = { pow, spin, side, jc, back, u: d / s.W }; if (jc) jc.cool = 0; return; }
   // 맞힌 순간 = 보정한 스윙 시각. 조이콘은 감지에 0.09초+보정만큼 늦게 알려 주므로 지금 공 위치가 아니라 그때 위치에서 쳐 보냄
   if (Math.abs(d) <= s.W) { hitBall(pi, d / s.W, pow, spin, side, clamp(tSwing - settings.latencyMs / 1000, s.t0, t)); return; }
   if (d < -s.W) {
-    if (jc && side && side !== s.side) { jc.cool = 0; return; }   // 공 쪽과 반대로 도는 이른 스윙 = 뒤로 빼는 동작: 곧이어 오는 진짜 스윙을 받음
-    p.flash = '빠름!'; p.flashT = t;
+    if (back) { jc.cool = 0; return; }   // 공 쪽과 반대로 도는 이른 스윙 = 뒤로 빼는 동작: 곧이어 오는 진짜 스윙을 받음
+    p.flash = '빠름!'; p.flashT = t; s.early = true;
     if (!helped(pi)) s.miss = '빠름!';   // 아이 도움: 너무 일찍 휘둘러도 다시 휘두르면 됨 (버튼을 마구 눌러도 맞음)
   }
 }
@@ -551,9 +555,9 @@ function endPoint(winner, text, color, line = '') {
   game.longest = Math.max(game.longest, game.rally);
   game.log.push({ winner, text, rally: game.rally, kind: game.shot ? game.shot.kind : '' });
   if (game.log.length > 2000) game.log.shift();
-  // 박자를 못 맞춰 한 점도 못 따고 네 번 잃으면 '아이 도움'이 있다고 알려 줌 (한 경기에 한 번)
+  // 박자를 못 맞춰 한 점도 못 따고 네 번(한 게임짜리 경기는 세 번) 잃으면 '아이 도움'이 있다고 알려 줌 (한 경기에 한 번)
   const lost = 1 - winner; game.slip[winner] = 0;
-  if ((text === '빠름!' || text === '늦음!') && !isCPU(lost) && !helped(lost) && ++game.slip[lost] === 4 && !game.told) {
+  if ((text === '빠름!' || text === '늦음!') && !isCPU(lost) && !helped(lost) && ++game.slip[lost] >= (settings.gamesToWin === 1 ? 3 : 4) && !game.told) {
     game.told = true; showToast(settings.mode === 'cpu' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${lost ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`);
   }
   const pts = game.points; pts[winner]++;
@@ -834,6 +838,8 @@ function updateRally(t) {
     if (game.state !== 'rally') return;
   }
   if (s.resolved || game.shot !== s) return;
+  const h = s.held;   // 일찍 휘둘러 둔 것 (아이 도움·쉬움): 공이 라켓에 닿을 만큼 오면. 뒤로 뺀 것 같으면 진짜 스윙을 조금 더 기다려 봄
+  if (h && (h.back ? t - settings.latencyMs / 1000 >= s.hit.t + 0.08 && !h.jc.swinging : t >= s.hit.t - s.W0 / 2)) { hitBall(s.receiver, h.back ? 0.3 : h.u, h.pow, h.spin, h.side, t); return; }
   if (t > s.hit.t && s.reachable && !s.miss) {   // 조금 늦으면 공을 따라가며 침 (이미 지나간 공을 멀리서 친 것처럼 보이지 않게)
     const r = players[s.receiver]; r.tx = bp.x - s.hit.x + s.stand.x; r.ty = clamp(bp.y, BACK_LIMIT[0] - 0.6, BACK_LIMIT[1] + 0.6);
   }
@@ -843,7 +849,7 @@ function updateRally(t) {
     let text, color = '#fca5a5';
     if (s.miss) text = s.miss;
     else if (!s.reachable) { text = s.kind === 'serve' ? '에이스!' : s.special ? '필살 샷!' : '위너!'; color = '#facc15'; }
-    else text = '늦음!';
+    else text = s.early ? '빠름!' : '늦음!';
     endPoint(s.hitter, text, color);
   }
 }

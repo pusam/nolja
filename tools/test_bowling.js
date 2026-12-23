@@ -657,8 +657,8 @@ console.log('\n[8-1] 각자 자기 컨트롤러로');
   two[0].buttons[0].pressed = false; run(0.05, null, false); assert(G.state === 'throw', 'P1이 떼면 굴러감');
   // P1은 패드, P2는 키보드: P2가 키보드로 굴려 본 뒤에는 P1 패드가 P2 공을 못 굴림
   BW.toMenu(); BW.openSelect(); run(0.05, null, false); press(0, 0); tap('Enter');
-  for (let i = 0; i < 6 && !(BW.cur().slot === 1 && BW.cur().dev); i++) { runUntil(() => G.state === 'aim', 20, false); if (BW.cur().slot === 0) press(0, 5); else tap('KeyA'); run(0.1, null, false); }
-  assert(BW.cur().slot === 1 && BW.cur().dev === 'key', '키보드로 굴리면 키보드가 그 사람 것');
+  for (let i = 0; i < 6 && !(BW.cur().slot === 1 && BW.cur().last); i++) { runUntil(() => G.state === 'aim', 20, false); if (BW.cur().slot === 0) press(0, 5); else tap('KeyA'); run(0.1, null, false); }
+  assert(BW.cur().slot === 1 && BW.cur().last === 'key', '키보드로 굴리면 키보드가 그 사람 것');
   for (let i = 0; i < 6; i++) { runUntil(() => G.state === 'aim', 20, false); if (BW.cur().slot === 1) break; press(0, 5); run(0.1, null, false); }
   press(0, 5); press(0, 0, 0.2); assert(G.state === 'aim' && BW.cur().slot === 1, '키보드 쓰는 사람 차례엔 남의 패드가 안 먹힘');
   tap('KeyS'); assert(G.state === 'throw', '키보드는 됨');
@@ -668,6 +668,15 @@ console.log('\n[8-1] 각자 자기 컨트롤러로');
   const say = [BW.hintText()]; for (const f of [() => tap('KeyS'), () => press(0, 5)]) { f(); run(0.1, null, false); runUntil(() => G.state === 'aim', 20, false); say.push(BW.hintText()); }
   assert(say[0] === say[2] && /A 버튼/.test(say[0]) && /Space/.test(say[1]), '굴린 것에 맞는 설명: 패드 → 키보드로 굴리면 키보드 → 패드로 굴리면 다시 패드');
   pads = two; BW.toMenu(); BW.openSelect(); run(0.05, null, false); press(0, 0); press(1, 0); runUntil(() => G.state === 'aim', 5, false);
+  // 준비를 키보드로 누른 P1: 키보드로 굴리다가 주인 없는 패드로 바꿔도, 기다리는 P2 패드는 P1 공을 못 굴림
+  const until = (who, how) => { for (let i = 0; i < 6; i++) { runUntil(() => G.state === 'aim', 20, false); if (BW.cur().slot === who) return; how[BW.cur().slot](); run(0.1, null, false); } };
+  const rolls = i => { press(i, 5); if (G.state === 'aim') press(i, 0, 0.2); return G.state !== 'aim'; }, key = () => tap('KeyS'), own = [() => press(0, 5), () => press(1, 5)];
+  BW.toMenu(); BW.openSelect(); run(0.05, null, false); tap('Enter'); press(1, 0); until(0, own); until(1, [key, own[1]]); until(0, own); const w1 = rolls(1); until(1, own); until(0, own); const w2 = rolls(1);
+  assert(G.players[0].last === d0 && !w1 && !w2, `키보드로 굴리던 사람이 패드로 바꿔도, 기다리는 사람 패드가 그 공을 못 굴림 (${w1 ? '굴러감' : '그대로'} · ${w2 ? '굴러감' : '그대로'})`);
+  // 패드로 준비한 P1이 키보드로 한 번 굴려도 그 패드는 여전히 P1 것 (P2 공을 못 굴림). 설명은 마지막으로 굴린 것에 맞춤
+  BW.toMenu(); BW.openSelect(); run(0.05, null, false); press(0, 0); press(1, 0); until(0, own); until(1, [key, own[1]]); const w3 = rolls(0); until(0, own); const h1 = BW.hintText(); own[0](); run(0.1, null, false); until(1, own); until(0, own); const h2 = BW.hintText();
+  assert(!w3 && /Space/.test(h1) && /A 버튼/.test(h2), `키보드로 한 번 굴려도 쥐던 패드는 그대로 그 사람 것, 설명만 바뀜 ('${h1.slice(-22)}' → '${h2.slice(-22)}')`);
+  BW.toMenu(); BW.openSelect(); run(0.05, null, false); press(0, 0); press(1, 0); runUntil(() => G.state === 'aim', 5, false);
   // 똑같은 패드 둘이 모두 꺼지면 돌아왔을 때 누구 것인지 모름 → 아무거나 되게. 하나만 꺼지면 이름표로 알아봄
   const same = G.players.map(p => p.dev), keep = same.slice(); G.players[0].dev = 'padSame'; G.players[1].dev = 'padSame#2';
   BW.devLost(); assert(G.players.every(p => !p.dev), '똑같은 패드가 모두 꺼지면 주인을 잊음 (자기 차례에 못 치는 일이 없게)');
