@@ -3,7 +3,7 @@
 //  node tools/test_kart.js 를 따로 돌리면 처음부터 끝까지 차례로
 const fs = require('fs'), path = require('path'), os = require('os'), Module = require('module'), { spawn } = require('child_process');
 const KART = path.join(__dirname, 'test_kart.js');
-const SUITES = ['site', 'screen', 'launch', 'pads', 'couch', 'tv', 'motion', 'tennis', 'bowling'];
+const SUITES = ['site', 'load', 'screen', 'launch', 'pads', 'couch', 'tv', 'motion', 'tennis', 'bowling'];
 const PARTS = ['a', 'b', 'c', 'd', 'e', 'f'];
 
 function kartPart(name) {

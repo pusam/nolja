@@ -104,5 +104,14 @@ for (const kind of ['R', 'L']) {
   assert(got !== null && got > 0.2, `빠르게 휘두르면 'swing' 이벤트 (세기 ${got === null ? '-' : got.toFixed(2)})`);
 }
 
+// 6) 버튼: 누르는 중(hold)과, 눌렀다 바로 떼도 남는 것(tap: 카트가 읽고 지움)
+{
+  const jc = newJc('R'), say = (b2, b3 = 0) => { const d = new DataView(new ArrayBuffer(48)); d.setUint8(2, b2); d.setUint8(3, b3); d.setInt16(16, 4096, true); now += 0.015; J.report(jc, { reportId: 0x30, data: d }); };
+  say(0); say(0x40); const down = jc.hold; say(0);
+  assert(down === J.BTN.SHOULDER && jc.hold === 0 && jc.tap === J.BTN.SHOULDER, 'R을 눌렀다 바로 떼도 누른 것이 남음');
+  jc.tap = 0; say(0x80); say(0x80); jc.tap = 0; say(0x80);
+  assert(jc.hold === J.BTN.TRIGGER && jc.tap === 0, '누르고 있는 것은 새로 누른 것으로 안 침');
+}
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 if (fail) process.exit(1);

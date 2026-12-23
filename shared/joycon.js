@@ -14,6 +14,7 @@
  *        'change'  () — 연결·배정·배터리가 바뀜
  *        'lost'    (jc) — 조이콘이 끊기거나 4초 넘게 소식이 없음 · 'found' (jc) — 조이콘이 쓸 수 있게 됨 · 'lowbattery' (jc) — 배터리가 거의 없음 (연결마다 한 번)
  *  - jc.hold          지금 누르고 있는 버튼 비트 (앞면·방향키·+/− 에 SL·SR·L/R·ZL/ZR·스틱 누르기까지, 레이싱처럼 계속 누르는 조작용)
+ *  - jc.tap           새로 눌린 버튼이 쌓이는 비트 (눌렀다 바로 떼도 남음. 읽는 쪽에서 0으로 지움)
  *  - jc.kind          'L' · 'R' (조이콘 종류에 따라 가로로 쥐었을 때 버튼 위치가 다름)
  *  - jc.key           'L' · 'R' · 'L2' … 같은 조이콘이 끊겼다 다시 붙어도 같은 이름
  *  - jc.stick         스틱 원래 값 { x, y } (0~4095, 가운데 약 2048, 위·오른쪽이 큼)
@@ -214,7 +215,9 @@
     const pressed = btn & ~jc.prevBtn;
     jc.prevBtn = btn;
     const side = b2 | b4;   // 오른쪽 바이트·왼쪽 바이트의 4~7번 비트 = SR · SL · R(L) · ZR(ZL)
+    const was = jc.hold || 0;
     jc.hold = btn | (side & 0x10 ? BTN.SR : 0) | (side & 0x20 ? BTN.SL : 0) | (side & 0x40 ? BTN.SHOULDER : 0) | (side & 0x80 ? BTN.TRIGGER : 0) | (b3 & 0x0c ? BTN.STICK : 0);
+    jc.tap = (jc.tap || 0) | (jc.hold & ~was);
     const so = jc.kind === 'R' ? 8 : 5;   // 스틱 12비트 두 개: 왼쪽 스틱(조이콘 L) 5~7바이트, 오른쪽 스틱(조이콘 R) 8~10바이트. 가운데 약 2048
     jc.stick = { x: d.getUint8(so) | ((d.getUint8(so + 1) & 0x0f) << 8), y: (d.getUint8(so + 1) >> 4) | (d.getUint8(so + 2) << 4) };
     if (pressed && !navTook(jc, pressed)) emit('buttons', jc.player, pressed, jc);

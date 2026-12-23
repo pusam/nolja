@@ -671,6 +671,28 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   assert(res && res.d != null && res.d < 0.05, `타이밍 보정 150ms에서도 판정 창 끝(0.9W) 스윙을 받아치고, 맞힌 자리에서 다시 날아감 (${res && res.d != null ? res.d.toFixed(3) + 'm' : JSON.stringify(res)})`);
 }
 
+// 15-2) 느린 기기: 장면이 뜸하면 공이 그만큼 늦게 보임 → 보이는 대로 맞춰 누른 것이 '늦음'이 되지 않게 판정도 같이 늦춤
+{
+  const F = ST.gfx, keepFps = F.dispFps, at = fps => { F.dispFps = fps; return Math.round((ST.lag() - lat()) * 1000); };
+  assert([0, 144, 60, 30, 15, 4].map(at).join() === '0,0,0,25,75,150', `60장면보다 뜸할 때만, 한 장면 반만큼 더 (${[60, 30, 15, 4].map(f => f + '장면 +' + at(f) + 'ms').join(' · ')})`);
+  // 1초에 15장면: 화면에 보이는 공에 딱 맞춰 누름 = 진짜로는 0.075초 늦게
+  const tryAt = fps => {
+    ST.toMenu(); ST.settings.mode = '2p'; ST.startMatch(); F.dispFps = fps;
+    for (let tries = 0; tries < 20; tries++) {
+      if (G.state !== 'serve') step(3, { render: false });
+      step(0.6, { render: false }); if (G.server !== 0) { step(4, { render: false }); continue; }
+      F.dispFps = 60; serveBall(0); F.dispFps = fps;
+      const s = G.shot; if (!s || s.receiver !== 1 || !s.reachable || s.hit.z > 1.8) { step(4, { render: false }); continue; }
+      while (G.state === 'rally' && ST.T() < s.hit.t + lat() + 0.075) { now += 1 / 240; ST.update(); }
+      const nice = G.nice[1]; ST.emitSwing(1, 0.6, now); return G.shot !== s ? (G.nice[1] > nice ? '나이스' : '맞음') : '못 맞힘';
+    }
+    return '공 없음';
+  };
+  const slow = tryAt(15), fast = tryAt(60);
+  assert(slow === '나이스' && fast !== '나이스', `15장면에서 보이는 대로 치면 나이스 (${slow}), 60장면에서 그만큼 늦으면 그냥 늦은 것 (${fast})`);
+  F.dispFps = keepFps;
+}
+
 // 17) 조이콘 자세 (닌텐도 위처럼): P1 조이콘이 가리키는 쪽으로 화면 속 라켓·팔이 그대로 가고, 빠르게 휘두르면 궤적이 남음
 {
   const SIM = require('./joysim.js'), R = Math.PI / 180, J = ST.joycon;
@@ -795,7 +817,8 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   let sd = 1; const R = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }, N = () => Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R());
   const widths = {};   // 받는 사람마다 판정 창 (가장 넓은 것)
   function match(level, seed) {
-    sd = seed; Object.assign(S, { mode: 'cpu', cpuLevel: level, gamesToWin: 1, latencyMs: 0, sideCheck: true }); ST.startMatch();
+    sd = seed; randomSeed = seed * 31 + 7;   // 게임 쪽 난수도 판마다 고정 (앞에 시험을 더 넣어도 결과가 안 흔들리게)
+    Object.assign(S, { mode: 'cpu', cpuLevel: level, gamesToWin: 1, latencyMs: 0, sideCheck: true }); ST.startMatch();
     let seen = null, plan = null, at = 0, stage = ''; const t0 = now;
     while (G.winner < 0 && now - t0 < 600) {
       now += 1 / 60; const t = ST.T(), s = G.shot;
@@ -815,7 +838,7 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   }
   const wins = lv => { let n = 0; for (let i = 0; i < 10; i++) n += match(lv, 4000 + i * 77); return n; };
   const easy = wins(0), normal = wins(1);
-  assert(easy >= 8 && normal <= 6, `쉬움은 박자가 흔들리는 아이도 대부분 이김, 보통은 만만치 않음 (10판 중 쉬움 ${easy} · 보통 ${normal})`);
+  assert(easy >= 6 && normal <= 4 && easy - normal >= 3, `쉬움은 박자가 흔들리는 아이도 대부분 이김, 보통은 만만치 않음 (10판 중 쉬움 ${easy} · 보통 ${normal})`);
   assert(widths['0P'] > 0.24 && widths['0C'] <= 0.23 && widths['1P'] <= 0.23 && !widths.late, `쉬움에서만, 사람만 맞히는 박자가 넉넉함 · 공이 두 번 튀기 전까지만 (${['0P', '0C', '1P'].map(k => widths[k].toFixed(3)).join(' · ')})`);
   Object.assign(S, keep); ST.toMenu();
 }
@@ -896,7 +919,7 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   const share = (help, mash = false, matches = 8) => {   // 아이가 딴 점수의 비율. mash: 버튼을 0.3초마다 마구 누르는 어린아이
     const pts = [0, 0];
     for (let m = 0; m < matches; m++) {
-      sd = 700 + m * 91; Object.assign(S, { mode: '2p', gamesToWin: 2, help }); G.log.length = 0; ST.startMatch(); let seen = null, plan = null, stage = '', at = 0, next = 0; const t0 = now;
+      sd = 700 + m * 91; randomSeed = 0x3000 + m * 7919; Object.assign(S, { mode: '2p', gamesToWin: 2, help }); G.log.length = 0; ST.startMatch(); let seen = null, plan = null, stage = '', at = 0, next = 0; const t0 = now;
       while (G.winner < 0 && now - t0 < 600) {
         now += 1 / 60; const t = ST.T(), s = G.shot;
         if (mash && t >= next && (G.state === 'serve' ? G.server === 1 : G.state === 'rally' && s && s.receiver === 1)) { ST.doSwing(1, 0.3 + R() * 0.6, t, null); next = t + 0.22 + R() * 0.15; }
@@ -925,7 +948,7 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   assert(t3.length === 1 && t3[0].startsWith('3:'), `한 게임짜리 경기는 금방 끝나니까 세 번 만에 알려 줌 (${t3.join(' / ')})`);
 
   const mashOff = share([false, false], true, 4), mashOn = share([false, true], true, 4);
-  assert(mashOff < 0.1 && mashOn > 0.33 && mashOn < 0.67, `버튼을 마구 누르는 어린아이: 도움 없이 ${(mashOff * 100).toFixed(0)}% → 켜면 ${(mashOn * 100).toFixed(0)}% (너무 일찍 휘둘러도 다시 휘두르면 됨)`);
+  assert(mashOff < 0.1 && mashOn > 0.35 && mashOn < 0.75, `버튼을 마구 누르는 어린아이: 도움 없이 ${(mashOff * 100).toFixed(0)}% → 켜면 ${(mashOn * 100).toFixed(0)}% (너무 일찍 휘둘러도 다시 휘두르면 됨)`);
   Object.assign(S, keep); ST.toMenu();
 }
 

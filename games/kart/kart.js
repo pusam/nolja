@@ -2107,6 +2107,7 @@ function update() {
   const dt = clamp(t - lastT, 0, 0.1); lastT = t;
   readInputs(t); pollJoyHelp();
   syncSound();
+  if (game.paused || demoPauseAt !== null || game.state === 'select' || game.state === 'result') dropTaps();
   if (game.paused || demoPauseAt !== null) return;
   if (game.state === 'select') { if (selStartAt && t >= selStartAt) (settings.gp ? startGP : startRace)(); updateParticles(dt); return; }
   if (game.state === 'result') { updateParticles(dt); return; }
@@ -2115,6 +2116,7 @@ function update() {
   let n = 0;
   while (acc >= H && n < 14) { step(H); acc -= H; n++; }
   if (n >= 14) acc = 0;
+  if (n) dropTaps();   // 한 걸음이라도 움직였으면 받은 것
   updatePlaces();
   if (!game.demo) rubberBand();
   if (game.state === 'race' && game.cutoffAt && t >= game.cutoffAt) cutoff();
@@ -2141,7 +2143,9 @@ function countdown(t) {
 // ============================================================
 // 입력 — 키보드 · 게임패드 · 조이콘(가로로 쥐고 핸들처럼 기울이기)
 // ============================================================
-const keys = new Set();
+const keys = new Set(), taps = new Set();   // taps: 두 장면 사이에 눌렀다 뗀 것도 한 번은 누른 것으로 (장면이 뜸한 TV · 잠깐 멈칫할 때 아이템·드리프트가 안 먹던 것)
+const dropTaps = () => { taps.clear(); for (const jc of JC.list) jc.tap = 0; };
+let readAt = 0;
 const KB = [
   { left: ['KeyA'], right: ['KeyD'], gas: ['KeyW'], brake: ['KeyS'], drift: ['Space', 'ShiftLeft'], item: ['ControlLeft', 'KeyE'], swap: ['KeyQ', 'KeyR'] },
   { left: ['ArrowLeft', 'KeyJ'], right: ['ArrowRight', 'KeyL'], gas: ['ArrowUp', 'KeyI'], brake: ['ArrowDown', 'KeyK'], drift: ['ShiftRight', 'Slash', 'KeyU'], item: ['ControlRight', 'Period', 'KeyO'], swap: ['Comma', 'KeyP'] },
@@ -2186,7 +2190,7 @@ const tiltSel = [{ dir: 0, at: 0 }, { dir: 0, at: 0 }];
 function readInputs(t) {
   const out = [0, 1].map(() => ({ steer: 0, gas: false, brake: false, drift: false, item: false, swap: false, joySteer: null }));
   // 키보드
-  const any = list => list.some(c => keys.has(c));
+  const any = list => list.some(c => keys.has(c) || taps.has(c));
   for (const p of [0, 1]) {
     const maps = settings.mode === '1p' ? (p === 0 ? KB : []) : [KB[p]];
     for (const m of maps) {
@@ -2198,12 +2202,13 @@ function readInputs(t) {
   }
   pollGamepads(out);
   // 조이콘: 한 사람에게 여러 개면 손에 든 것 중 가장 크게 기울인 것 (혼자 할 때 옆에 내려놓은 조이콘이 핸들을 잡고 있지 않게)
-  const nowR = realNow(), hands = [0, 0];
+  const nowR = realNow(), hands = [0, 0], ease = 1 - Math.pow(0.65, clamp(nowR - readAt, 0, 0.1) * 60);   // ease: 1/60초에 35%씩 따라감 (장면 수가 달라도 같은 느낌으로)
+  readAt = nowR;
   for (const p of [0, 1]) tilt[p].joy = false;
   for (const jc of JC.list) if (jc.ok && (jc.player === 0 || jc.player === 1) && inHand(jc, nowR)) hands[jc.player]++;
   for (const jc of JC.list) {
     if (!jc.ok || (jc.player !== 0 && jc.player !== 1)) continue;
-    const p = jc.player, c = out[p], m = JMAP[jc.kind] || JMAP.R, hold = jc.hold || 0;
+    const p = jc.player, c = out[p], m = JMAP[jc.kind] || JMAP.R, hold = (jc.hold || 0) | (jc.tap || 0);
     c.gas = c.gas || !!(hold & m.gas); c.brake = c.brake || !!(hold & m.brake);
     c.drift = c.drift || !!(hold & m.drift); c.item = c.item || !!(hold & m.item); c.swap = c.swap || !!(hold & m.swap);
     tilt[p].joy = true;
@@ -2213,7 +2218,7 @@ function readInputs(t) {
   }
   for (const p of [0, 1]) {
     const c = out[p];
-    if (c.joySteer !== null) { tilt[p].v += (c.joySteer - tilt[p].v) * 0.35; c.steer += tilt[p].v; }
+    if (c.joySteer !== null) { tilt[p].v += (c.joySteer - tilt[p].v) * ease; c.steer += tilt[p].v; }
     c.steer = clamp(c.steer, -1, 1);
     c.gasBtn = c.gas;
     if (settings.autoGas && !c.brake) c.gas = true;
@@ -2256,7 +2261,7 @@ function pollGamepads(out) {
 }
 window.addEventListener('keydown', e => {
   sfxInit();
-  keys.add(e.code);
+  keys.add(e.code); taps.add(e.code);
   if (e.repeat) return;
   if (e.code === 'KeyF') { toggleFull(); return; }
   // 선택 버튼에 초점이 있으면 Enter·Space의 기본 클릭 동작을 사용한다.
@@ -2281,7 +2286,7 @@ window.addEventListener('keydown', e => {
   if (racingNow() && (GAME_KEYS.has(e.code) || e.ctrlKey)) e.preventDefault();   // 경주 중엔 화면 스크롤·브라우저 단축키(파이어폭스 '/' 찾기 등)가 안 끼어들게
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('blur', () => { keys.clear(); taps.clear(); });
 const SELKEYS = { KeyA: [0, -1], KeyD: [0, 1], KeyW: [0, 0], KeyS: [0, 0], ArrowLeft: [1, -1], ArrowRight: [1, 1], ArrowUp: [1, 0], ArrowDown: [1, 0], KeyJ: [1, -1], KeyL: [1, 1], KeyI: [1, 0], KeyK: [1, 0] }, HELPKEYS = { KeyE: 0, KeyO: 1 };
 
 // ---------- 조이콘 (공용 모듈 shared/joycon.js) ----------

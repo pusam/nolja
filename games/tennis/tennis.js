@@ -357,9 +357,13 @@ function tossBall(pi) {
   }
 }
 
+// 스윙 시각에서 빼는 시간: '타이밍 보정' + 느린 기기에서 화면이 더 늦게 보이는 만큼
+//  장면이 뜸하면(TV에서 1초에 20장면) 지금 보이는 공은 한 장면 반쯤 전의 공이라, 보이는 대로 딱 맞춰 눌러도 '늦음'이 됨. 60장면이면 0
+const slowLag = () => clamp((1 / (gfx.dispFps || 60) - 1 / 60) * 1.5, 0, 0.15), lag = () => settings.latencyMs / 1000 + slowLag();
+
 function serve(pi, pow, tSwing) {
   const p = players[pi], second = game.faults > 0;
-  const dt = tSwing - settings.latencyMs / 1000 - game.toss.t0;
+  const dt = tSwing - lag() - game.toss.t0;
   const e = clamp((dt - TOSS.top) / 0.3, -1.5, 1.5) * (helped(pi) ? 0.35 : 1);   // 0 = 꼭대기, - 올라가는 중(일찍), + 떨어지는 중(늦게)
   if (second) pow = Math.min(pow, 0.75);              // 두 번째 서브는 안전하게
   const right = pi === 0 ? 1 : -1, sign = -game.serveSide * right;   // 대각선 반대편 서비스 박스
@@ -472,14 +476,14 @@ function doSwing(pi, pow, tSwing, spin, side = null, jc = null) {
   if (game.state !== 'rally') return;
   const s = game.shot;
   if (!s || s.resolved || s.receiver !== pi || s.out || s.miss) return;
-  const d = (tSwing - settings.latencyMs / 1000) - s.hit.t;
+  const d = tSwing - lag() - s.hit.t;
   if (d < -0.75) return;            // 공이 아직 멀리 있음 → 무시
   if (!s.reachable) return;         // 못 따라가는 공
   // 박자를 넉넉하게 봐 주는 사람(아이 도움·쉬움): 넉넉해진 만큼 일찍 휘두른 것과 공 쪽과 반대로 도는 이른 스윙(뒤로 빼는 동작일 수 있음)은 붙잡아 뒀다가 공이 오면 침 (updateRally). 그 사이에 다시 휘두르면 그걸로
   const back = !!(jc && side && side !== s.side);
   if (wideFor(pi) > 1 && d >= -s.W && d < (back ? 0 : -s.W0)) { s.held = { pow, spin, side, jc, back, u: d / s.W }; if (jc) jc.cool = 0; return; }
   // 맞힌 순간 = 보정한 스윙 시각. 조이콘은 감지에 0.09초+보정만큼 늦게 알려 주므로 지금 공 위치가 아니라 그때 위치에서 쳐 보냄
-  if (Math.abs(d) <= s.W) { hitBall(pi, d / s.W, pow, spin, side, clamp(tSwing - settings.latencyMs / 1000, s.t0, t)); return; }
+  if (Math.abs(d) <= s.W) { hitBall(pi, d / s.W, pow, spin, side, clamp(tSwing - lag(), s.t0, t)); return; }
   if (d < -s.W) {
     if (back) { jc.cool = 0; return; }   // 공 쪽과 반대로 도는 이른 스윙 = 뒤로 빼는 동작: 곧이어 오는 진짜 스윙을 받음
     p.flash = '빠름!'; p.flashT = t; s.early = true;
@@ -792,7 +796,7 @@ function update() {
       game.serveStage = 'ready'; game.toss = null; game.stateT = t - 0.45;
       if (isCPU(sv)) game.cpuServeAt = t + rand(0.5, 0.9);
     }
-    if (isCPU(sv) && t >= game.cpuServeAt) doSwing(sv, game.serveStage === 'toss' ? game.cpuServePow : 0.3, t + settings.latencyMs / 1000);   // 토스, 그다음 치기
+    if (isCPU(sv) && t >= game.cpuServeAt) doSwing(sv, game.serveStage === 'toss' ? game.cpuServePow : 0.3, t + lag());   // 토스, 그다음 치기
   } else if (game.state === 'rally') {
     updateRally(t);
   } else if (game.state === 'pointEnd' || game.state === 'fault') {
@@ -834,17 +838,17 @@ function updateRally(t) {
   }
   if (game.cpuSwing && t >= game.cpuSwing.at) {
     const cs = game.cpuSwing; game.cpuSwing = null;
-    doSwing(cs.player, cs.pow, cs.at + settings.latencyMs / 1000, cs.spin, s.side);
+    doSwing(cs.player, cs.pow, cs.at + lag(), cs.spin, s.side);
     if (game.state !== 'rally') return;
   }
   if (s.resolved || game.shot !== s) return;
   const h = s.held;   // 일찍 휘둘러 둔 것 (아이 도움·쉬움): 공이 라켓에 닿을 만큼 오면. 뒤로 뺀 것 같으면 진짜 스윙을 조금 더 기다려 봄
-  if (h && (h.back ? t - settings.latencyMs / 1000 >= s.hit.t + 0.08 && !h.jc.swinging : t >= s.hit.t - s.W0 / 2)) { hitBall(s.receiver, h.back ? 0.3 : h.u, h.pow, h.spin, h.side, t); return; }
+  if (h && (h.back ? t - lag() >= s.hit.t + 0.08 && !h.jc.swinging : t >= s.hit.t - s.W0 / 2)) { hitBall(s.receiver, h.back ? 0.3 : h.u, h.pow, h.spin, h.side, t); return; }
   if (t > s.hit.t && s.reachable && !s.miss) {   // 조금 늦으면 공을 따라가며 침 (이미 지나간 공을 멀리서 친 것처럼 보이지 않게)
     const r = players[s.receiver]; r.tx = bp.x - s.hit.x + s.stand.x; r.ty = clamp(bp.y, BACK_LIMIT[0] - 0.6, BACK_LIMIT[1] + 0.6);
   }
   // 판정 창이 지났는데 못 침. 판정은 타이밍 보정을 뺀 시각으로 하니 기다리는 것도 보정만큼 + 스윙 감지 여유(조이콘 0.09초)
-  if (t > s.hit.t + s.W + settings.latencyMs / 1000 + 0.15) {
+  if (t > s.hit.t + s.W + lag() + 0.15) {
     s.resolved = true;
     let text, color = '#fca5a5';
     if (s.miss) text = s.miss;
@@ -942,7 +946,7 @@ function pollGamepads() {
     if (rise(3) || rise(5) || rise(7)) swing = 0.92;
     if (swing < 0 && !gp.known && now.some((on, i) => on && !prev[i] && i < 12)) swing = 0.55;   // 배치를 모르는 패드는 아무 버튼이나 보통 스윙
     if ((rise(0) || rise(9)) && (menuOpen() || resultOpen() || game.paused)) { onConfirm(); continue; }
-    if (swing >= 0) { flashInput(pi, swing, spin); emitSwing(pi, swing, realNow(), spin); }
+    if (swing >= 0) { flashInput(pi, swing, spin); emitSwing(pi, swing, realNow() - slowLag() / 3, spin); }   // 패드는 장면마다 한 번 읽으니 누른 건 평균 반 장면 전
   }
 }
 
@@ -2155,5 +2159,5 @@ requestAnimationFrame(frame);
 // 테스트용 훅
 window.__ST = { game, players, settings, T, update, render: renderFrame, startMatch, toMenu, openSelect, renderSelect, selMove, selReady, selSet, toggleHelp, sel, pause, resume, resultWait, pauseWait,
   doSwing, emitSwing, startServe, isCPU, ballPos, planShot, spinLabel, handSide, scoreCall, TOSS, C, gfx, G3, Q, applyQuality, parts, CHARS, autoStep, joycon: JC, setDemoPaused,
-  setClock: f => { realNow = f; }, armPose, liveJoy };
+  setClock: f => { realNow = f; }, armPose, liveJoy, lag };
 })();

@@ -2044,6 +2044,27 @@ console.log('\n[31] 아이 도움');
   Object.assign(S, { course: 0, laps: 3, cpuLevel: 1, help: [false, false], mode: '2p' }); KT.toMenu();
 }
 
+// ---------- 32. 느린 화면 ----------
+console.log('\n[32] 느린 화면: 장면 사이에 눌렀다 뗀 버튼 · 핸들');
+{
+  Object.assign(KT.settings, { mode: '2p', course: 0, laps: 3, cpuLevel: 1, help: [false, false], random: false }); KT.toMenu(); startRace('2p'); skipCountdown();
+  const k = KT.humanKart(0), frame = (sec = 1 / 15) => { now += sec; KT.update(); }; G.only = [k];
+  const ready = () => { placeK(k, 40, 0, 15); k.item = 'boost'; k.itemN = 1; k.item2 = null; };
+  ready(); frame(); press('KeyE'); release('KeyE'); frame();
+  assert(k.boostT > 0 && !k.item, '두 장면 사이에 눌렀다 떼도 아이템이 나감 (1초에 15장면)');
+  ready(); frame(); frame(); assert(k.item === 'boost', '한 번 누른 것은 한 번만');
+  press('KeyW'); frame(); release('KeyW'); frame(); assert(!k.ctl.gasBtn, '떼면 바로 뗀 것');
+  KT.pause(); press('KeyE'); release('KeyE'); frame(); KT.resume(); frame(); frame(); assert(k.item === 'boost', '멈춘 동안 누른 것은 이어서 할 때 안 나감');
+  // 144장면처럼 물리 한 걸음도 안 움직인 장면에서 누른 것도 다음 장면에
+  frame(1 / 120); press('KeyE'); release('KeyE'); frame(0.001); frame(0.001); frame(1 / 60); assert(!k.item, '아주 촘촘한 장면에서도 안 놓침');
+  const jc = { ok: true, player: 0, kind: 'R', accel: { x: 0, y: 0, z: 1 }, hold: 0, tap: 0, stick: { x: 2048, y: 2048 } }; JC.list.push(jc);
+  ready(); frame(); jc.tap = B.Y | B.X | B.B; frame(); const used = !k.item || k.boostT > 0; frame(); assert(used && jc.tap === 0, '조이콘 버튼도 (읽고 나면 지움)');
+  // 핸들: 장면 수가 달라도 같은 빠르기로 따라감
+  const turn = fps => { KT.tilt[0].v = 0; jc.accel = { x: 0, y: 0, z: 1 }; for (let i = 0; i < 6; i++) frame(1 / fps); KT.tilt[0].v = 0; jc.accel = { x: -Math.sin(0.5), y: 0, z: Math.cos(0.5) }; for (let i = 0; i < fps / 10; i++) frame(1 / fps); return Math.abs(KT.tilt[0].v); };
+  const v = [20, 60, 120].map(turn); assert(v[0] > 0.5 && Math.max(...v) - Math.min(...v) < 0.03, `조이콘 핸들은 20·60·120장면에서 0.1초 동안 똑같이 꺾임 (${v.map(x => x.toFixed(2)).join(' · ')})`);
+  JC.list.length = 0; G.only = null; KT.toMenu();
+}
+
 assert(draw.nan === 0, 'HUD 그리기에 NaN 없음' + (draw.nan ? ' (' + draw.nanAt + ')' : ''));
 assert(audioLog.bad.length === 0, '소리 값·시간이 모두 정상' + (audioLog.bad.length ? ': ' + audioLog.bad.slice(0, 3).join(', ') : ''));
 assert(errors.length === 0, '전체 예외 없음' + (errors.length ? ': ' + errors[0] : ''));

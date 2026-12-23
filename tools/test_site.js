@@ -23,6 +23,7 @@ for (const page of PAGES) {
   assert(code.every(x => /^v=\d{8}[a-z]$/.test(x.q || '')) && versions.size === 1, `js·css ${code.length}개의 ?v= 값이 하나 (${[...versions].join(', ')})`);
   const head = html.slice(0, html.indexOf('</head>')), sheets = [...head.matchAll(/<link rel="stylesheet" href="([^"?]+)/g)].map(m => m[1]), at = head.indexOf('shared/screen.js?');
   assert(at > 0 && at < head.indexOf('<link rel="stylesheet"') && /shared\/far\.css$/.test(sheets[sheets.length - 1]) && html.includes('data-far'), '큰 글자: screen.js는 모양보다 먼저 · far.css는 맨 나중 · 켜고 끄는 칸');
+  const first = html.search(/<script\b|<link rel="stylesheet"/); assert(first > 0 && /^<script src="[^"]*shared\/load\.js\?/.test(html.slice(first, first + 90)), '못 받은 파일을 지켜보는 load.js가 스크립트·모양 가운데 맨 먼저');
   const uses = [...html.matchAll(/<use href="#([\w-]+)"/g)].map(m => m[1]), symbols = new Set([...html.matchAll(/ id="([\w-]+)"/g)].map(m => m[1]));
   const noSym = [...new Set(uses)].filter(id => !symbols.has(id));
   assert(!noSym.length, `아이콘 ${new Set(uses).size}개가 페이지에 있음${noSym.length ? ' — 없음: ' + noSym.join(', ') : ''}`);

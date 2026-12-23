@@ -200,7 +200,7 @@
         setTimeout(() => out.disconnect(), 1300);
       }
       if (!kind) return;
-      const out = c.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(1, t + 2); out.connect(this.bus.crowd);
+      const out = c.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(1.7, t + 2); out.connect(this.bus.crowd);   // 1.7: 음악보다 조금 작게 (1이면 엔진 소리에 묻혀 안 들림)
       const nat = this.nat = { kind, out, nodes: [], next: t + rnd(0.5, 2), beds: [] };
       const bed = (freq, q, gain, type, sway = 0, swayDepth = 0, sweep = 0, sweepDepth = 0) => {   // 걸러 낸 잡음 + 크기·높이를 천천히 흔드는 LFO
         const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
@@ -302,8 +302,8 @@
       const c = this.ctx, t = c.currentTime;
       if (on && this.mus && this.mus.name !== song) this.music(false);   // 다른 곡이면 지금 곡은 줄이고 새로 시작
       if (on && !this.mus) {
-        const out = c.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(0.38, t + 1.5); out.connect(this.bus.music);
-        this.mus = { out, next: t + 0.1, step: 0, name: song, song: SONGS[song] || SONGS.menu, rate: 1 };
+        const out = c.createGain(), S = SONGS[song] || SONGS.menu; out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(0.38 * Math.pow(10, S.db / 20), t + 1.5); out.connect(this.bus.music);
+        this.mus = { out, next: t + 0.1, step: 0, name: song, song: S, rate: 1 };
         this.timer = setInterval(() => this.pump(), 25);
       } else if (!on && this.mus) {
         const m = this.mus; this.mus = null; clearInterval(this.timer);
@@ -1131,25 +1131,27 @@
     [[0, 81, 2], [2, 77, 2], [4, 72, 2], [6, 77, 2], [8, 81, 2], [10, 84, 2], [12, 81, 4]],
     [[0, 79, 2], [2, 77, 2], [4, 74, 2], [6, 71, 2], [8, 74, 2], [10, 77, 2], [12, 79, 2], [14, 83, 2]],
   ];
+  // db: 곡마다 크기 맞춤. 귀에 들리는 크기를 재서 (A 보정 + 낮은 소리가 약한 TV 스피커) 곡끼리 같게 · 카트 엔진보다 8dB쯤 작게
+  //     (맞추기 전엔 곡끼리 7dB 달라서 협곡·우주 곡은 엔진 소리에 묻혔음. 새 곡을 넣으면 'race'와 견주어 정하기)
   const SONGS = {
-    menu: { bpm: 112, style: 'pop', chords: CHORDS, melody: MELODY },
-    bowling: { bpm: 122, style: 'disco', chords: BOWLING_CHORDS, melody: BOWLING_MELODY },
-    race: { bpm: 148, style: 'drive', chords: RACE_CHORDS, melody: RACE_MELODY },
-    beach: { bpm: 132, style: 'surf', chords: BEACH_CHORDS, melody: BEACH_MELODY },
-    snow: { bpm: 144, style: 'sleigh', chords: SNOW_CHORDS, melody: SNOW_MELODY },
-    candy: { bpm: 156, style: 'bubble', chords: CANDY_CHORDS, melody: CANDY_MELODY },
-    lava: { bpm: 152, style: 'castle', chords: LAVA_CHORDS, melody: LAVA_MELODY },
-    forest: { bpm: 138, style: 'folk', chords: FOREST_CHORDS, melody: FOREST_MELODY },
-    coast: { bpm: 164, style: 'wave', chords: COAST_CHORDS, melody: COAST_MELODY },
-    coaster: { bpm: 168, style: 'carnival', chords: COASTER_CHORDS, melody: COASTER_MELODY },
-    canyon: { bpm: 150, style: 'western', chords: CANYON_CHORDS, melody: CANYON_MELODY },
-    city: { bpm: 126, style: 'funk', chords: CITY_CHORDS, melody: CITY_MELODY },
-    aurora: { bpm: 146, style: 'aurora', chords: AURORA_CHORDS, melody: AURORA_MELODY },
-    jungle: { bpm: 150, style: 'jungle', chords: JUNGLE_CHORDS, melody: JUNGLE_MELODY },
-    haunted: { bpm: 148, style: 'spooky', chords: HAUNTED_CHORDS, melody: HAUNTED_MELODY },
-    space: { bpm: 154, style: 'synth', chords: SPACE_CHORDS, melody: SPACE_MELODY },
-    deep: { bpm: 128, style: 'surf', chords: DEEP_CHORDS, melody: DEEP_MELODY },
-    sky: { bpm: 156, style: 'aurora', chords: SKY_CHORDS, melody: SKY_MELODY },
+    menu: { bpm: 112, db: 5.3, style: 'pop', chords: CHORDS, melody: MELODY },
+    bowling: { bpm: 122, db: 6.2, style: 'disco', chords: BOWLING_CHORDS, melody: BOWLING_MELODY },
+    race: { bpm: 148, db: 3.2, style: 'drive', chords: RACE_CHORDS, melody: RACE_MELODY },
+    beach: { bpm: 132, db: 4.7, style: 'surf', chords: BEACH_CHORDS, melody: BEACH_MELODY },
+    snow: { bpm: 144, db: 5, style: 'sleigh', chords: SNOW_CHORDS, melody: SNOW_MELODY },
+    candy: { bpm: 156, db: 5, style: 'bubble', chords: CANDY_CHORDS, melody: CANDY_MELODY },
+    lava: { bpm: 152, db: 4.6, style: 'castle', chords: LAVA_CHORDS, melody: LAVA_MELODY },
+    forest: { bpm: 138, db: 8, style: 'folk', chords: FOREST_CHORDS, melody: FOREST_MELODY },
+    coast: { bpm: 164, db: 6.8, style: 'wave', chords: COAST_CHORDS, melody: COAST_MELODY },
+    coaster: { bpm: 168, db: 5.1, style: 'carnival', chords: COASTER_CHORDS, melody: COASTER_MELODY },
+    canyon: { bpm: 150, db: 8.5, style: 'western', chords: CANYON_CHORDS, melody: CANYON_MELODY },
+    city: { bpm: 126, db: 7.9, style: 'funk', chords: CITY_CHORDS, melody: CITY_MELODY },
+    aurora: { bpm: 146, db: 5.3, style: 'aurora', chords: AURORA_CHORDS, melody: AURORA_MELODY },
+    jungle: { bpm: 150, db: 5.9, style: 'jungle', chords: JUNGLE_CHORDS, melody: JUNGLE_MELODY },
+    haunted: { bpm: 148, db: 6.3, style: 'spooky', chords: HAUNTED_CHORDS, melody: HAUNTED_MELODY },
+    space: { bpm: 154, db: 8.2, style: 'synth', chords: SPACE_CHORDS, melody: SPACE_MELODY },
+    deep: { bpm: 128, db: 4.8, style: 'surf', chords: DEEP_CHORDS, melody: DEEP_MELODY },
+    sky: { bpm: 156, db: 4.6, style: 'aurora', chords: SKY_CHORDS, melody: SKY_MELODY },
   };
   A.SONGS = SONGS;   // (테스트에서 곡 목록 확인용)
 

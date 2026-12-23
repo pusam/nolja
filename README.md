@@ -70,7 +70,7 @@
 
 **CPU와 대결** (혼자): **쉬움**은 맞히는 박자를 넉넉하게 봐 주고 CPU가 이기고 있으면 실수가 늘어서, 박자가 흔들리는 아이도 대부분 이김. **보통**은 처음 하는 어른과 비슷하고, **어려움**은 세고 빠르게 구석을 노림.
 
-메뉴의 **그래픽 · 플레이 설정**: 그래픽 단계, 스윙 감도, 타이밍 보정, 타이밍 가이드(칠 자리·포핸드/백핸드 표시), 왼손잡이(P1·P2), 포핸드·백핸드 판정 끄기(아이들과 할 때), 심판 목소리, 소리 크기(음악·효과음·관중).
+메뉴의 **그래픽 · 플레이 설정**: 그래픽 단계, 스윙 감도, 타이밍 보정(장면이 뜸한 느린 TV에서는 공이 늦게 보이는 만큼 저절로 더 봐줌), 타이밍 가이드(칠 자리·포핸드/백핸드 표시), 왼손잡이(P1·P2), 포핸드·백핸드 판정 끄기(아이들과 할 때), 심판 목소리, 소리 크기(음악·효과음·관중).
 
 **소리**: 파일 없이 브라우저에서 즉석 합성. 메뉴·캐릭터 선택에선 배경 음악, 경기 중엔 실제 중계처럼 음악 없이 관중 웅성거림. 타구음은 세기·구질(탑스핀 "슥", 슬라이스 "턱")·나이스 타이밍("깡")에 따라 다르고, 바운드·네트·운동화 끽 소리, 박수·"오~"·아쉬운 탄성, 이겼을 때 축하 음악이 나옴.
 
@@ -189,6 +189,7 @@ shared/
   pads.js           게임패드: 상표마다 다른 패드를 같은 모양으로 · P1/P2 자리 · 합쳐진 조이콘 나누기 · 진동 · 끊김 · 버튼 맞추기
   padtune.js        '패드 버튼 맞추기' 창
   couch.js          소파 조작: 컨트롤러·방향키·TV 리모컨으로 메뉴 고르기 · 끊김·배터리·소리 막힘 알림 · 화면 꺼짐 막기 · 뒤로 가기 (모습은 couch.css)
+  load.js           파일을 다 못 받았을 때(와이파이가 끊긴 TV) 알려 주고, 이어지면 저절로 새로 고침 (지켜보려면 head에서 맨 먼저)
   screen.js         '큰 글자': TV 브라우저면 저절로 · PC는 단추로 켬 · 화면 크기에 맞춘 배율 · 노트북처럼 낮은 창에서는 캐릭터 고르기를 한 화면에 (모양은 far.css. 화면이 그려지기 전에 정해야 해서 head에서 부름)
   characters.js     몬스터 캐릭터 16종 (얼굴 그림 + 3D 모델 + 자세, 멀리 보이는 가벼운 모델)
   audio.js          소리 합성 (효과음·관중·음악 18곡(메뉴·볼링·카트 코스마다 한 곡씩 열여섯)·카트 코스 주변 소리·볼링장 소리·카트 엔진·볼링 공·핀 소리, 볼륨)
@@ -204,6 +205,7 @@ tools/test_bowling.js 볼링 로직 시뮬레이션 테스트 (node tools/test_b
 tools/test_motion.js  조이콘 자세 추적 테스트 (node tools/test_motion.js)
 tools/test_pads.js    게임패드 테스트: 상표별 버튼 자리·합쳐진 조이콘·자리·끊김·버튼 맞추기 (node tools/test_pads.js)
 tools/test_couch.js   소파 조작 테스트: 쥔 방향·칸 고르기·키보드·뒤로 가기·화면 꺼짐 막기·배터리·끊김 알림 (node tools/test_couch.js)
+tools/test_load.js    파일 받기 테스트: 못 받았을 때 알림·저절로 다시·끝없이 되풀이하지 않기 (node tools/test_load.js)
 tools/test_screen.js  큰 글자 테스트: 켜지는 때·화면 크기별 배율·켜고 끄는 단추 (node tools/test_screen.js)
 tools/test_tv.js      TV 테스트: 패드를 누를 때 TV가 리모컨 키·클릭·뒤로 가기도 보내는 상황을 시간차별로 (node tools/test_tv.js)
 tools/test_all.js     위의 테스트를 모두 동시에 (카트는 길어서 여섯 조각으로 나눠 같이. node tools/test_all.js)
@@ -225,7 +227,7 @@ tools/test_launch.js  실행기 테스트: 진짜로 켜 봄, 브라우저는 �
 
 ## 새 게임 추가
 
-1. `games/게임이름/index.html` 만들고 `shared/*.js`를 불러와서 사용 (`window.Nolja.joycon`, `.characters`, `.audio`, `.store`). `shared/screen.js`는 `<head>`에서 모양(css)보다 먼저, `shared/far.css`는 css 중 맨 나중에
+1. `games/게임이름/index.html` 만들고 `shared/*.js`를 불러와서 사용 (`window.Nolja.joycon`, `.characters`, `.audio`, `.store`). `<head>`에서 `shared/load.js`를 맨 먼저, `shared/screen.js`는 모양(css)보다 먼저, `shared/far.css`는 css 중 맨 나중에
 2. 루트 `index.html`의 게임 타일(`#channels`)에 카드(`a.ch`, `data-name`)를 추가 (키보드 ← → 고르기는 이 카드들에서 저절로 만들어짐)
 
 ## 고친 걸 올릴 때
