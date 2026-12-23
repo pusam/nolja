@@ -261,5 +261,24 @@ console.log('\n[7] 버튼 맞추기');
   assert(env({ saved: { padmap: 'x' } }).P.live().length === 0 && [{ right: null, A: null }, 7, 'x', { right: { a: 9 }, A: { b: 99 } }].every(m => { const X = env({ saved: { padmap: { [XB]: m } } }); X.plug(0, XB); return X.P.live()[0].axes.every(Number.isFinite); }), '저장된 값이 이상해도 안 깨짐');
 }
 
+console.log('\n[8] 여러 개를 켜 두었을 때: 안내는 손에 쥔 것으로');
+{
+  const PS = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', kd = g => `${g.kind} ${g.kind === 'pad' ? g.btn(0) + g.btn(5) : ''}`.trim();
+  const E = env(), tap = (g, i) => { E.ms += 40; down(g, i); E.P.live(); E.ms += 40; down(g); E.P.live(); }, now = p => { E.ms += 400; return kd(E.P.grip(p)); };
+  E.J.single = true; const x = E.plug(0, XB), d = E.plug(1, PS); assert(now(0) === 'pad ARB', '아직 아무것도 안 눌렀으면 첫 패드');
+  tap(d, 5); assert(now(0) === 'pad ×R1' && E.P.mine(0).name === '플스 패드', '혼자 하는데 엑스박스 패드도 켜져 있음: 손에 쥔 플스 패드의 글자로');
+  tap(x, 0); assert(now(0) === 'pad ARB', '바꿔 쥐면 그 글자로'); d.axes[0] = 1; E.ms += 40; E.P.live(); assert(now(0) === 'pad ×R1', '스틱만 밀어도'); d.axes[0] = 0; E.P.live();
+  const g = E.plug(2, GEN, { mapping: '', nb: 12 }); assert(now(0) === '', '새 패드를 켜면 그걸 쥔 것으로 (이름을 모르는 패드는 이름을 말하지 않음)'); tap(d, 0); assert(now(0) === 'pad ×R1', '켜져만 있고 다른 걸 계속 쓰면 그대로'); tap(g, 3); assert(now(0) === '', '그걸 쥐면 이름을 말하지 않음'); E.unplug(2); assert(now(0) === 'pad ×R1', '빼면 전에 쓰던 것');
+  E.J.single = false; E.ms += 400; assert(now(0) === 'pad ARB' && now(1) === 'pad ×R1', '둘이 하면 자리마다 제 패드');
+  // 몸짓 조이콘 (WebHID): 내려놓고 다른 것으로 하면 그쪽으로, 다시 집어 들면 도로
+  const H = env({ hid: true }), on = p => { H.ms += 400; return H.P.grip(p).hold; }, jc = { kind: 'R', ok: true, seat: 0, player: 0, name: '조이콘 (R)', hold: 0, stick: { x: 2048, y: 2048 }, w: { x: 0.3, y: 0, z: 0 }, lastReport: 1 };
+  H.J.single = true; H.J.list.push(jc); const y = H.plug(0, XB), hit = i => { H.ms += 40; down(y, i); H.P.live(); H.ms += 40; down(y); H.P.live(); }; assert(on(0) === 'joy', '조이콘을 들고 있으면 조이콘');
+  hit(0); assert(on(0) === 'joy', '들고 있는 동안은 옆 사람이 패드를 만져도 그대로'); jc.w.x = 0; H.ms += 3500; assert(on(0) === 'joy', '가만히 들고만 있어도 그대로'); hit(0); assert(on(0) === 'pad', '내려놓고 패드를 쓰면 패드');
+  H.P.keyed(0); assert(on(0) === 'key', '키보드를 쓰면 키보드'); jc.w.x = 0.3; assert(on(0) === 'joy', '다시 집어 들면 조이콘');
+  jc.quiet = true; jc.lastReport = H.ms / 1000; H.ms += 100; assert(on(0) === 'joy', '신호가 끊겨도 다른 걸 쓰기 전에는 그대로 (곧 돌아올 수 있음)'); hit(0); assert(on(0) === 'pad', '배터리가 다 돼서 패드로 바꿔 쥐면 패드 (흔들리던 채로 끊겼어도)');
+  const Q = env({ hid: true }); Q.J.single = false; for (const [k, s] of [['L', 0], ['R', 1]]) Q.J.list.push({ kind: k, ok: true, seat: s, player: s, name: k, quiet: k === 'R', lastReport: 1 }); Q.plug(0, XB); assert(Q.P.live()[0].player === 1, 'P2 조이콘이 끊긴 뒤 새로 켠 패드는 P2 자리로');
+  const T = env({ ua: 'SMART-TV Tizen 9.0' }), z = T.plug(0, XB); down(z, 0); T.P.live(); down(z); T.P.live(); T.ms += 400; T.P.keyed(0); assert(kd(T.P.grip(0)) === 'pad ARB', 'TV에서는 리모컨 키가 와도 패드 그대로');
+}
+
 console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);
 process.exitCode = fail ? 1 : 0;

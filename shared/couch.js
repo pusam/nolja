@@ -206,8 +206,8 @@
   //  삼성 TV 설명서의 '컨트롤러 사용하기': 왼쪽 스틱·방향키 = 방향 · A 자리 = 확인 · B 자리 = 돌아가기 (길게 누르면 앱 종료: 이건 페이지가 못 막아서 안내 글로 알림)
   //  → 한 번 누른 것이 패드로도 오고, 키 · 커서 클릭 · 뒤로 가기로도 옴. 패드가 막 바뀌었으면 겹친 것으로 보고 버림
   //  - TV는 버튼을 적힌 글자가 아니라 자리로 봄 (프로콘 A는 엑스박스 B 자리라 '돌아가기') → 어느 버튼인지는 안 따짐
-  //  - 둘 중 무엇이 먼저 올지 몰라서, TV 쪽 것은 LATE만큼 기다렸다가 정함 (리모컨만 쓸 때도 0.09초라 못 느낌)
-  const ECHO = 0.5, LATE = 90, CROSS = { up: 12, down: 13, left: 14, right: 15 }, dirAt = {};
+  //  - 둘 중 무엇이 먼저 올지 몰라서, TV 쪽 것은 late만큼 기다렸다가 정함 (리모컨만 쓸 때는 0.09초라 못 느낌 · 패드가 있으면 넉넉히)
+  const ECHO = 0.5, late = () => (PADS.live().length ? 220 : 90), CROSS = { up: 12, down: 13, left: 14, right: 15 }, dirAt = {};
   let sign = '', btnAt = -9;
   function feel() {   // 패드 버튼이 마지막으로 바뀐 때 · 방향마다 마지막으로 민 때
     const t = clock(), s = PADS.rawSign(), list = PADS.live();
@@ -240,7 +240,7 @@
         if (echo('ok')) return;
         mouse = true; mouseAt = clock(); C.used(); setCur(null);
         el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY }));
-      }, LATE);
+      }, late());
     }, true);
   }
 
@@ -263,7 +263,7 @@
       const at = e.target && e.target.isConnected ? e.target : document.body, k = new KeyboardEvent(e.type, { key: e.key, code: e.code || e.key, bubbles: true, cancelable: true, repeat: e.repeat });
       k.again = true; at.dispatchEvent(k);
       if (what === 'ok' && e.type === 'keydown' && !k.defaultPrevented && at.matches('a[href], button, summary')) at.click();   // 브라우저가 해 주던 것
-    }, LATE);
+    }, late());
     return true;
   }
   function onKey(e) {
@@ -330,7 +330,7 @@
   window.addEventListener('popstate', () => {
     if (!kept() || level() >= TOP || clock() - leftAt < 3) return;   // 나가는 중에 거치는 자리에서 또 나가지 않게
     hush = clock() + 2;
-    if (!TV) decide(); else if (!deciding) { deciding = true; setTimeout(decide, LATE); }
+    if (!TV) decide(); else if (!deciding) { deciding = true; setTimeout(decide, late()); }
   });
 
   // ---------- 노는 동안 화면이 꺼지지 않게 · 안 쓰는 커서 숨기기 ----------

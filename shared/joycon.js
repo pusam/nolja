@@ -22,6 +22,7 @@
  *                     새로 붙은 조이콘은 빈자리로 가고, 하나가 끊겨도 나머지 자리는 그대로
  *  - rumble(player, 세기, ms)  진동
  *  - tilt(player)     가속도 {x,y,z} (단위 g) — 기울이기 조작(레이싱 등)에 사용
+ *  - inHand(jc)       손에 들고 있나 (3초 넘게 전혀 안 움직이면 내려놓은 것) · laid(jc, 때)  내려놓고 그 뒤로 패드·키보드를 쓰는 중인가 (때 = pads.js usedAt)
  *  - jc.battery       배터리 0(비었음)~4(가득) · jc.charging 충전 중 · batteryText(jc) · stateText(jc) 화면에 보일 글 (첫 리포트 전엔 undefined · '')
  *  - 메뉴 고르기 (shared/couch.js): 세로로 쥐든 가로로 쥐든 같은 자리면 같은 뜻이 되게
  *      sideways(jc)   가로로 쥐었나 · wheel = true면 가로가 기본인 게임 (카트)
@@ -124,7 +125,7 @@
   //  jc.seat = 2인일 때 앉는 자리 (모두 P1인 1인 모드에서도 기억해 둠) · jc.player = 지금 자리
   const seatMemo = {};   // 조이콘 이름(key) → 마지막 자리: 둘 다 잠들었다가 P2 것이 먼저 깨도 P1·P2가 안 뒤바뀜
   function freeSeat(jc) {
-    const used = J.list.filter(j => j !== jc).map(j => j.seat), pads = N.pads ? N.pads.seatsInUse() : [], order = J.swapped ? [1, 0] : [0, 1];
+    const used = J.list.filter(j => j !== jc && !j.quiet).map(j => j.seat), pads = N.pads ? N.pads.seatsInUse() : [], order = J.swapped ? [1, 0] : [0, 1];
     const open = pi => !used.includes(pi) && !pads.includes(pi), last = seatMemo[jc.key];
     if (last !== undefined && open(last)) return last;
     const free = [order.find(open), order.find(pi => !used.includes(pi))].find(pi => pi !== undefined);   // 먼저 온 패드 자리는 비켜 앉음
@@ -229,7 +230,19 @@
       if (k === 2) { jc.accel = { x: s.ax, y: s.ay, z: s.az }; jc.gyroDps = { x: s.gx, y: s.gy, z: s.gz }; }
       J.sample(jc, Math.hypot(s.gx, s.gy, s.gz), t - (2 - k) * 0.005, s);
     }
+    feelHand(jc, t);
   };
+
+  // 손에 든 조이콘인가: 사람 손은 늘 조금씩 떨려서, 3초 넘게 전혀 안 움직이면 어딘가에 내려놓은 것으로 봄
+  function feelHand(jc, t) {
+    if (jc.seenT === undefined) jc.seenT = t;
+    const stick = jc.stick && Math.max(Math.abs(jc.stick.x - 2048), Math.abs(jc.stick.y - 2048)) > 500;
+    if (!jc.w || jc.hold || stick || Math.hypot(jc.w.x, jc.w.y, jc.w.z) > 0.05) jc.handT = t;   // 약 3도/초 (자이로 영점을 뺀 값)
+  }
+  const handAt = jc => (jc.handT === undefined ? -9 : jc.handT);
+  J.inHand = function (jc, t = now()) { feelHand(jc, t); return t - handAt(jc) < 3; };
+  // 내려놓고 다른 것(패드 · 키보드, usedT = 그걸 마지막에 쓴 때)으로 하는 중인가 → 그럼 핸들·라켓·안내를 그쪽으로
+  J.laid = (jc, usedT, t = now()) => (jc.quiet ? usedT > jc.lastReport : !J.inHand(jc, t) && usedT > Math.max(jc.seenT, handAt(jc)));
 
   // 자이로 크기로 스윙 감지: 임계값을 넘으면 시작, 90ms 동안 최고값 = 세기, 최고점 시각 = 타이밍
   // imu(샘플 하나: 가속도 g · 자이로 도/초)가 있으면 휘두른 방향도 구해서 jc.lastSpin·lastPath에 두고, 자세(jc.q)도 갱신

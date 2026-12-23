@@ -5,9 +5,9 @@ const code = fs.readFileSync(path.join(__dirname, '..', 'shared/load.js'), 'utf8
 let pass = 0, fail = 0;
 function assert(ok, msg) { if (ok) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg); } }
 
-// 브라우저 하나 흉내. net(주소) = 그 파일을 받아 본 결과: true 받아짐 · false 404 · null 끊김. session = 새로 고쳐도 남는 저장
+// 브라우저 하나 흉내. net(주소) = 그 파일을 받아 본 결과: true 받아짐 · false 404 · null 끊김 · 'cut' 머리말만 오고 몸통에서 끊김. scripts = 페이지에 적힌 스크립트들. session = 새로 고쳐도 남는 저장
 //  menu = 게임 페이지처럼 메뉴가 있음 (E.menu(false) = 경기를 시작함)
-function page({ net = () => null, session = {}, blocked = false, protocol = 'https:', now = 1e12, menu = true } = {}) {
+function page({ net = () => null, scripts, session = {}, blocked = false, protocol = 'https:', now = 1e12, menu = true } = {}) {
   const E = { win: {}, doc: {}, timers: [], asked: [], reloads: 0, resized: 0, now, net }, no = () => { throw new Error('막힘'); };
   const node = tag => {
     const n = { tagName: tag.toUpperCase(), style: {}, attrs: {}, kids: [], on: {}, textContent: '', setAttribute(k, v) { n.attrs[k] = v; }, addEventListener(t, f) { n.on[t] = f; },
@@ -16,11 +16,12 @@ function page({ net = () => null, session = {}, blocked = false, protocol = 'htt
     return n;
   };
   const body = node('body'), head = node('head'), menuEl = { hidden: false, classList: { contains: () => menuEl.hidden } };
-  const sb = { console, JSON, Map, Date: { now: () => E.now }, location: { protocol, reload: () => { E.reloads++; } }, setTimeout: (f, ms) => { E.timers.push({ f, at: E.now + ms }); },
+  const sb = { console, JSON, Map, Date: { now: () => E.now }, location: { protocol, origin: 'https://x', reload: () => { E.reloads++; } }, setTimeout: (f, ms) => { E.timers.push({ f, at: E.now + ms }); },
     sessionStorage: blocked ? { getItem: no, setItem: no } : { getItem: k => (k in session ? session[k] : null), setItem: (k, v) => { session[k] = String(v); } },
-    fetch: (url, o) => { E.asked.push([url, o.cache]); const r = E.net(url); return r === null ? Promise.reject(new Error('끊김')) : r === 'hang' ? new Promise(() => {}) : Promise.resolve({ ok: r }); },
+    fetch: (url, o) => { E.asked.push([url, o.cache]); const r = E.net(url); return r === null ? Promise.reject(new Error('끊김')) : r === 'hang' ? new Promise((_, no) => { if (o.signal) o.signal.on = no; }) : Promise.resolve({ ok: !!r, blob: () => (r === 'cut' ? Promise.reject(new Error('끊김')) : Promise.resolve()) }); },
+    AbortController: function () { this.signal = {}; this.abort = () => { if (this.signal.on) this.signal.on(new Error('그만')); }; },
     addEventListener: (t, f, cap) => { (E.win[t] = E.win[t] || []).push([f, cap === true]); }, dispatchEvent: e => { if (e.type === 'resize') E.resized++; }, Event: function (type) { this.type = type; },
-    document: { body, readyState: 'loading', createElement: node, getElementById: id => (id === 'menu' && menu ? menuEl : null), addEventListener: (t, f) => { (E.doc[t] = E.doc[t] || []).push(f); } } };
+    document: { body, scripts: scripts && scripts.map(src => ({ src })), readyState: 'loading', createElement: node, getElementById: id => (id === 'menu' && menu ? menuEl : null), addEventListener: (t, f) => { (E.doc[t] = E.doc[t] || []).push(f); } } };
   sb.window = sb; vm.createContext(sb); vm.runInContext(code, sb);
   E.lost = (target, more) => { for (const [f, cap] of E.win.error) if (cap) f({ target, ...more }); };
   E.script = (src = 'https://x/shared/audio.js?v=1') => E.lost({ tagName: 'SCRIPT', src });
@@ -65,10 +66,21 @@ function page({ net = () => null, session = {}, blocked = false, protocol = 'htt
     up = true; await p.wait(4); assert(p.reloads === 1, '다시 받아지면 저절로 새로 고침'); await p.wait(20); assert(p.reloads === 1, '한 번만');
     const session = {}; let n = 0, now = 1e12;
     for (let i = 0; i < 9; i++) { const q = page({ net: () => true, session, now }); q.script(); await q.wait(8); n += q.reloads; now = q.now; if (!q.reloads) { assert(!!q.button(), '그만둔 뒤에도 손으로는 다시 불러올 수 있음'); break; } }
-    assert(n === 4, `받아지는데도 자꾸 안 되면 네 번 만에 그만둠 (끝없이 깜박이지 않게) [${n}]`);
+    assert(n === 4, `받아지는데도 자꾸 안 되면 네 번 만에 그만둠 (계속 깜박이지 않게) [${n}]`);
+    const rest = page({ net: () => true, session: { ...session }, now }); rest.script(); await rest.wait(25); assert(rest.reloads === 0, '그 뒤로는 뜸하게'); await rest.wait(10); assert(rest.reloads === 1, '30초마다 다시 (알림에 저절로 열린다고 적혀 있으니까)');
+    const okay = page({ net: () => true, session: { ...session }, now }); okay.script(); okay.ready(true); await okay.wait(90); assert(okay.reloads === 0, '게임이 되는 중이면 그것도 안 하고'); await okay.wait(60); assert(okay.reloads === 1, '2분이 지나야 다시');
     const later = page({ net: () => true, session, now: now + 200000 }); later.script(); await later.wait(8); assert(later.reloads === 1, '한참 뒤에 또 끊기면 다시 저절로');
     const b = page({ net: () => true, blocked: true }); b.script(); await b.wait(20); assert(b.reloads === 0 && !!b.button(), '저장이 막힌 브라우저: 몇 번 했는지 못 세니 손으로만');
     const f = page({ net: () => true, protocol: 'file:' }); f.script('file:///x/audio.js'); await f.wait(20); assert(f.reloads === 0 && f.asked.length === 0 && !!f.button(), '파일로 연 것: 손으로만');
+  }
+  console.log('\n[3-2] 약한 와이파이: 파일이 받다가 끊김');
+  {
+    let kart = 'cut', audio = null; const S = ['https://x/shared/audio.js?v=1', 'https://x/games/kart/kart.js?v=1', 'https://x/shared/old.js', '', 'chrome-extension://abc/in.js'], net = u => (u === S[1] ? kart : u === S[0] ? audio : u === S[2] ? false : u === S[4] ? null : true);
+    const p = page({ net, scripts: S }); p.script(S[1]); await p.wait(20); assert(p.reloads === 0 && p.asked.filter(a => a[0] === S[1]).length >= 3, '머리말만 오고 몸통에서 끊기면 새로 고치지 않고 계속 받아 봄');
+    kart = true; await p.wait(8); assert(p.reloads === 0, '빠졌던 파일은 다 왔어도 다른 스크립트가 아직이면 기다림 (새로 고치자마자 또 빠지지 않게)');
+    audio = true; await p.wait(4); assert(p.reloads === 1, '모두 받아진 다음에 한 번만 (서버에 없는 파일 · 확장 프로그램이 넣은 것은 넘어감)');
+    assert(p.asked.every(([u, c]) => c === (u === S[1] ? 'reload' : 'default')) && !p.asked.some(a => a[0] === S[4]), '이미 받은 파일은 간직한 것을 씀');
+    let hang = 'hang'; const h = page({ net: () => hang }); h.script(); await h.wait(30); hang = true; await h.wait(20); assert(h.reloads === 0, '대답 없이 매달려 있으면'); await h.wait(20); assert(h.reloads === 1, '1분 만에 그만두고 다시 받아 봄');
   }
   console.log('\n[4] 없어도 되는 스크립트만 빠짐 (맨 끝 스크립트까지 돌았음)');
   {

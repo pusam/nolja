@@ -53,18 +53,28 @@
 
   // ---------- 스크립트: 다시 받아지면 새로 고침 ----------
   const canAsk = () => location.protocol !== 'file:' && typeof fetch === 'function';
-  // 저절로 새로 고친 횟수 (2분 안). 받아지는데도 자꾸 안 되면 그만: 화면이 끝없이 깜박이지 않게
+  // 저절로 새로 고친 횟수 (2분 안). 받아지는데도 자꾸 안 되면 뜸하게: 화면이 계속 깜박이지 않게
   function count() { try { const r = JSON.parse(sessionStorage.getItem(KEY)); return r && Date.now() - r.t < 120000 ? r.n : 0; } catch (e) { return MAX; } }
   function again() {
     try { sessionStorage.setItem(KEY, JSON.stringify({ n: count() + 1, t: Date.now() })); } catch (e) { return; }
     location.reload();
   }
+  // 이 페이지의 스크립트를 모두 끝까지 받아 봄. 약한 와이파이에서는 머리말만 오고 몸통에서 또 끊겨서, 머리말만 보고 새로 고치면 헛수고가 됨
+  //  받은 것은 브라우저가 간직하므로 새로 고친 다음에는 거의 안 받아도 됨. 빠졌던 파일은 꼭 있어야 하고, 나머지는 서버에 없는 것(404)이면 넘어감
+  function gather() {
+    const urls = new Set([bad]), stop = typeof AbortController === 'function' ? new AbortController() : null;
+    for (const s of document.scripts || []) if (s.src && s.src.startsWith(location.origin + '/')) urls.add(s.src);
+    if (stop) setTimeout(() => stop.abort(), 60000);   // 대답 없이 매달려 있으면 그만두고 다시
+    const take = url => fetch(url, { cache: url === bad ? 'reload' : 'default', signal: stop ? stop.signal : undefined }).then(r => r.blob().then(() => r.ok || url !== bad)).catch(() => false);
+    return Promise.all([...urls].map(take)).then(all => all.every(Boolean));
+  }
   function watch() {
-    if (!canAsk() || count() >= MAX) return;
+    if (!canAsk()) return;
+    const tired = count() >= MAX;   // 벌써 여러 번 새로 고쳤으면 뜸하게. 게임이 되는 중이면(없어도 되는 파일만 빠짐) 2분이 지나 다시 셀 때까지 안 건드림
     setTimeout(() => {
-      if (!idle()) { watch(); return; }
-      fetch(bad, { cache: 'reload' }).then(r => { if (r.ok && idle()) again(); else watch(); }, watch);
-    }, EVERY);
+      if (!idle() || (tired && works())) { watch(); return; }
+      gather().then(ok => { if (ok && idle()) again(); else watch(); });
+    }, tired ? 30000 : EVERY);
   }
   // 손으로 다시: 인터넷이 아직이면 브라우저의 '연결할 수 없음' 화면으로 가 버리지 않게, 이어졌는지 먼저 봄. 세 번 안 되면 그냥 새로 고침
   function retry() {

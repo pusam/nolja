@@ -76,8 +76,8 @@ function TV({ home = false, exit = '', alone = false, step = 0.016, words = null
   };
   return E;
 }
-const LEADS = [-70, -30, -4, 0, 12, 40, 120];   // 음수면 TV가 먼저 보냄
-const each = f => LEADS.map((lead, i) => [lead, f(lead)]).filter(([, ok]) => !ok).map(([lead]) => lead + 'ms');   // 어긋난 시간차들
+const LEADS = [-200, -110, -70, -30, -4, 0, 12, 40, 120];   // 음수면 TV가 먼저 보냄
+const each = (f, leads = LEADS) => leads.map((lead, i) => [lead, f(lead)]).filter(([, ok]) => !ok).map(([lead]) => lead + 'ms');   // 어긋난 시간차들
 const ok = (bad, msg) => assert(!bad.length, msg + (bad.length ? ` — 어긋난 시간차 ${bad.join(' ')}` : ''));
 
 console.log('\n[1] 메뉴: 한 번 누르면 한 번만 (TV가 먼저 보내든 나중에 보내든)');
@@ -182,7 +182,7 @@ console.log('\n[5] 특별한 경우');
     return said && !early && E.b.clicks === 1 && !E.a.clicks && at >= up && !E.left;
   }), `메뉴에서 ${name} 두 번 = 놀자 라운지로 한 번 (TV가 뒤로·확인으로 또 보내도), 버튼을 놓은 뒤에`);
   // 패드를 깨운 첫 누름이 클릭으로도 옴 (홈에서 게임을 열고 막 넘어왔을 때)
-  ok(each(lead => { const K = TV(), p = K.plug(0, XBOX); K.wait(300); K.press(p, 0, { lead, cursor: K.a }); return K.a.clicks === 0 && !K.state.play; }), '패드를 깨운 첫 누름이 커서 클릭으로도 와도 메뉴가 안 눌림');
+  ok(each(lead => { const K = TV(), p = K.plug(0, XBOX); K.wait(300); K.press(p, 0, { lead, cursor: K.a }); return K.a.clicks === 0 && !K.state.play; }, LEADS.filter(v => v >= -70)), '패드를 깨운 첫 누름이 커서 클릭으로도 와도 메뉴가 안 눌림');
   // 화면에 적힌 말: TV에는 키보드·마우스가 없으니 리모컨 말로
   const page = () => { const k = t => { const e = { textContent: t, remove() { e.gone = true; } }; return e; }, w = { enter: k('Enter'), arrow: k('←'), f: k('F'), hint: k('클릭 = P1 · 우클릭 = P2'), help: k('아이 도움 = 공이 천천히') }; w.map = { '.start-hint kbd, .keyboard-hint kbd': [w.arrow, w.enter], 'button kbd': [w.f], '.selection-hint .hint': [w.hint, w.help], '.selection-hint .hint:not(.help-hint)': [w.hint] }; return w; };
   const wt = page(), wp = page(); TV({ words: wt.map }); TV({ words: wp.map, ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/130' });

@@ -2150,7 +2150,8 @@ const KB = [
   { left: ['KeyA'], right: ['KeyD'], gas: ['KeyW'], brake: ['KeyS'], drift: ['Space', 'ShiftLeft'], item: ['ControlLeft', 'KeyE'], swap: ['KeyQ', 'KeyR'] },
   { left: ['ArrowLeft', 'KeyJ'], right: ['ArrowRight', 'KeyL'], gas: ['ArrowUp', 'KeyI'], brake: ['ArrowDown', 'KeyK'], drift: ['ShiftRight', 'Slash', 'KeyU'], item: ['ControlRight', 'Period', 'KeyO'], swap: ['Comma', 'KeyP'] },
 ];
-const GAME_KEYS = new Set(KB.flatMap(m => Object.values(m).flat()));
+const GAME_KEYS = new Set(KB.flatMap(m => Object.values(m).flat())), KEYOF = {};   // KEYOF: 키 → 누구 것
+KB.forEach((m, i) => Object.values(m).flat().forEach(c => { KEYOF[c] = i; }));
 // 조이콘을 가로로 쥐었을 때(스틱이 왼쪽) 앞면 버튼 자리: 오른쪽 = 가속 · 아래 = 브레이크 · 위 = 드리프트 · 왼쪽 = 아이템. 레일의 SR = 드리프트 · SL = 아이템 · 스틱 누르기 = 아이템 바꾸기
 const B = JC.BTN;
 const JMAP = {
@@ -2178,13 +2179,6 @@ function joySteer(p, jc) {
   const full = settings.steerAngle, dead = 3;
   return Math.sign(ang) * clamp((Math.abs(ang) - dead) / (full - dead), 0, 1);
 }
-// 손에 든 조이콘인가: 사람 손은 늘 조금씩 떨려서, 3초 넘게 전혀 안 움직이면 어딘가에 내려놓은 것으로 봄
-function inHand(jc, now) {
-  if (!jc.w) return true;
-  const stick = jc.stick && Math.max(Math.abs(jc.stick.x - 2048), Math.abs(jc.stick.y - 2048)) > 500;
-  if (jc.hold || stick || Math.hypot(jc.w.x, jc.w.y, jc.w.z) > 0.05) jc.handT = now;   // 약 3도/초 (자이로 영점을 뺀 값)
-  return now - (jc.handT === undefined ? -9 : jc.handT) < 3;
-}
 const padPrev = {}, padSel = {};
 const tiltSel = [{ dir: 0, at: 0 }, { dir: 0, at: 0 }];
 function readInputs(t) {
@@ -2205,14 +2199,15 @@ function readInputs(t) {
   const nowR = realNow(), hands = [0, 0], ease = 1 - Math.pow(0.65, clamp(nowR - readAt, 0, 0.1) * 60);   // ease: 1/60초에 35%씩 따라감 (장면 수가 달라도 같은 느낌으로)
   readAt = nowR;
   for (const p of [0, 1]) tilt[p].joy = false;
-  for (const jc of JC.list) if (jc.ok && (jc.player === 0 || jc.player === 1) && inHand(jc, nowR)) hands[jc.player]++;
-  for (const jc of JC.list) {
-    if (!jc.ok || (jc.player !== 0 && jc.player !== 1)) continue;
+  const joys = JC.list.filter(jc => jc.ok && !jc.quiet && (jc.player === 0 || jc.player === 1));   // 신호가 끊긴 조이콘은 마지막 기울기로 굳어 있어서 뺌
+  for (const jc of joys) if (JC.inHand(jc, nowR)) hands[jc.player]++;
+  for (const jc of joys) {
     const p = jc.player, c = out[p], m = JMAP[jc.kind] || JMAP.R, hold = (jc.hold || 0) | (jc.tap || 0);
     c.gas = c.gas || !!(hold & m.gas); c.brake = c.brake || !!(hold & m.brake);
     c.drift = c.drift || !!(hold & m.drift); c.item = c.item || !!(hold & m.item); c.swap = c.swap || !!(hold & m.swap);
+    if (JC.laid(jc, PADS.usedAt(p), nowR)) continue;   // 내려놓고 패드·키보드로 하는 중 (책상에 조금 기울어 놓인 조이콘 때문에 차가 한쪽으로 쏠리지 않게)
     tilt[p].joy = true;
-    if (hands[p] && !inHand(jc, nowR)) continue;
+    if (hands[p] && !JC.inHand(jc, nowR)) continue;
     const st = joySteer(p, jc);
     if (c.joySteer === null || Math.abs(st) > Math.abs(c.joySteer)) c.joySteer = st;
   }
@@ -2263,6 +2258,7 @@ window.addEventListener('keydown', e => {
   sfxInit();
   keys.add(e.code); taps.add(e.code);
   if (e.repeat) return;
+  if (e.code in KEYOF) PADS.keyed(settings.mode === '1p' ? 0 : KEYOF[e.code]);
   if (e.code === 'KeyF') { toggleFull(); return; }
   // 선택 버튼에 초점이 있으면 Enter·Space의 기본 클릭 동작을 사용한다.
   if (e.target && e.target.closest && e.target.closest('#roster .tile') && ['Enter', 'NumpadEnter', 'Space'].includes(e.code)) return;
@@ -2559,7 +2555,7 @@ function selHint(i) {
     const a = Math.round(tilt[i].angle), side = a > 2 ? `오른쪽 ${a}°` : a < -2 ? `왼쪽 ${-a}°` : '가운데';
     return `핸들 확인: ${side} · 기울여서 고르고, 버튼을 누르면 준비`;
   }
-  const pad = PADS.live().find(p => p.player === i);
+  const { pad } = PADS.grip(i);
   if (pad) return PADS.padHint(pad);
   return PADS.keyHint(`키보드 ${i === 0 ? 'A·D로 고르고 W' : '←·→로 고르고 ↑'} = 준비`);
 }
@@ -2594,8 +2590,8 @@ function updateSelectHints() {
 // ============================================================
 // 아이템 두 칸 순서 바꾸기 버튼 이름 (그 사람이 쓰는 것으로)
 function swapKey(p) {
-  if (JC.list.some(j => j.ok && j.player === p)) return '스틱 누르기';
-  const pad = PADS.live().find(q => q.player === p);
+  const { hold, pad } = PADS.grip(p);
+  if (hold === 'joy') return '스틱 누르기';
   if (pad) return pad.joy ? '스틱 누르기' : (PADS.tuned(pad) || {}).W ? '바꾸기 버튼' : '십자키 ↑↓';
   return p === 0 ? 'Q · R' : ', · P';
 }
@@ -2611,13 +2607,6 @@ function howKeys(p, fresh) {
 function howTo(p) {   // [누르는 것, 하는 일]
   const n = howKeys(p); if (!n) return [];
   return [[n.steer, '방향'], ...(settings.autoGas || settings.help[p] ? [] : [[n.gas, '달리기']]), [n.drift, '드리프트 · 꾹 누르고 꺾기'], [n.item, '아이템 쓰기'], [n.brake, '브레이크']];
-}
-function inputLabel(pi) {
-  const j = JC.list.find(j => j.player === pi);
-  if (j) return j.name;
-  const pad = PADS.live().find(q => q.player === pi);
-  if (pad) return pad.name;
-  return PADS.withKeys([], pi === 0 ? '키보드 W·A·S·D' : '키보드 방향키')[0];
 }
 function renderSlots() {
   const el = $('slots'); if (!el) return;
@@ -2636,7 +2625,7 @@ function updateSlotMeters() {
   if (realNow() - gfx.infoT > 0.25) { gfx.infoT = realNow(); $('gfxInfo').textContent = gfxInfoText(); }
   for (const pi of [0, 1]) {
     const m = $('m' + pi), s = $('s' + pi); if (!m || !s) continue;
-    const pad = tilt[pi].joy ? null : PADS.live().find(q => q.player === pi), v = tilt[pi].joy ? tilt[pi].v : pad ? clamp(pad.axes[0], -1, 1) : 0;
+    const pad = tilt[pi].joy ? null : PADS.mine(pi), v = tilt[pi].joy ? tilt[pi].v : pad ? clamp(pad.axes[0], -1, 1) : 0;
     m.style.left = (50 + v * 46) + '%';
     let txt = pad ? PADS.pressText(pi) || '버튼을 눌러 보세요' : '';
     if (tilt[pi].joy) txt = tilt[pi].upright ? '가로로 잡아 주세요' : `핸들 ${v > 0.05 ? '오른쪽' : v < -0.05 ? '왼쪽' : '가운데'} ${Math.round(Math.abs(tilt[pi].angle))}°`;

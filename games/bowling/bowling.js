@@ -795,7 +795,8 @@ function renderSelect() {
     const bu = $('bwu' + i);
     if (bu && c.cpu < 0) { bu.textContent = c.bumper ? '범퍼 켬' : '범퍼 끔'; bu.setAttribute('aria-pressed', String(c.bumper)); bu.classList.toggle('on', c.bumper); }
   });
-  $('selMsg').textContent = sel.startAt ? '모두 준비 완료! 곧 시작…' : now ? `P${now.slot + 1} 차례 — 친구를 고르고 ${JC.list.some(j => j.ok) ? '휘두르면' : PADS.live().length ? PADS.okWord() + ' 누르면' : PADS.tv ? '리모컨 확인을 누르면' : 'Enter를 누르면'} 준비!` : '';
+  const bump = PADS.helpKey(0, '');   // 범퍼를 켜고 끄는 버튼 (마우스가 있으면 단추를 누르면 되니까 패드·조이콘만)
+  $('selMsg').textContent = sel.startAt ? '모두 준비 완료! 곧 시작…' : now ? `P${now.slot + 1} 차례 — 친구를 고르고 ${PADS.holding(0) === 'joy' ? '휘두르면' : PADS.live().length ? PADS.okWord() + ' 누르면' : PADS.tv ? '리모컨 확인을 누르면' : 'Enter를 누르면'} 준비!${bump && ' · 범퍼는 ' + bump}` : '';
 }
 function selKey(e) {
   if (e.code === 'Escape') { toMenu(); return; }
@@ -1001,9 +1002,8 @@ function onJoyButtons(m, jc) {
   if (selectOpen()) {
     if (m & (B.Y | B.LEFT)) selMove(-1);
     else if (m & (B.A | B.RIGHT)) selMove(1);
-    else if (m & (B.X | B.UP)) selBumper();
-    else if (m & B.PLUS) selReady(-1, joyDev(jc));
     else if (m & (B.MINUS | B.B | B.DOWN)) selUnready();
+    else selReady(-1, joyDev(jc));   // 위 버튼 · + (테니스 · 카트와 같은 버튼). 범퍼는 스틱 위아래
     return;
   }
   if (menuOpen() || resultOpen()) { onConfirm(); return; }

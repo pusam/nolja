@@ -1096,6 +1096,16 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   delete sandbox.Date; Object.assign(S, keep); ST.toMenu(); step(0.2, { render: false });
 }
 
+// 22) 조이콘을 내려놓고 키보드로 치면 팔이 조이콘을 따라 굳어 있지 않고 평소처럼 휘두름
+{
+  const S = ST.settings, keep = { ...S }, list = ST.joycon.list, tap = code => { for (const f of windowEvents.keydown || []) f({ code, key: code, repeat: false, preventDefault: noop, target: null }); };
+  Object.assign(S, { mode: '2p', gamesToWin: 1 }); list.length = 0; ST.startMatch(); step(0.3, { render: false });
+  const jc = { ok: true, q: [1, 0, 0, 0], player: 0, name: '조이콘 (R)', kind: 'R', stick: { x: 2048, y: 2048 }, hold: 0, w: { x: 0.4, y: 0, z: 0 } }, live = () => ST.liveJoy(ST.players[0]); list.push(jc);
+  assert(live() === jc, '손에 든 조이콘을 따라감'); jc.w.x = 0; step(3.5, { render: false }); assert(live() === jc, '가만히 들고 기다려도 그대로');
+  tap('KeyS'); step(0.1, { render: false }); assert(live() === null, '내려놓고 키보드로 치면 평소 몸짓으로'); jc.w.x = 0.4; assert(live() === jc, '다시 집어 들면 바로 따라감');
+  list.length = 0; Object.assign(S, keep); ST.toMenu(); step(0.2, { render: false });
+}
+
 // 16) 조이콘 자리 (가짜 WebHID): 하나가 끊겨도 남은 조이콘 자리는 그대로 · 못 열면 오류를 알려주고 목록에서 빠짐
 const finishChecks = () => {
   assert(errors.length === 0, '전체 예외 없음' + (errors[0] ? ' — ' + errors[0] : ''));

@@ -58,5 +58,20 @@ console.log('\nTV 브라우저가 모르는 문법');
   const dvh = all.filter(f => f.endsWith('.css')).flatMap(f => read(f).split(/[{}]/).filter(b => /\ddvh/.test(b)).flatMap(b => { const d = b.split(';').map(x => x.trim()); return d.filter((x, i) => /\ddvh/.test(x) && !(i > 0 && /\dvh/.test(d[i - 1]) && d[i - 1].split(':')[0] === x.split(':')[0])).map(x => f + ': ' + x); }));
   assert(!dvh.length, `dvh 앞에는 옛 브라우저가 읽을 vh가 있음${dvh.length ? ' — ' + dvh.join(', ') : ''}`);
 }
+// 홈의 스크립트를 가짜 화면으로 돌려 봄: 게임을 하다 돌아오면 그 게임 칸부터 시작
+console.log('\n홈으로 돌아왔을 때');
+{
+  const html = read('index.html'), body = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1], cards = [...html.matchAll(/<a class="ch [^"]*" href="([^"]+)" data-name="([^"]+)"/g)];
+  const open = (from, base) => {
+    const node = () => ({ dataset: {}, classList: { toggle() {} }, setAttribute() {}, appendChild() {}, addEventListener() {} }), keys = [], tiles = cards.map(([, href, name]) => ({ ...node(), href: new URL(href, base).href, dataset: { name } })), location = {}, none = { on() {}, start() {}, attach(o) { first = o.layers[0].first; }, live: () => [], list: [], rect: () => ({ top: 0, bottom: 0 }), get: () => true }; let first;
+    const window = { Nolja: { characters: { CHARS: [] }, joycon: none, couch: none, pads: none, store: none, screen: { ...none, on: () => true } }, addEventListener: (type, f) => { if (type === 'keydown') keys.push(f); } };
+    new Function('window', 'document', 'location', body)(window, { referrer: from ? new URL(from, base).href : '', getElementById: node, querySelector: node, querySelectorAll: () => tiles }, location);
+    const marked = tiles.filter(t => 'first' in t.dataset); keys.forEach(f => f({ key: 'Enter', target: { closest: () => null }, preventDefault() {} }));
+    return first === '[data-first]' && marked.length === 1 && location.href === marked[0].href ? marked[0].dataset.name : '어긋남';
+  };
+  const bases = ['https://example.test/nolja/', 'https://example.test/', 'file:///C:/nolja/'], all = f => bases.every(f);
+  assert(cards.length === 3 && all(b => cards.every(([, href, name]) => open(href, b) === name && open(href + '?a=1', b) === name)), '하던 게임 칸이 골라져 있고 확인을 누르면 다시 그 게임');
+  assert(all(b => ['', 'index.html', 'games/check/index.html', 'https://other.test/games/kart/index.html'].every(from => open(from, b) === cards[0][2])), '처음 열거나 점검 화면·다른 곳에서 오면 첫 칸부터');
+}
 console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);
 process.exitCode = fail ? 1 : 0;

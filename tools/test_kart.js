@@ -2110,6 +2110,22 @@ console.log('\n[34] 오늘 둘의 대결');
   assert(G.state === 'result' && !count().length, '혼자 하면 안 나옴'); S.mode = '2p'; KT.toMenu();
 }
 
+// ---------- 35. 옆에 내려놓은 조이콘 ----------
+console.log('\n[35] 조이콘을 내려놓고 패드나 키보드로');
+{
+  const S = KT.settings, padOf = (index, id) => ({ index, id, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) });
+  const jc = { ok: true, player: 0, seat: 0, kind: 'R', name: '조이콘 (R)', hold: 0, stick: { x: 2048, y: 2048 }, accel: { x: Math.sin(-20 * Math.PI / 180), y: 0, z: Math.cos(20 * Math.PI / 180) }, w: { x: 0, y: 0, z: 0 } };   // 책상에 20° 기울어 놓임
+  Object.assign(S, { mode: '1p', course: 0, laps: 3, cpuLevel: 1, help: [false, false], random: false, gp: 0, autoGas: true }); KT.toMenu(); JC.list.length = 0; pads = []; JC.list.push(jc); run(0.1);
+  KT.openSelect(); run(0.5); press('KeyD'); run(0.1); release('KeyD'); run(0.5); KT.updateSelectHints(); assert(/^키보드/.test(el('selh0').textContent), `고르기 화면: 키보드를 쓰면 안내도 키보드 (${el('selh0').textContent})`);
+  KT.selReady(0, true); run(20, () => { if (G.state === 'race') return false; }); const me = KT.humanKart(0); G.only = [me]; run(0.5);
+  assert(Math.abs(me.ctl.steer) < 0.02, `키보드로 달리는데 기울어 놓인 조이콘 쪽으로 쏠리지 않음 (핸들 ${me.ctl.steer.toFixed(2)})`);
+  press('KeyA'); run(0.1); const left = me.ctl.steer; release('KeyA'); run(0.3); assert(left === -1 && Math.abs(me.ctl.steer) < 0.02, '키보드 핸들은 끝까지, 놓으면 가운데');
+  jc.w.x = 0.4; run(0.5); assert(me.ctl.steer > 0.3 && KT.tilt[0].joy, `다시 집어 들면 바로 핸들 (${me.ctl.steer.toFixed(2)})`); jc.w.x = 0; run(3.5); assert(me.ctl.steer > 0.3, '가만히 들고만 있으면 그대로');
+  pads = [padOf(0, 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02fd)')]; run(0.2); pads[0].buttons[5].pressed = true; run(0.1); pads[0].buttons[5].pressed = false; run(0.5);
+  assert(Math.abs(me.ctl.steer) < 0.02, '패드로 바꿔 쥐어도 안 쏠림'); KT.pause(); assert(/<kbd>RB<\/kbd> 드리프트/.test(el('pauseKeys').innerHTML), '일시정지 안내도 패드 버튼으로'); KT.resume();
+  JC.list.length = 0; pads = []; G.only = null; run(0.2); S.mode = '2p'; KT.toMenu();
+}
+
 assert(draw.nan === 0, 'HUD 그리기에 NaN 없음' + (draw.nan ? ' (' + draw.nanAt + ')' : ''));
 assert(audioLog.bad.length === 0, '소리 값·시간이 모두 정상' + (audioLog.bad.length ? ': ' + audioLog.bad.slice(0, 3).join(', ') : ''));
 assert(errors.length === 0, '전체 예외 없음' + (errors.length ? ': ' + errors[0] : ''));

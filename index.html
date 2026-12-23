@@ -128,7 +128,9 @@
   // Derive keyboard choices from playable links so a new game cannot desynchronize the menu.
   const tiles = [...document.querySelectorAll('#channels a.ch')];
   const hint = document.getElementById('gameHint');
-  let choice = 0;
+  // 게임을 하다 돌아왔으면 그 게임 칸부터 (늘 첫 칸으로 되돌아가지 않게)
+  let choice = Math.max(0, tiles.findIndex(tile => document.referrer.split(/[?#]/)[0].startsWith(new URL('.', tile.href).href)));
+  tiles[choice].dataset.first = '';
   const announceChoice = () => { hint.textContent = tiles[choice].dataset.name + ' 선택됨'; };
   tiles.forEach((tile, i) => tile.addEventListener('focus', () => { choice = i; announceChoice(); }));
   window.addEventListener('keydown', e => {
@@ -149,7 +151,7 @@
   //  '10초 점검'은 화면에 보일 때만: 게임을 고르다 아래로 눌렀다고 맨 아래까지 훌쩍 내려가지 않게
   const check = document.querySelector('.check-link'), look = () => { const r = view.rect(check); check.classList.toggle('seen', r.top > 0 && r.bottom < window.innerHeight); };
   for (const type of ['scroll', 'resize']) window.addEventListener(type, look, { passive: true }); look();
-  couch.attach({ pads: true, skip: '.brand, .how-link, .check-link:not(.seen)', layers: [{ el: document.querySelector('.home'), on: () => true, first: 'a.ch', auto: true }] });
+  couch.attach({ pads: true, skip: '.brand, .how-link, .check-link:not(.seen)', layers: [{ el: document.querySelector('.home'), on: () => true, first: '[data-first]', auto: true }] });
   joycon.start();
   window.Nolja.ready = true;   // 끝까지 돌았음 = 단추가 눌림 (shared/load.js)
 })();

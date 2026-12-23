@@ -12,7 +12,8 @@
  *    - 표준 배치가 아닌 패드는 짐작해서 맞춤. 사람이 '버튼 맞추기'로 맞춘 패드는 그대로 (저장: padmap)
  *  people · busy   게임이 정해 주는 함수: 지금 하는 사람 수 · 경기 중인가 (합쳐진 조이콘을 나눌지 정함)
  *  rumble(선수, 세기, ms) · rumbleKey(열쇠, 세기, ms)   진동
- *  holding(선수) · btn(패드, 번호) · okText(패드) · okWord() · goText() · padHint(패드) · helpKey(선수, 글자) · keyHint(글) · withKeys(목록, 키보드) · pickText(평소 글)   쥔 것에 맞는 안내 글 · tvHelp(게임 조작) TV에 패드 붙이는 법
+ *  mine(선수) 쥔 패드 (둘 이상이면 마지막에 쓴 것) · usedAt(선수) 패드·키보드를 마지막에 쓴 때 · keyed(선수) 게임이 알려 줌: 키보드를 씀
+ *  holding(선수) 쥔 것 · grip(선수) 버튼 이름으로 안내할 때 { kind, hold, pad, btn(번호) } · btn(패드, 번호) · okText(패드) · okWord() · goText() · padHint(패드) · helpKey(선수, 글자) · keyHint(글) · withKeys(목록, 키보드) · pickText(평소 글)   쥔 것에 맞는 안내 글 · tvHelp(게임 조작) TV에 패드 붙이는 법
  *  labels(선수)    화면에 보일 이름들 · pressText(선수) 지금 누르는 버튼 ('A' '→' 등) · status(조이콘 글, 없을 때 글) 연결 카드 글
  *  watch()         패드가 붙고 빠지는 것 살피기 (couch.js가 부름) → on('change') · on('lost', pad) · on('found', pad)
  *  tv              TV 브라우저인가 (삼성 · LG 등: shared/screen.js가 정함)
@@ -142,6 +143,7 @@
   let readAt = 0;
   P.edgeAt = [];   // 버튼 번호 → 어느 패드든 마지막으로 새로 누른 때 (couch.js: TV가 같은 버튼을 키로도 보냈는지)
   const ids = {}, touched = {};      // 열쇠 → 패드 id (같은 번호에 다른 패드가 들어왔는지) · 사람이 만진 차례 (켜져만 있는 패드는 없음)
+  const usedAt = {}, pushed = {}, keyAt = [-9, -9];   // 열쇠 → 마지막으로 새로 누르거나 민 때 (처음엔 나타난 때) · 스틱을 밀고 있나 · 사람마다 키보드를 마지막에 쓴 때
   P.seatsInUse = () => Object.keys(seats).filter(k => (known.get(tags[k]) || {}).used).map(k => seats[k]);   // 한 번이라도 누른 패드만
   // 이름표: 끊겼다 다른 번호로 돌아와도 알아보게 패드 이름으로. 똑같은 패드가 또 있으면 #2, #3 … (붙어 있는 동안은 안 바뀜)
   //  조이콘은 L·R로: 합쳐진 것을 나눠 쓰다가 하나가 꺼져 남은 하나만 따로 보여도 같은 조이콘
@@ -156,7 +158,7 @@
   //  둘이 같은 자리면 먼저 만진 사람이 그대로 앉고 나중 사람이 옮김 (경기 중에는 안 옮김)
   function seatFor(key, n, tag) {
     const keys = Object.keys(seats).filter(k => k !== key), others = keys.map(k => seats[k]), used = keys.filter(k => touched[k]).map(k => seats[k]);
-    const joy = J().list.filter(x => x.ok).map(x => (x.seat === 0 || x.seat === 1 ? x.seat : x.player)), cur = seats[key];
+    const joy = J().list.filter(x => x.ok && !x.quiet).map(x => (x.seat === 0 || x.seat === 1 ? x.seat : x.player)), cur = seats[key];
     const order = J().swapped ? [1, 0] : [0, 1], open2 = s => !others.includes(s) && !joy.includes(s), idle = s => !!touched[key] && !used.includes(s) && !joy.includes(s);
     if (cur !== undefined && !joy.includes(cur)) return !P.busy() && keys.some(k => touched[k] < touched[key] && seats[k] === cur) && idle(1 - cur) ? 1 - cur : cur;
     if (cur === undefined && seatMemo[tag] !== undefined && open2(seatMemo[tag])) return seatMemo[tag];
@@ -174,8 +176,8 @@
         for (const side of ['L', 'R']) out.push(Object.assign(halfOf(gp, side), { index: gp.index + side, name: `조이콘 (${side})`, half: side, joy: true, raw: gp }));
       } else out.push(Object.assign(shape(gp), { index: String(gp.index), name: P.nameOf(gp.id), half: '', joy: /^[LR]$/.test(kindOf(gp.id)), raw: gp }));
     }
-    for (const m of [seats, tags, woke, touched, seen, taps, ids]) for (const k in m) if (!out.some(p => p.index === k && ids[k] === p.raw.id)) delete m[k];
-    for (const p of out) { ids[p.index] = p.raw.id; if (!touched[p.index] && (p.b.some(b => b.pressed) || Math.hypot(p.x, p.y) > 0.5)) touched[p.index] = ++touches; }
+    for (const m of [seats, tags, woke, touched, seen, taps, ids, usedAt, pushed]) for (const k in m) if (!out.some(p => p.index === k && ids[k] === p.raw.id)) delete m[k];
+    for (const p of out) { ids[p.index] = p.raw.id; if (!(p.index in usedAt)) usedAt[p.index] = clock() - 0.001; if (!touched[p.index] && (p.b.some(b => b.pressed) || Math.hypot(p.x, p.y) > 0.5)) { touched[p.index] = ++touches; usedAt[p.index] = clock(); } }
     if (swapped === null) swapped = !!j.swapped;
     if (swapped !== !!j.swapped) { swapped = !!j.swapped; for (const m of [seats, seatMemo]) for (const k in m) m[k] = 1 - m[k]; }   // 'P1 ↔ P2 바꾸기'
     const t = clock(), late = Math.max(0, t - readAt - 1 / 60) / 2; readAt = t;   // 누른 때 = 지난번에 읽은 때와 지금의 가운데쯤
@@ -189,7 +191,8 @@
       p.id = p.raw.id; p.mapping = 'standard'; p.connected = true;
       p.axes = [p.x, p.y]; p.buttons = p.b;
       const was = seen[p.index], tap = taps[p.index] || (taps[p.index] = []);
-      seen[p.index] = p.b.map((b, i) => { if (b.pressed && was && !was[i]) tap[i] = P.edgeAt[i] = t - late; return b.pressed; });
+      seen[p.index] = p.b.map((b, i) => { if (b.pressed && was && !was[i]) tap[i] = P.edgeAt[i] = usedAt[p.index] = t - late; return b.pressed; });
+      const push = Math.hypot(p.x, p.y) > 0.5; if (push && !pushed[p.index]) usedAt[p.index] = t; pushed[p.index] = push;
     });
     return out;
   };
@@ -234,15 +237,25 @@
     if (!pads.length) return j ? joyText : P.tv ? `TV에 연결한 ${P.wakeText}.` : noneText;
     return (j ? `조이콘 ${j}개 · ` : '') + `${names} 연결됨 · 메뉴는 스틱이나 방향키로 골라요.`;
   };
+  // 그 사람이 쥔 패드. 둘 이상이면(혼자 하는데 둘 다 켜져 있음) 마지막에 쓴 것: 안내에 손에 쥔 패드의 글자가 나오게
+  const used = p => usedAt[p.index] || -9;
+  P.mine = player => P.live().filter(p => p.player === player).sort((a, b) => used(b) - used(a))[0] || null;
+  // 그 사람이 패드나 키보드를 마지막에 쓴 때 (조이콘은 내려놓고 그걸로 하는지: joycon.js laid). 키보드는 게임이 keyed로 알려 줌
+  P.usedAt = player => Object.keys(usedAt).reduce((m, k) => ((J().single ? 0 : seats[k]) === player ? Math.max(m, usedAt[k]) : m), keyAt[player]);
+  P.keyed = player => { if (!P.tv) keyAt[player] = clock(); };
   // 그 사람이 쥔 것에 맞는 말: 'joy' 몸짓 되는 조이콘 · 'pad' 패드 · 'key' 키보드
-  P.holding = player => (J().list.some(j => j.ok && j.player === player) ? 'joy' : P.live().some(p => p.player === player) ? 'pad' : 'key');
+  P.holding = function (player) {
+    const j = J(), t = P.usedAt(player), pad = P.mine(player);
+    if (j.list.some(x => x.ok && x.player === player && !(j.laid && j.laid(x, t)))) return 'joy';
+    return pad && used(pad) >= keyAt[player] ? 'pad' : 'key';
+  };
   // 버튼 이름으로 안내할 때: kind = 'joy' 몸짓 조이콘 · 'side' 가로로 쥔 조이콘이 패드로 보임 · 'pad' (btn(번호) = 적힌 글자) · 'key' 키보드 · '' 이름을 모름 (자리를 모르는 패드 · 직접 맞춘 패드 · TV에서 아무것도 안 쥠)
   const grips = [];   // 장면마다 물어봐도 되게 0.3초씩 기억
   P.grip = function (player, fresh) {
     const t = clock(), was = grips[player]; if (!fresh && was && t >= was.t && t - was.t < 0.3) return was;
-    const hold = P.holding(player), p = hold === 'pad' ? P.live().find(q => q.player === player) : null;
+    const hold = P.holding(player), p = hold === 'pad' ? P.mine(player) : null;
     const kind = !p ? (hold === 'key' && P.tv ? '' : hold) : p.joy ? 'side' : p.known && !P.tuned(p) ? 'pad' : '';
-    return (grips[player] = { t, kind, btn: i => P.btn(p, i) });
+    return (grips[player] = { t, kind, hold, pad: p, btn: i => P.btn(p, i) });
   };
   // 일시정지 화면의 버튼 안내 한 줄: rows = [[버튼, 하는 일] …] (글이면 그대로, 없으면 빈 줄도 안 만듦)
   P.keyLine = (player, rows) => (rows && rows.length ? `<p><b>P${player + 1}</b> ${typeof rows === 'string' ? rows : rows.map(([b, what]) => `<span><kbd>${b}</kbd> ${what}</span>`).join(' ')}</p>` : '');
@@ -253,7 +266,7 @@
   P.padHint = p => `${p.name}: 스틱으로 고르기 · ${P.okText(p)} 준비 · ${p.joy ? '아래' : P.btn(p, 1)} 뒤로`;   // 카드 한 줄에 들어가게 짧게
   // '아이 도움' 단추에 적는, 그 사람이 쥔 것으로 켜는 법 (key: 키보드 글자)
   P.helpKey = function (player, key) {
-    const hold = P.holding(player), p = P.live().find(p => p.player === player);
+    const hold = P.holding(player), p = P.mine(player);
     return hold === 'joy' ? '스틱 ▲▼' : hold === 'pad' ? (p.joy ? '위 버튼' : P.btn(p, 2)) : P.tv ? '' : key;
   };
   // 캐릭터 고르기 화면 안내 (조이콘이 하나도 없고 패드만 있으면 패드 방법으로)

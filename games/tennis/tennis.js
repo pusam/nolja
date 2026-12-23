@@ -431,8 +431,8 @@ const handSide = (pi, side) => side && settings.lefty[pi] ? (side === 'fh' ? 'bh
 
 // '휘둘러'요 · 휘둘러서 / 'A 버튼을 눌러'요 …: 그 사람이 쥔 것에 맞는 말
 function swingWord(pi) {
-  const hold = PADS.holding(pi);
-  return hold === 'joy' ? '휘둘러' : hold === 'pad' ? PADS.okText(PADS.live().find(p => p.player === pi)) + '을 눌러' : (pi === 0 ? 'S' : 'K') + ' 키를 눌러';
+  const { hold, pad } = PADS.grip(pi);
+  return hold === 'joy' ? '휘둘러' : pad ? PADS.okText(pad) + '을 눌러' : (pi === 0 ? 'S' : 'K') + ' 키를 눌러';
 }
 // 그 사람이 쥔 것으로 치는 법 [[버튼, 세기] …]. 조이콘은 휘두르니까 글로, 이름을 모르는 패드는 없음 (빈 목록)
 function howKeys(pi, fresh) {
@@ -441,7 +441,7 @@ function howKeys(pi, fresh) {
   if (kind === 'pad') return [[btn(0), '보통'], [btn(5), '세게'], [btn(4), '살살'], ...(PADS.tv ? [] : [[btn(1), '슬라이스']])];   // TV는 B 자리를 길게 누르면 앱이 꺼져서 뺌
   return kind === 'key' ? [['S', 'D', 'A', 'X'], ['K', 'L', 'J', ',']][pi].map((k, i) => [k, ['보통', '세게', '살살', '슬라이스'][i]]) : [];
 }
-const howLine = pi => PADS.holding(pi) === 'joy' ? '공이 오면 휘둘러요 · 세게 칠수록 빨라요' : howKeys(pi).map(k => k.join(' ')).join(' · ').replace(/ 버튼 /g, ' ');
+const howLine = pi => PADS.grip(pi).hold === 'joy' ? '공이 오면 휘둘러요 · 세게 칠수록 빨라요' : howKeys(pi).map(k => k.join(' ')).join(' · ').replace(/ 버튼 /g, ' ');
 // 조이콘 스윙은 휘두르기 시작한 순간 화면 속 라켓도 바로 움직이고, 실제로 돈 각도만큼 따라감
 const SWING_ARC = 150;   // 이만큼(도) 돌리면 화면 스윙이 끝까지 감
 function motionStart(pi, jc) {
@@ -776,9 +776,9 @@ function renderSelect() {
     $('seln' + i).textContent = CHARS[sel[i].idx].name;
     $('sels' + i).textContent = sel[i].ready ? '준비 완료!' : '고르는 중…';
     $('selc' + i).classList.toggle('rd', sel[i].ready);
-    const hold = PADS.holding(i), how = sel[i].ready && !cpu && howLine(i);   // 준비하고 기다리는 동안 치는 법을 익히게
+    const { hold, pad } = PADS.grip(i, true), how = sel[i].ready && !cpu && howLine(i);   // 준비하고 기다리는 동안 치는 법을 익히게
     $('selh' + i).textContent = how ? (hold === 'joy' ? how : '칠 때 버튼: ' + how) : cpu ? (PADS.tv ? 'CPU · ◀ ▶로 바꾸기' : 'CPU · 우클릭이나 ◀ ▶로 바꾸기') : hold === 'joy' ? '휘두르면 준비 · 스틱이나 Y·A(◀▶)로 고르기'
-      : hold === 'pad' ? PADS.padHint(PADS.live().find(p => p.player === i)) : PADS.keyHint(`키보드 ${i === 0 ? 'A·D로 고르고 S' : 'J·L로 고르고 K'} = 준비`);
+      : pad ? PADS.padHint(pad) : PADS.keyHint(`키보드 ${i === 0 ? 'A·D로 고르고 S' : 'J·L로 고르고 K'} = 준비`);
   }
   renderHelp();
   $('selMsg').textContent = selStartAt ? '둘 다 준비 완료! 곧 시작…' : (settings.mode === 'cpu' ? '준비되면 시작!' : '둘 다 준비되면 시작!');
@@ -914,7 +914,7 @@ window.addEventListener('keydown', e => {
     if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); selReady(0, true); selReady(1, true); return; }
     if (e.code in HELPKEYS) { toggleHelp(HELPKEYS[e.code]); return; }
     const m = SELKEYS[e.code];
-    if (m) { if (m[1]) selMove(m[0], m[1]); else selReady(m[0], !sel[m[0]].ready); }
+    if (m) { PADS.keyed(m[0]); if (m[1]) selMove(m[0], m[1]); else selReady(m[0], !sel[m[0]].ready); }
     return;
   }
   if (e.code === 'Escape') {
@@ -926,6 +926,7 @@ window.addEventListener('keydown', e => {
   if (!m) return;
   const [pi, pow, spin = null] = m;
   if (settings.mode === 'cpu' && pi === 1) return;
+  PADS.keyed(pi);
   flashInput(pi, pow, spin);
   emitSwing(pi, pow, realNow(), spin);
 });
@@ -999,9 +1000,8 @@ JC.on('change', () => renderSlots());
 // ============================================================
 function inputLabel(pi) {
   if (isCPU(pi)) return `실력 ${['쉬움', '보통', '어려움'][settings.cpuLevel]}`;
-  const j = JC.list.find(j => j.player === pi);
+  const { hold, pad } = PADS.grip(pi), j = hold === 'joy' && JC.list.find(j => j.ok && j.player === pi);
   if (j) return j.name;
-  const pad = PADS.live().find(p => p.player === pi);
   if (pad) return pad.name;
   return PADS.withKeys([], pi === 0 ? '키보드 A·S·D' : '키보드 J·K·L')[0];
 }
@@ -1845,7 +1845,8 @@ function prepFor(p, t) {
 //  팔은 라켓 쪽으로 뻗되 조금 아래로, 서브 토스·스매시를 기다릴 땐 머리 위로. 상체는 라켓이 옆으로 갈수록 그쪽으로 틂
 //  왼손잡이와, 카메라를 보고 선 화면(캐릭터 고르기·결과)은 거울처럼 좌우를 바꿈
 const LV = { A: { x: 0, y: 0, z: 0 }, W: { x: 0, y: 0, z: 0 } };
-const liveJoy = p => { if (isCPU(p.i)) return null; const mine = JC.list.filter(j => j.ok && j.q && j.player === p.i); return mine.includes(p.motionJc) ? p.motionJc : mine[0] || null; };
+//  내려놓고 패드·키보드로 치는 중이면 따라가지 않음 (팔이 굳어 있지 않게)
+const liveJoy = p => { if (isCPU(p.i)) return null; const mine = JC.list.filter(j => j.ok && j.q && j.player === p.i && !JC.laid(j, PADS.usedAt(p.i))); return mine.includes(p.motionJc) ? p.motionJc : mine[0] || null; };
 function trackFront(jc, dt) {
   let A = JC.tipWorld(jc, LV.A); const W = JC.rateWorld(jc, LV.W);
   if (Math.hypot(A.x, A.y) <= 0.35) A = JC.armWorld(jc, LV.A);   // 라켓을 곧게 세워 들고 있으면 팔뚝이 뻗은 쪽 (한 번 휘두르면 알게 됨)
