@@ -98,7 +98,7 @@
     if (moved.length > 40) moved.splice(0, 20);
   }
   function controllers() {
-    found = sources(); for (const seat of [0, 1]) card(seat, found.find(s => s.seat === seat));
+    found = sources(); for (const seat of [0, 1]) { const own = found.filter(s => s.seat === seat); card(seat, own.find(s => s.keys.some(k => k[1])) || own.find(s => s.id === cards[seat].id) || own[0]); }   // 한 자리에 둘이면 지금 누르는 것 (내려놓은 것만 보여서 고장 난 줄 알았음)
     for (const gp of pads.raw()) gp.buttons.forEach((b, i) => { if (b.pressed || b.value > 0.5) (facts.hit[gp.index] = facts.hit[gp.index] || {})[i] = 1; });
     const n = new Set(found.map(s => s.seat)).size, odd = found.some(s => !s.known);
     if (!n) row('rowPad', '', TV ? '아직 안 보여요. TV에 연결한 다음 버튼을 눌러 보세요.' : '아직 안 보여요. 키보드만으로도 할 수 있어요.');

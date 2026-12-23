@@ -169,7 +169,7 @@
     if (!L) return false;
     mouse = false;
     if (L.wait && L.wait()) return true;
-    if (f.back) return back(L, been ? '아래' : '', fast);   // 막 열었을 땐 조이콘은 아무 버튼이나 시작
+    if (f.back) return back(L, been || opts.pads ? '아래' : '', fast);   // 게임을 막 열었을 땐 조이콘은 아무 버튼이나 시작 (홈 · 점검 화면은 시작할 게 없어서 늘 뒤로)
     if (!f.ok) return false;
     if (cur) { press(); return true; }
     if (L.dialog) { L.el.close(); return true; }
