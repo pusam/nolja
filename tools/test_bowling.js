@@ -332,7 +332,16 @@ for (let g = 0; g < GAMES; g++) {
 }
 const avg = sums.map(s => s / GAMES);
 assert(avg[0] < avg[1] && avg[1] < avg[2], `평균: 쉬움 ${avg[0].toFixed(0)} < 보통 ${avg[1].toFixed(0)} < 어려움 ${avg[2].toFixed(0)}`);
-assert(avg[0] >= 60 && avg[0] <= 140 && avg[2] >= 150, '쉬움은 아이가 이길 만하게(60~140), 어려움은 150점 넘게');
+assert(avg[0] >= 50 && avg[0] <= 110 && avg[2] >= 150, '쉬움은 아이가 이길 만하게(50~110), 어려움은 150점 넘게');
+{ // 쉬움 CPU는 사람보다 앞서면 더 빗나가서 기다려 줌 (보통·어려움은 그대로)
+  const miss = (level, cpuF, meF) => {
+    startGame([{ cpu: -1 }, { cpu: level }], 10); G.players[0].frames = meF; G.players[1].frames = cpuF;
+    const a = []; for (let i = 0; i < 300; i++) a.push(BW.planCPU(G.players[1], 0).ang);
+    const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length);
+  };
+  const good = [[9, 0], [9, 0], [9, 0]], poor = [[3, 0], [2, 0], [4, 0]], r = [0, 1, 2].map(l => [miss(l, poor, good), miss(l, good, poor)]);
+  assert(r[0][1] > r[0][0] * 1.4 && [1, 2].every(l => Math.abs(r[l][1] / r[l][0] - 1) < 0.25), `쉬움 CPU는 앞서면 더 빗나가서 기다려 줌 (${r.map(x => x.map(v => v.toFixed(2)).join('→')).join(' · ')}°)`);
+}
 assert(G.stats.timeouts === 0, '공이 안 멈춰서 넘어간 적 없음');
 
 // ---------- 7. 조이콘 ----------

@@ -613,6 +613,11 @@ function solveAngle(x0, spin, v, tx) {   // 핀 줄(18.29m)에서 tx에 오도�
   for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (f(m) > 0) hi = m; else lo = m; }
   return (lo + hi) / 2;
 }
+// 쉬움은 사람보다 앞서면 더 빗나가서 기다려 줌 (0 = 지고 있음 ~ 1 = 10점 넘게 앞섬)
+function cpuAhead(p) {
+  const people = game.players.filter(q => q.cpu < 0);
+  return people.length ? clamp((totalOf(p) + 10 - Math.max(...people.map(q => totalOf(q)))) / 20, 0, 1) : 0;
+}
 function planCPU(p, t) {
   const lv = p.cpu >= 0 ? p.cpu : 2;
   const up = pins.filter(q => q.st === 'up'), fresh = up.length === 10;
@@ -630,7 +635,7 @@ function planCPU(p, t) {
     pow = [rand(0.25, 0.6), rand(0.5, 0.8), rand(0.7, 0.9)][lv];
     x0 = clamp(-tx * 0.6, -0.32, 0.32);   // 구석 핀은 반대쪽에서 비스듬히 (도랑에 덜 빠짐)
   }
-  let ang = solveAngle(x0, spin, speedOf(pow), tx) + gauss() * [0.95, 0.36, 0.08][lv];   // 핀 줄에서 쉬움 ±30cm · 보통 ±11cm · 어려움 ±2.6cm
+  let ang = solveAngle(x0, spin, speedOf(pow), tx) + gauss() * [1.3 + 1.3 * cpuAhead(p), 0.36, 0.08][lv];   // 핀 줄에서 쉬움 ±40cm(앞서면 ±80cm까지) · 보통 ±11cm · 어려움 ±2.6cm
   spin = clamp(spin + gauss() * [0.08, 0.04, 0.015][lv], -1, 1);   // 휘기·세기도 계획과 조금 다르게 (휘는 양이 달라짐)
   pow = clamp(pow + gauss() * [0.06, 0.04, 0.015][lv], 0, 1);
   return { x: x0, ang: clamp(ang, -3, 3), spin, pow, t0: t, at: t + (game.demo ? rand(1.0, 1.5) : rand(1.3, 2.1)), from: { x: p.x, ang: p.ang, spin: p.spin } };

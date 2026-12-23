@@ -127,6 +127,7 @@ function makePlayer(i) {
 }
 const players = [makePlayer(0), makePlayer(1)];
 const isCPU = i => game.demo || (game.forceCPU ? !!game.forceCPU[i] : (settings.mode === 'cpu' && i === 1));
+const EASY_WIDE = 1.3, easyFor = i => settings.mode === 'cpu' && settings.cpuLevel === 0 && !isCPU(i);   // CPU 쉬움과 할 때 사람이 맞히는 박자 폭
 const nameOf = i => charOf(i).name;
 const whoOf = i => (settings.chars[0] === settings.chars[1] ? slotLabel(i) : nameOf(i));   // 둘이 같은 캐릭터면 이름으로는 누군지 몰라서 P1·P2로
 const slotLabel = i => (!game.demo && settings.mode === 'cpu' && i === 1) ? 'CPU' : (i === 0 ? 'P1' : 'P2');
@@ -312,6 +313,7 @@ function computeIntercept(s) {
   const dist = Math.hypot(s.stand.x - r.x, s.stand.y - r.y);
   s.reachable = !s.out && s.netT == null && dist <= r.speed * Math.max(0, hit.t - now - REACT) + 0.35;
   s.W = clamp(0.26 - speed * 0.0076, 0.13, 0.23);   // 판정 창(±초): 빠른 공일수록 좁음 (speed = 타점에서 공의 수평 속도 m/s)
+  if (easyFor(s.receiver)) s.W = Math.max(s.W, Math.min(s.W * EASY_WIDE, s.bounces.length > 1 ? s.t0 + s.bounces[1].t - hit.t - 0.03 : 1));   // 쉬움은 넉넉하게 (두 번 튀기 전까지만)
   if (!s.out && s.netT == null) { r.tx = s.stand.x; r.ty = s.stand.y; }
 }
 
@@ -392,7 +394,9 @@ function scheduleCPU(s) {
   const r = s.receiver;
   if (!isCPU(r) || s.out || !s.reachable) return;
   const lv = game.demo ? 2 : settings.cpuLevel;
-  const sigma = [0.11, 0.075, 0.05][lv];
+  // 쉬움은 이기고 있으면 실수가 늘어서 아이를 기다려 줌
+  const lead = (game.games[r] - game.games[1 - r]) * 2 + game.points[r] - game.points[1 - r];
+  const sigma = [0.13 + clamp(lead, 0, 3) * 0.04, 0.075, 0.05][lv];
   let aim = 0;
   if (Math.random() < [0.25, 0.4, 0.55][lv]) aim = (Math.random() < 0.5 ? -1 : 1) * rand(0.35, 0.75) * s.W;   // 각도 노리기
   const at = s.hit.t + aim + gauss() * sigma;

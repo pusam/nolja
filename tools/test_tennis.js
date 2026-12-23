@@ -758,6 +758,37 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   ST.joycon.list.length = 0; ST.settings.chars = keep; ST.settings.mode = '2p'; ST.toMenu();
 }
 
+// 19) CPU 쉬움은 아이가 이길 만하게: 박자가 흔들리는 아이처럼 휘두르는 가상 선수로 여러 판
+{
+  const S = ST.settings, keep = { ...S };
+  let sd = 1; const R = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }, N = () => Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R());
+  const widths = {};   // 받는 사람마다 판정 창 (가장 넓은 것)
+  function match(level, seed) {
+    sd = seed; Object.assign(S, { mode: 'cpu', cpuLevel: level, gamesToWin: 1, latencyMs: 0, sideCheck: true }); ST.startMatch();
+    let seen = null, plan = null, at = 0, stage = ''; const t0 = now;
+    while (G.winner < 0 && now - t0 < 600) {
+      now += 1 / 60; const t = ST.T(), s = G.shot;
+      if (G.state === 'serve' && G.server === 0) {
+        if (stage !== G.serveStage) { stage = G.serveStage; at = stage === 'toss' ? G.toss.t0 + ST.TOSS.top + 0.03 + N() * 0.16 : t + 0.7 + R() * 0.5; }
+        if (t >= at) { ST.doSwing(0, 0.35 + R() * 0.55, t, null); at = t + 0.5; }
+      } else stage = '';
+      if (G.state === 'rally' && s && s !== seen) {
+        seen = s; const k = level + (s.receiver ? 'C' : 'P'); widths[k] = Math.max(widths[k] || 0, s.W);
+        plan = s.receiver || R() < 0.06 ? null : { at: s.hit.t + 0.03 + N() * 0.12, pow: 0.3 + R() * 0.6, spin: R() - 0.2, side: R() < 0.1 ? (s.side === 'bh' ? 'fh' : 'bh') : s.side };
+        if (s.W > 0.231 && s.bounces.length > 1 && s.hit.t + s.W > s.t0 + s.bounces[1].t) widths.late = true;
+      }
+      if (plan && G.shot === seen && t >= plan.at) { ST.doSwing(0, plan.pow, t, plan.spin, plan.side); plan = null; }
+      ST.update();
+    }
+    return G.winner === 0;
+  }
+  const wins = lv => { let n = 0; for (let i = 0; i < 10; i++) n += match(lv, 4000 + i * 77); return n; };
+  const easy = wins(0), normal = wins(1);
+  assert(easy >= 8 && normal <= 6, `쉬움은 박자가 흔들리는 아이도 대부분 이김, 보통은 만만치 않음 (10판 중 쉬움 ${easy} · 보통 ${normal})`);
+  assert(widths['0P'] > 0.24 && widths['0C'] <= 0.23 && widths['1P'] <= 0.23 && !widths.late, `쉬움에서만, 사람만 맞히는 박자가 넉넉함 · 공이 두 번 튀기 전까지만 (${['0P', '0C', '1P'].map(k => widths[k].toFixed(3)).join(' · ')})`);
+  Object.assign(S, keep); ST.toMenu();
+}
+
 // 16) 조이콘 자리 (가짜 WebHID): 하나가 끊겨도 남은 조이콘 자리는 그대로 · 못 열면 오류를 알려주고 목록에서 빠짐
 const finishChecks = () => {
   assert(errors.length === 0, '전체 예외 없음' + (errors[0] ? ' — ' + errors[0] : ''));

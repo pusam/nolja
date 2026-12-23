@@ -426,31 +426,36 @@ pads = []; JC.list.length = 0;
 // ---------- 12. 난이도 (아이 운전 흉내) ----------
 console.log('\n[12] 난이도');
 // 조이콘 기울기로 운전하는 아이: 0.3초 늦게 보고, 손이 흔들리고, 길 가운데 ±3m를 왔다갔다, 가끔 0.6초 딴짓
-function kidRace(level, seed, laps = 3) {
+//  withAdult: 둘이 달리기. P1은 일찍 보고 손이 덜 흔들리는 어른, P2가 아이
+function kidRace(level, seed, laps = 3, withAdult = false) {
   randomSeed = seed >>> 0; pilotSeed = (seed ^ 0x5bd1e995) >>> 0;
   KT.settings.cpuLevel = level; KT.settings.laps = laps; JC.list.length = 0;
-  const jc = { ok: true, player: 0, kind: 'R', accel: { x: 0, y: 0, z: 1 }, hold: 0, stick: { x: 2048, y: 2048 } };
-  startRace('1p'); JC.list.push(jc);
-  const me = KT.humanKart(0), hist = [], st = { wander: 0, wanderAt: 0, idle: 0, noise: 0 };
+  const kid = { lag: 18, shake: 0.9, wide: 6, dreamy: true }, adult = { lag: 9, shake: 0.35, wide: 3, dreamy: false };
+  startRace(withAdult ? '2p' : '1p');
+  const drivers = (withAdult ? [adult, kid] : [kid]).map((d, i) => Object.assign(d, { me: KT.humanKart(i), hist: [], wander: 0, wanderAt: 0, idle: 0, noise: 0, jc: { ok: true, player: i, kind: 'R', accel: { x: 0, y: 0, z: 1 }, hold: 0, stick: { x: 2048, y: 2048 } } }));
+  for (const d of drivers) JC.list.push(d.jc);
   let zaps = 0;
   run(300, () => {
     if (G.state === 'result') return false;
-    if (G.state !== 'race' || me.finished) return;
+    if (G.state !== 'race') return;
     for (const k of karts) if (k.human < 0 && k.item === 'zap') zaps++;
-    hist.push({ x: me.x, z: me.z, a: me.a, s: me.s, v: me.v }); if (hist.length > 18) hist.shift();
-    const seen = hist[0], t = KT.T();
-    if (t > st.wanderAt) { st.wander = (prand() - 0.5) * 6; st.wanderAt = t + 2 + prand() * 3; }
-    if (t > st.idle && prand() < 1 / 480) st.idle = t + 0.6;
-    if (t < st.idle) return;
-    const q = KT.trackPoint(seen.s + 9 + seen.v * 0.3, st.wander);
-    const err = wrapA(Math.atan2(q.x - seen.x, q.z - seen.z) - seen.a);
-    st.noise += ((prand() - 0.5) * 0.9 - st.noise) * 0.08;
-    const steer = Math.max(-1, Math.min(1, -err * 1.6 + st.noise)), ang = (3 + Math.abs(steer) * 25) * Math.sign(steer) * Math.PI / 180;
-    jc.accel = { x: -Math.sin(ang), y: 0, z: Math.cos(ang) };
-    jc.hold = me.item && prand() < 0.02 ? B.B : 0;
+    for (const d of drivers) {
+      const { me, hist } = d; if (me.finished) continue;
+      hist.push({ x: me.x, z: me.z, a: me.a, s: me.s, v: me.v }); if (hist.length > d.lag) hist.shift();
+      const seen = hist[0], t = KT.T();
+      if (t > d.wanderAt) { d.wander = (prand() - 0.5) * d.wide; d.wanderAt = t + 2 + prand() * 3; }
+      if (d.dreamy && t > d.idle && prand() < 1 / 480) d.idle = t + 0.6;
+      if (t < d.idle) continue;
+      const q = KT.trackPoint(seen.s + 9 + seen.v * 0.3, d.wander);
+      const err = wrapA(Math.atan2(q.x - seen.x, q.z - seen.z) - seen.a);
+      d.noise += ((prand() - 0.5) * d.shake - d.noise) * 0.08;
+      const steer = Math.max(-1, Math.min(1, -err * 1.6 + d.noise)), ang = (3 + Math.abs(steer) * 25) * Math.sign(steer) * Math.PI / 180;
+      d.jc.accel = { x: -Math.sin(ang), y: 0, z: Math.cos(ang) };
+      d.jc.hold = me.item && prand() < 0.02 ? B.B : 0;
+    }
   });
   JC.list.length = 0;
-  return { place: me.place, zaps };
+  return { place: kid.me.place, adult: adult.me ? adult.me.place : 0, zaps };
 }
 const easy = [kidRace(0, 1000), kidRace(0, 1077), kidRace(0, 1154)], hard = [1026, 1103, 1180, 1257, 1334].map(seed => kidRace(2, seed));   // 어려움은 운에 덜 휘둘리게 다섯 판
 const avgPlace = rs => rs.reduce((a, r) => a + r.place, 0) / rs.length;
@@ -464,6 +469,12 @@ assert(avgPlace(hard) >= 2.5 && hard.filter(r => r.place === 1).length <= 1, `�
   placeK(cpuK, 20, -4, 15); placeK(meK, 20, 4, 15); cpuK.boostT = meK.boostT = 2; run(1.2);
   assert(cpuK.v < meK.v - 3, `CPU 부스트도 실력만큼만 빨라짐 (쉬움 CPU ${cpuK.v.toFixed(1)} · 사람 ${meK.v.toFixed(1)}m/s)`);
   G.only = null; KT.settings.cpuLevel = 1;
+}
+
+{ // 부모와 아이가 둘이: 느린 아이도 CPU 넷에게 모두 밀리지 않음
+  const keep = [randomSeed, pilotSeed], two = [[0, 3000, 2], [1, 3097, 2], [9, 3873, 1]].map(([course, seed, laps]) => { Object.assign(KT.settings, { course }); KT.toMenu(); return kidRace(0, seed, laps, true); });
+  assert(avgPlace(two) <= 3 && two.every(r => r.place < 6 && r.adult <= 2), `쉬움에서 어른과 아이가 둘이 달리면 아이는 어른 바로 다음쯤 (아이 ${two.map(r => r.place).join(',')}등 · 어른 ${two.map(r => r.adult).join(',')}등)`);
+  Object.assign(KT.settings, { course: 0, laps: 3, cpuLevel: 1 }); KT.toMenu(); [randomSeed, pilotSeed] = keep;
 }
 
 // ---------- 13. 새 손맛: 드리프트 3단계 · 슬립스트림 · 새 아이템 · 시간 제한 · 바퀴 ----------
@@ -1939,6 +1950,10 @@ console.log('\n[29] 쉬움·보통 난이도');
   KT.settings.cpuLevel = 0; startRace('1p'); skipCountdown();
   const c0 = karts.filter(k => k.human < 0), slow = d => { placeK(KT.humanKart(0), 200, 0, 20); for (const k of c0) placeK(k, 200 + d, 0, 20); for (const k of karts) k.lap = 2; run(1 / 60); return Math.max(...c0.map(k => k.speedMul / k.ai.base)); };
   assert(slow(20) < 0.93 && slow(90) < 0.72, '쉬움: CPU가 앞서면 바로 늦춰서 기다려 줌 (걸림돌에 걸려도 따라잡게)');
+  // 둘이 멀리 떨어져 달리면: 느린 사람 바로 앞의 CPU 가운데 쉬움은 넷 다, 보통은 둘만 기다려 줌 (나머지 둘은 앞선 사람을 쫓아감) · 어려움은 앞선 사람만 봄
+  const eased = level => { KT.settings.cpuLevel = level; startRace('2p'); skipCountdown(); const cs = karts.filter(k => k.human < 0); placeK(KT.humanKart(0), 420, 0, 20); placeK(KT.humanKart(1), 120, 0, 20); for (const k of cs) placeK(k, 150, 0, 20); for (const k of karts) k.lap = 2; run(1 / 60); return cs.filter(k => k.speedMul < k.ai.base).length; };
+  const e2 = [0, 1, 2].map(eased);
+  assert(e2.join() === '4,2,0', `둘이 할 때는 느린 사람도 기다려 줌 (기다리는 CPU: 쉬움 ${e2[0]} · 보통 ${e2[1]} · 어려움 ${e2[2]})`);
   KT.settings.cpuLevel = 1; KT.toMenu();
 }
 

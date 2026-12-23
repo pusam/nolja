@@ -729,6 +729,8 @@ const CPU_CATCHUP = [0.04, 0.08, 0.1];   // 사람보다 많이 뒤처진 CPU가
 //  쉬움: 앞서자마자 많이 늦춰서, 아이가 걸림돌에 걸려도 다시 따라잡음 (안 그러면 유령 저택·용암 성에서 가끔 꼴찌)
 //  보통: CPU마다 달라서 아이 앞뒤로 흩어져 달림 (똑같이 두면 지름길과 안쪽 길을 타는 다섯이 바로 앞에 뭉쳐 있다가 한꺼번에 먼저 들어가서, 평균 빠르기는 아이가 앞서는데도 늘 5~6등이었음)
 const CPU_HOLD = [[0, 0, 0, 0, 0], [-90, -50, -15, 20, 60], [50, 50, 50, 50, 50]], CPU_EASE = [[200, 0.3], [180, 0.3], [500, 0.12]];
+//  둘이 할 때(CPU 넷): 쉬움은 모두 느린 사람 조금 뒤에서, 보통은 둘은 느린 사람 · 둘은 빠른 사람 곁에서 달림. 앞선 사람만 보고 기다리면 부모와 아이처럼 차이가 날 때 느린 쪽이 늘 4~6등
+const CPU_HOLD2 = [[-60, -45, -30, -15], [-90, -30, -40, 30]];
 const karts = [];
 // traps: 물방울 함정 · 가짜 상자 · 바리케이드 (kind). pows: 떨어지기를 기다리는 쿵 블록 · horns: 나팔 고리 (그리기용)
 const boxes = [], shots = [], traps = [], balls = [], rockets = [], tornados = [], snowballs = [], bombs = [], ufos = [], boomerangs = [], waters = [], pows = [], horns = [];
@@ -772,7 +774,10 @@ function setupRace(demo) {
     k.speedMul = k.ai.base = k.human >= 0 ? 1 : demo ? 0.94 + rand(-0.03, 0.03) : CPU_SPEED[settings.cpuLevel] + rand(-0.015, 0.015);   // CPU마다 조금씩 다른 빠르기 (고무줄은 이 값에 곱함)
     karts.push(k);
   });
-  karts.filter(k => k.human < 0).sort((a, b) => a.ai.base - b.ai.base).forEach((k, i) => { k.ai.hold = CPU_HOLD[settings.cpuLevel][i]; });   // 타고난 빠르기가 느린 CPU부터 뒤쪽 자리
+  const pair = humans > 1 && CPU_HOLD2[settings.cpuLevel];
+  karts.filter(k => k.human < 0).sort((a, b) => a.ai.base - b.ai.base).forEach((k, i) => {   // 타고난 빠르기가 느린 CPU부터 뒤쪽 자리
+    k.ai.hold = (pair || CPU_HOLD[settings.cpuLevel])[i]; k.ai.slow = !!pair && (settings.cpuLevel === 0 || i < 2);
+  });
   game.laps = demo ? Infinity : settings.laps;
   game.finishOrder = []; game.msg = [null, null]; game.hitCam = [null, null]; game.resultAt = 0; game.cutoffAt = 0;
   boxes.length = 0;
@@ -1999,7 +2004,7 @@ function rubberBand() {
   for (const k of karts) {
     if (k.human >= 0) continue;
     let rb = 1;
-    const lead = k.prog - best - k.ai.hold, [per, most] = CPU_EASE[settings.cpuLevel];
+    const lead = k.prog - (k.ai.slow ? worst : best) - k.ai.hold, [per, most] = CPU_EASE[settings.cpuLevel];
     if (lead > 0) rb = 1 - Math.min(most, lead / per);
     else if (k.prog < worst - 50) rb = 1 + Math.min(CPU_CATCHUP[settings.cpuLevel], (worst - 50 - k.prog) / 400);
     k.speedMul = k.ai.base * rb;
