@@ -623,7 +623,7 @@ function finishMatch(w) {
   $('resTitle').textContent = `${whoOf(w)} 승리! 🏆`;
   $('resHint').textContent = `${PADS.goText()} = 다시 하기`;
   $('resTitle').style.color = COLORS[w];
-  $('resBody').innerHTML = `${slotLabel(0)} ${nameOf(0)} ${game.games[0]} : ${game.games[1]} ${nameOf(1)} ${slotLabel(1)}<br>최장 랠리 ${game.longest}회 · 나이스 샷 ${game.nice[0]} / ${game.nice[1]}`;
+  $('resBody').innerHTML = `${slotLabel(0)} ${nameOf(0)} ${game.games[0]} : ${game.games[1]} ${nameOf(1)} ${slotLabel(1)}<br>최장 랠리 ${game.longest}회 · 나이스 샷 ${game.nice[0]} / ${game.nice[1]}${settings.mode === '2p' ? N.versus('tennis', w) : ''}`;
   $('result').classList.remove('hidden');
   sfx.cheer(2.2); A.jingle(true); snd.holdUntil = T() + 3.2;   // 축하 음악이 끝나면 다시 배경 음악
   umpire(`게임 셋, ${whoOf(w)} 승리`);

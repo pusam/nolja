@@ -214,6 +214,8 @@
 .far .result-panel .big { margin: 6px 0 12px; font-size: 36px; }
 .far .result-panel .sub { font-size: 20px; line-height: 1.6; }
 .far .result-panel .modal-actions { margin-top: 16px; }
+.far .versus { margin-top: 10px; padding: 3px 18px; font-size: 17px; }
+.far .versus b { font-size: 22px; }
 .far .result-hint { margin-top: 12px; font-size: 17px; line-height: 1.5; }
 .far .result-trophy { margin: -4px 0 10px; }
 .far .result-trophy span { font-size: 18px; }

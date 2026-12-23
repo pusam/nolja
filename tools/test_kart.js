@@ -2097,6 +2097,19 @@ console.log('\n[33] 버튼 안내: 그 사람이 쥔 것에 맞게');
   pads = []; run(0.4); KT.toMenu();
 }
 
+// ---------- 34. 오늘 둘의 대결 ----------
+console.log('\n[34] 오늘 둘의 대결');
+{
+  const S = KT.settings, GP = KT.gp, count = () => (/P1<\/span> <b>(\d+) : (\d+)<\/b>/.exec(el('resBody').innerHTML) || []).slice(1).map(Number);
+  const race = (first, set) => { KT.toMenu(); KT.openSelect(); KT.selReady(0, true); KT.selReady(1, true); run(20, () => { if (G.state === 'race') return false; }); if (set) set(); KT.finishKart(KT.humanKart(first)); KT.finishKart(KT.humanKart(1 - first)); run(20, () => { if (G.state === 'result') return false; }); return count(); };
+  Object.assign(S, { mode: '2p', course: 0, laps: 2, cpuLevel: 1, help: [false, false], random: false, gp: 0, autoGas: true });
+  const a = race(0), b = race(1); assert(a.length === 2 && b[0] === a[0] && b[1] === a[1] + 1, `둘 중 앞선 사람에게 한 판 (${a.join(':')} → ${b.join(':')})`);
+  S.gp = 1; const mid = race(0), last = race(0, () => { GP.race = 3; GP.scored = 2; GP.pts = [0, 26, 1, 1, 1, 1].map((v, i) => (karts[i].human === 1 ? 26 : 1)); });
+  assert(!mid.length && last[0] === b[0] && last[1] === b[1] + 1, `그랑프리는 네 코스가 다 끝나야 한 판, 종합 순위로 (중간엔 안 나옴 · ${last.join(':')})`);
+  S.gp = 0; S.mode = '1p'; KT.toMenu(); KT.openSelect(); KT.selReady(0, true); run(20, () => { if (G.state === 'race') return false; }); KT.finishKart(KT.humanKart(0)); run(20, () => { if (G.state === 'result') return false; });
+  assert(G.state === 'result' && !count().length, '혼자 하면 안 나옴'); S.mode = '2p'; KT.toMenu();
+}
+
 assert(draw.nan === 0, 'HUD 그리기에 NaN 없음' + (draw.nan ? ' (' + draw.nanAt + ')' : ''));
 assert(audioLog.bad.length === 0, '소리 값·시간이 모두 정상' + (audioLog.bad.length ? ': ' + audioLog.bad.slice(0, 3).join(', ') : ''));
 assert(errors.length === 0, '전체 예외 없음' + (errors.length ? ': ' + errors[0] : ''));

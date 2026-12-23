@@ -8,6 +8,7 @@
  *   quality      그래픽 단계 auto · high · mid · low · lowest · 2d
  *   swapped      조이콘 P1 ↔ P2 바꿈 여부
  *   sound        소리 크기 { music, sfx, crowd } (0~1, shared/audio.js)
+ *   versus       오늘 둘의 대결 { day, wins: { 게임: [P1이 이긴 판, P2가 이긴 판] } }
  * 게임 전용 설정은 '게임이름.키' 형식으로 저장 (예: tennis.mode)
  * ============================================================ */
 (function () {
@@ -40,5 +41,17 @@
     if (!(p.sensitivity >= 0.6 && p.sensitivity <= 1.6)) p.sensitivity = 1;
     if (!(p.latencyMs >= 0 && p.latencyMs <= 200)) p.latencyMs = 50;
     return p;
+  };
+
+  // 오늘 둘이 몇 판씩 이겼나: 두 사람이 붙은 판이 끝날 때 한 번 부르면 결과 화면에 넣을 한 줄을 돌려줌. winner 0 = P1 · 1 = P2 · -1 = 비김
+  //  밤늦게 놀다 자정을 넘겨도 이어지게 새벽 5시에 새로 셈
+  let today = null;   // 저장이 막힌 브라우저에서도 페이지를 떠날 때까지는 셈
+  N.versus = function (game, winner) {
+    const day = new Date(Date.now() - 5 * 3600000).toDateString(), kept = N.store.get('versus', today);
+    today = kept && kept.day === day && kept.wins && typeof kept.wins === 'object' ? kept : { day, wins: {} };
+    const w = [0, 1].map(i => Math.max(0, Math.floor((today.wins[game] || [])[i]) || 0));
+    if (winner === 0 || winner === 1) w[winner]++;
+    today.wins[game] = w; N.store.set('versus', today);
+    return `<p class="versus">오늘 둘의 대결 <span class="badge b1">P1</span> <b>${w[0]} : ${w[1]}</b> <span class="badge b2">P2</span></p>`;
   };
 })();

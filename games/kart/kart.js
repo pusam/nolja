@@ -2438,11 +2438,11 @@ function showResult() {
       eyebrow = `${gpCup().en} · RACE ${gp.race + 1} / ${gpCourses().length}`;
       title = `${who(best)}${best.place}등${best.finished ? ' 골인' : ''}! +${GP_POINTS[best.place - 1]}점`;
     }
-    body = gpTable(st);
+    body = gpTable(st) + (two && gpLast() ? N.versus('kart', bestG.human) : '');   // 그랑프리는 네 코스를 다 달려야 한 판
   } else {
     if (two) title = best.place === 1 ? `${tagOf(best)} ${nameOf(best)} 우승!` : `${tagOf(best)} ${nameOf(best)} 승리! · ${best.place}등`;   // 둘 중 앞선 사람
     else title = best && best.place === 1 ? '1등! 우승이에요!' : best ? (best.finished ? `${best.place}등으로 골인!` : `시간 끝! ${best.place}등이에요`) : '레이스 끝!';
-    body = '<ol class="result-list">' + order.map(k => `<li class="${k.human >= 0 ? 'me p' + (k.human + 1) : ''}"><b>${k.place}등</b><span class="who">${nameOf(k)}</span><span class="tag">${tagOf(k)}</span><span class="time">${k.finished ? fmtTime(k.finishT) : '—'}</span></li>`).join('') + '</ol>';
+    body = '<ol class="result-list">' + order.map(k => `<li class="${k.human >= 0 ? 'me p' + (k.human + 1) : ''}"><b>${k.place}등</b><span class="who">${nameOf(k)}</span><span class="tag">${tagOf(k)}</span><span class="time">${k.finished ? fmtTime(k.finishT) : '—'}</span></li>`).join('') + '</ol>' + (two ? N.versus('kart', best.human) : '');
   }
   // 기록: 새 기록이면 축하하고, 아니면 이 코스 최고 기록을 다음 목표로 보여 줌
   const recs = [];

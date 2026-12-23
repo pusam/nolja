@@ -797,4 +797,14 @@ BW.autoStep(31);
 assert(BW.gfx.locked && BW.gfx.level === 'mid', '낮춰도 그대로면 원래대로 되돌리고 고정');
 BW.settings.quality = 'mid';
 
+// ---------- 14. 오늘 둘의 대결 ----------
+console.log('\n[14] 오늘 둘의 대결');
+{
+  const S = BW.settings, count = () => (/P1<\/span> <b>(\d+) : (\d+)<\/b>/.exec(el('resBody').innerHTML) || []).slice(1).map(Number);
+  const play = (mode, n, frames) => { Object.assign(S, { mode, count: n, frames: 3 }); BW.toMenu(); BW.openSelect(); run(0.1, null, false); for (let i = 0; i < n; i++) BW.selReady(); for (let i = 0; i < 40 && G.state === 'select'; i++) run(0.1, null, false); G.players.forEach((p, i) => { p.frames = frames[i].map(f => f.slice()); }); G.state = 'end'; G.stateT = BW.T() - 9; G.resultShown = false; G.winner = 0; G.tie = false; run(0.3, null, false); return count(); };
+  const good = [[10], [9, 1], [9, 0]], poor = [[3, 4], [8, 1], [6, 2]], a = play('family', 2, [good, poor]), b = play('family', 2, [poor, good]), c = play('family', 2, [good, good]);
+  assert(a.length === 2 && b[0] === a[0] && b[1] === a[1] + 1 && c.join() === b.join(), `점수가 높은 사람에게 한 판, 똑같으면 그대로 (${a.join(':')} → ${b.join(':')} → ${c.join(':')})`);
+  assert(!play('family', 3, [good, poor, poor]).length && !play('family', 1, [good]).length, '셋이 하거나 혼자 하면 안 나옴'); BW.toMenu();
+}
+
 console.log('\n' + (process.exitCode ? '실패한 검사가 있어요' : '모두 통과'));

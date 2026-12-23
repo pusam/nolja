@@ -1079,6 +1079,23 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   assert(['select', 'serve', 'rally', 'pointEnd', 'fault', '결과', '시범 rally'].every(k => seen[k] > 0) && sceneFinite().bad === 0, `막 누르기가 모든 화면을 거침 (${Object.entries(seen).map(([k, v]) => `${k} ${v}`).join(' · ')})`);
 }
 
+// 21) 오늘 둘의 대결 (shared/store.js): 둘이 붙은 판만 세고, 새벽 5시에 새로 셈
+{
+  const N = sandbox.Nolja, S = ST.settings, keep = { ...S }, get = N.store.get, count = t => (/P1<\/span> <b>(\d+) : (\d+)<\/b>/.exec(t) || []).slice(1).join(':');
+  let clock = new Date(2026, 11, 24, 20, 0).getTime();
+  sandbox.Date = class extends Date { constructor(...a) { super(...(a.length ? a : [clock])); } static now() { return clock; } };
+  const finish = w => { ST.startMatch(); step(0.2, { render: false }); G.games = w ? [0, 1] : [1, 0]; G.gameWon = w; G.state = 'pointEnd'; G.stateT = ST.T() - 9; for (let i = 0; i < 40 && G.state !== 'matchEnd'; i++) step(0.1, { render: false }); return el('resBody').innerHTML; };
+  Object.assign(S, { mode: '2p', gamesToWin: 1 }); const a = finish(0), b = finish(1), c = finish(1);
+  assert(count(a) === '1:0' && count(b) === '1:1' && count(c) === '1:2' && /최장 랠리/.test(c), `둘이 하면 결과에 오늘 몇 판씩 이겼나 (${count(a)} → ${count(b)} → ${count(c)})`);
+  S.mode = 'cpu'; assert(!/versus/.test(finish(0)), 'CPU와 하면 안 나옴'); S.mode = '2p';
+  assert(count(N.versus('kart', 1)) === '0:1' && count(N.versus('tennis', -1)) === '1:2', '게임마다 따로 세고, 비기면 그대로');
+  clock = new Date(2026, 11, 25, 1, 30).getTime(); const late = count(N.versus('tennis', 0)); clock = new Date(2026, 11, 25, 5, 10).getTime(); const morning = count(N.versus('tennis', 0));
+  assert(late === '2:2' && morning === '1:0', `자정을 넘겨도 이어지고 아침이면 새로 (밤 1시 반 ${late} · 새벽 5시 10분 ${morning})`);
+  const day = new Date(clock - 5 * 3600000).toDateString(), odd = ['글', 3, {}, { day }, { day, wins: '글' }, { day, wins: { tennis: '글' } }, { day, wins: { tennis: [-3, null] } }, { day, wins: { tennis: { 0: 'x' } } }].map(v => { N.store.get = () => v; return count(N.versus('tennis', 1)); }); N.store.get = get;
+  assert(odd.every(v => v === '0:1'), `저장된 값이 이상하면 처음부터 (${[...new Set(odd)].join(' ')})`);
+  delete sandbox.Date; Object.assign(S, keep); ST.toMenu(); step(0.2, { render: false });
+}
+
 // 16) 조이콘 자리 (가짜 WebHID): 하나가 끊겨도 남은 조이콘 자리는 그대로 · 못 열면 오류를 알려주고 목록에서 빠짐
 const finishChecks = () => {
   assert(errors.length === 0, '전체 예외 없음' + (errors[0] ? ' — ' + errors[0] : ''));

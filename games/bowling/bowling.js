@@ -595,12 +595,13 @@ function showResult() {
     const prev = saveRecord(r.p, r.score);
     if (prev >= 0 && !record) record = `${labelOf(r.p)} ${nameOf(r.p)} 최고 기록! ${r.score}점${prev ? ` (전: ${prev}점)` : ''}`;
   }
+  const duel = humans.length === 2 ? totalOf(humans[0]) - totalOf(humans[1]) : 0;   // 사람 둘이서 친 판 (CPU가 같이 쳐도)
   $('resEyebrow').textContent = `${game.F}프레임 끝!`;
   $('resTitle').textContent = title;
   $('resHint').textContent = `${PADS.goText()} = 다시 하기`;
   $('resRecord').textContent = record;
   $('resRecord').classList.toggle('hidden', !record);
-  $('resBody').innerHTML = `<ol class="bw-rank${rows.length > 2 ? ' pair' : ''}">${rows.map((r, k) => `<li${k === 0 && !game.tie ? ' class="win"' : ''}><span class="badge" style="background:${r.p.color}">${labelOf(r.p)}</span><b>${nameOf(r.p)}</b><strong>${r.score}점</strong><span>스트라이크 ${r.p.strikes} · 스페어 ${r.p.spares}</span></li>`).join('')}</ol>`;
+  $('resBody').innerHTML = `<ol class="bw-rank${rows.length > 2 ? ' pair' : ''}">${rows.map((r, k) => `<li${k === 0 && !game.tie ? ' class="win"' : ''}><span class="badge" style="background:${r.p.color}">${labelOf(r.p)}</span><b>${nameOf(r.p)}</b><strong>${r.score}점</strong><span>스트라이크 ${r.p.strikes} · 스페어 ${r.p.spares}</span></li>`).join('')}</ol>${humans.length === 2 ? N.versus('bowling', duel > 0 ? 0 : duel < 0 ? 1 : -1) : ''}`;
   $('result').classList.remove('hidden');
 }
 function showMsg(text, color = '#fff', sub = '', big = false) { game.msg = { text, color, sub, big, t: T() }; }
