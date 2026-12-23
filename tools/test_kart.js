@@ -520,6 +520,11 @@ KT.settings.cpuLevel = 1; startRace('1p'); skipCountdown();
   assert(shown > 0 && !p2.finished && KT.humanKart(0).finished, `안 움직이는 사람이 있어도 시간 제한으로 결과 (${(shown / 60).toFixed(0)}초)`);
   assert(karts.filter(k => k.human >= 0).every(k => k.place >= 1), '안 들어온 사람도 지금 자리로 등수');
   G.only = null; G.forceCPU = null;
+  // 열심히 달려오는 사람은 들어올 만큼 기다려 줌 (큰 코스 3바퀴에서 아이가 1분쯤 늦어도 골인), 멈춰 있거나 아주 멀면 45초
+  const limit = (behind, took) => { startRace('2p'); skipCountdown(); G.goT = KT.T() - took; KT.humanKart(1).prog = KT.L * G.laps * (1 - behind); KT.finishKart(KT.humanKart(0)); return G.cutoffAt - KT.T(); };
+  const w = [limit(0.19, 260), limit(0.05, 260), limit(0.999, 260), limit(0.6, 260)].map(v => Math.round(v));
+  assert(w[0] > 75 && w[0] < 90 && w.slice(1).every(v => v === 45), `시간 제한: 1분쯤 늦게 달려오면 ${w[0]}초, 거의 다 왔거나 · 멈춰 있거나 · 아주 멀면 ${w.slice(1).join('·')}초`);
+  KT.toMenu();
 }
 {
   // 바퀴: 보이는 카트마다 4개, 굴러감

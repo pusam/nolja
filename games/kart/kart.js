@@ -1303,7 +1303,13 @@ function finishKart(k) {
   if (karts.every(o => o.human < 0 || o.finished)) { game.state = 'finish'; game.resultAt = T() + 3.2; snd.holdUntil = T() + 6.5; game.cutoffAt = 0; return; }
   // 아직 안 들어온 사람이 있으면 시간 제한: 먼저 들어온 사람 뒤 45초, CPU가 다 들어오면 60초 (멈춰 있거나 한참 늦어도 경기가 끝나게)
   const limit = k.human >= 0 ? 45 : karts.every(o => o.human >= 0 || o.finished) ? 60 : 0;
-  if (limit) game.cutoffAt = Math.min(game.cutoffAt || Infinity, T() + limit);
+  if (limit) game.cutoffAt = Math.min(game.cutoffAt || Infinity, T() + Math.max(limit, waitFor()));
+}
+// 남은 사람이 지금까지 달려온 빠르기로 들어올 때까지 걸릴 시간(초, 넉넉하게). 2분 반을 넘으면(멈춰 있거나 아주 멀면) 0
+//  큰 코스를 3바퀴 돌면 아이가 어른보다 1분쯤 늦는데, 45초로 자르면 늘 골인 직전에 끝남
+function waitFor() {
+  const run = T() - game.goT, late = karts.filter(o => o.human >= 0 && !o.finished).map(o => (L * game.laps - o.prog) / Math.max(0.1, o.prog / run) * 1.2 + 10).filter(s => s <= 150);
+  return Math.max(0, ...late);
 }
 // 시간 제한이 끝나면 안 들어온 사람은 지금 자리 그대로 결과로
 function cutoff() {
