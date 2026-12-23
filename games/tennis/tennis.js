@@ -46,12 +46,13 @@ const settings = {
   lefty: S.get('tennis.lefty', [false, false]),   // P1·P2 왼손잡이: 조이콘 포핸드·백핸드 방향을 반대로 봄
   sideCheck: S.get('tennis.sideCheck', true),    // 끄면 반대쪽으로 휘둘러도 제대로 맞음 (아이들과 할 때)
   voice: S.get('tennis.voice', true),            // 심판 목소리 (점수·아웃·폴트 부르기)
+  help: S.get('tennis.help', [false, false]),    // P1·P2 아이 도움 (볼링의 범퍼처럼 사람마다 켬)
 };
 const KEYS = { mode: 'tennis.mode', cpuLevel: 'tennis.cpuLevel', gamesToWin: 'tennis.gamesToWin', guide: 'tennis.guide',
   sensitivity: 'sensitivity', latencyMs: 'latencyMs', quality: 'quality', chars: 'chars', lefty: 'tennis.lefty',
-  sideCheck: 'tennis.sideCheck', voice: 'tennis.voice' };
+  sideCheck: 'tennis.sideCheck', voice: 'tennis.voice', help: 'tennis.help' };
 if (!Array.isArray(settings.chars) || settings.chars.length !== 2 || settings.chars.some(k => !Number.isInteger(k) || k < 0 || k >= CHARS.length)) settings.chars = [0, 1];
-settings.lefty = Array.isArray(settings.lefty) && settings.lefty.length === 2 ? settings.lefty.map(v => !!v) : [false, false];
+for (const k of ['lefty', 'help']) settings[k] = Array.isArray(settings[k]) && settings[k].length === 2 ? settings[k].map(v => !!v) : [false, false];
 if (settings.mode !== '2p' && settings.mode !== 'cpu') settings.mode = '2p';
 if (![0, 1, 2].includes(settings.cpuLevel)) settings.cpuLevel = 1;
 if (![1, 2, 3].includes(settings.gamesToWin)) settings.gamesToWin = 2;
@@ -127,7 +128,10 @@ function makePlayer(i) {
 }
 const players = [makePlayer(0), makePlayer(1)];
 const isCPU = i => game.demo || (game.forceCPU ? !!game.forceCPU[i] : (settings.mode === 'cpu' && i === 1));
-const EASY_WIDE = 1.3, easyFor = i => settings.mode === 'cpu' && settings.cpuLevel === 0 && !isCPU(i);   // CPU 쉬움과 할 때 사람이 맞히는 박자 폭
+// 아이 도움을 켠 사람: 공이 천천히 오고, 맞히는 박자를 넉넉하게 보고, 반대쪽으로 휘두르거나 서브 박자가 조금 어긋나도 제대로 맞음. CPU 쉬움과 할 땐 박자만 조금 넉넉하게
+const HELP = { wide: 1.7, slow: 1.5, high: 1.4 }, EASY_WIDE = 1.3, helped = i => settings.help[i] && !isCPU(i);
+const flightTo = (i, sec) => helped(i) ? Math.max(sec, Math.min(sec * HELP.slow, 1.7)) : sec;   // 도움을 켠 사람에게 가는 공 (로브보다 높이 뜨지는 않게)
+const wideFor = i => helped(i) ? HELP.wide : settings.mode === 'cpu' && settings.cpuLevel === 0 && !isCPU(i) ? EASY_WIDE : 1;
 const nameOf = i => charOf(i).name;
 const whoOf = i => (settings.chars[0] === settings.chars[1] ? slotLabel(i) : nameOf(i));   // 둘이 같은 캐릭터면 이름으로는 누군지 몰라서 P1·P2로
 const slotLabel = i => (!game.demo && settings.mode === 'cpu' && i === 1) ? 'CPU' : (i === 0 ? 'P1' : 'P2');
@@ -299,7 +303,8 @@ function computeIntercept(s) {
     let ia = i1;
     for (let i = i1 + 1; i < i2; i++) if (P[3 * i + 2] > P[3 * ia + 2]) ia = i;
     let ih = ia;
-    if (P[3 * ia + 2] > 1.05) while (ih < i2 - 1 && P[3 * ih + 2] > 1.0) ih++;
+    const low = helped(s.receiver) ? HELP.high : 1;   // 아이 도움: 높이 튀는 공을 조금 일찍 (두 번 튀기까지 남는 박자가 길어짐)
+    if (P[3 * ia + 2] > low + 0.05) while (ih < i2 - 1 && P[3 * ih + 2] > low) ih++;
     const lim = BACK_LIMIT[s.receiver], deep = i => (s.receiver === 0 ? P[3 * i + 1] < lim : P[3 * i + 1] > lim);
     if (deep(ih)) { let i = i1; while (i < ih && !deep(i)) i++; ih = i; }
     ih = Math.min(s.n, Math.max(ih, i1 + Math.round(0.08 / dt)));
@@ -313,7 +318,7 @@ function computeIntercept(s) {
   const dist = Math.hypot(s.stand.x - r.x, s.stand.y - r.y);
   s.reachable = !s.out && s.netT == null && dist <= r.speed * Math.max(0, hit.t - now - REACT) + 0.35;
   s.W = clamp(0.26 - speed * 0.0076, 0.13, 0.23);   // 판정 창(±초): 빠른 공일수록 좁음 (speed = 타점에서 공의 수평 속도 m/s)
-  if (easyFor(s.receiver)) s.W = Math.max(s.W, Math.min(s.W * EASY_WIDE, s.bounces.length > 1 ? s.t0 + s.bounces[1].t - hit.t - 0.03 : 1));   // 쉬움은 넉넉하게 (두 번 튀기 전까지만)
+  s.W = Math.max(s.W, Math.min(s.W * wideFor(s.receiver), s.bounces.length > 1 ? s.t0 + s.bounces[1].t - hit.t - 0.03 : 1));   // 쉬움·아이 도움은 넉넉하게 (두 번 튀기 전까지만)
   if (!s.out && s.netT == null) { r.tx = s.stand.x; r.ty = s.stand.y; }
 }
 
@@ -354,7 +359,7 @@ function tossBall(pi) {
 function serve(pi, pow, tSwing) {
   const p = players[pi], second = game.faults > 0;
   const dt = tSwing - settings.latencyMs / 1000 - game.toss.t0;
-  const e = clamp((dt - TOSS.top) / 0.3, -1.5, 1.5);   // 0 = 꼭대기, - 올라가는 중(일찍), + 떨어지는 중(늦게)
+  const e = clamp((dt - TOSS.top) / 0.3, -1.5, 1.5) * (helped(pi) ? 0.35 : 1);   // 0 = 꼭대기, - 올라가는 중(일찍), + 떨어지는 중(늦게)
   if (second) pow = Math.min(pow, 0.75);              // 두 번째 서브는 안전하게
   const right = pi === 0 ? 1 : -1, sign = -game.serveSide * right;   // 대각선 반대편 서비스 박스
   // 일찍 치면 길게, 늦으면 짧게(많이 늦으면 네트). 세게 칠수록 라인에 가까워져 폴트 위험
@@ -363,7 +368,7 @@ function serve(pi, pow, tSwing) {
   const fromZ = clamp(tossZ(clamp(dt, 0.15, TOSS.fall)), 1.4, 3.1);
   const from = { x: game.toss.x, y: game.toss.y, z: fromZ };
   let to = { x: sign * (rand(0.7, 3.5) + Math.max(0, Math.abs(e) - 0.5) * 1.6), y: pi === 0 ? C.net + depth : C.net - depth };
-  let flight = lerp(1.15, 0.66, pow) * (second ? 1.12 : 1);
+  let flight = flightTo(1 - pi, lerp(1.15, 0.66, pow) * (second ? 1.12 : 1));
   if (intoNet) {
     const ny = pi === 0 ? C.net + 0.6 : C.net - 0.6;
     flight *= Math.abs(ny - from.y) / Math.abs(to.y - from.y);
@@ -484,7 +489,7 @@ function hitBall(pi, u, pow, spin, side, tc = T()) {
   const bp = ballPos(s, tc);
   const from = { x: bp.x, y: bp.y, z: clamp(bp.z, 0.4, 3.2) };
   // 공은 백핸드 쪽인데 포핸드로 휘두르는 등 반대로 치면: 맞기는 하지만 힘없고 방향이 흔들림
-  const wrong = !!(settings.sideCheck && side && side !== s.side && from.z <= 1.85);
+  const wrong = !!(settings.sideCheck && !helped(pi) && side && side !== s.side && from.z <= 1.85);
   if (wrong) pow = Math.min(pow, 0.3);
   const perfect = !wrong && Math.abs(u) < 0.22;
   let kind = 'drive';
@@ -504,6 +509,7 @@ function hitBall(pi, u, pow, spin, side, tc = T()) {
   flight *= Math.max(0.8, 1 - 0.012 * game.rally);   // 랠리가 길수록 빨라짐
   if (special) flight *= 0.78;
   if (sp < 0) flight *= 1 - 0.12 * sp;               // 슬라이스는 떠서 느리게 감
+  flight = flightTo(1 - pi, flight);
   // 실수: 판정 창 끝으로 너무 늦으면 네트, 너무 이르면 길게. 세고 평평한 공도 길어지기 쉬움 (탑스핀은 아래로 떨어져서 안전)
   let err = '';
   if (!perfect && (kind === 'drive' || kind === 'lob')) {
@@ -511,7 +517,7 @@ function hitBall(pi, u, pow, spin, side, tc = T()) {
     const flatHard = Math.max(0, pow - 0.7) / 0.3 * (1 - clamp(sp, 0, 1));
     const pNet = kind === 'drive' ? 0.18 * late + (wrong ? 0.2 : 0) + (sp < -0.2 && from.z < 0.45 ? 0.05 : 0) : 0;
     const pLong = 0.14 * early + 0.07 * flatHard, r = Math.random();
-    err = r < pNet ? 'net' : r < pNet + pLong ? 'long' : '';
+    if (!helped(pi)) err = r < pNet ? 'net' : r < pNet + pLong ? 'long' : '';
   }
   if (err === 'long') { const over = rand(0.3, 1.8); ty = pi === 0 ? C.len + over : -over; }
   if (err === 'net') {   // 네트 바로 너머를 낮게 노린 꼴 → 네트에 걸림
@@ -709,6 +715,14 @@ function selReady(i, on) {
   if (on) sfx.ready(); else selStartAt = 0;
   renderSelect(); checkSelectStart();
 }
+function selHelp(i) {   // 아이 도움 켜고 끄기
+  if (game.state !== 'select' || selCPU(i)) return;
+  settings.help[i] = !settings.help[i]; saveSettings(); sfx.tick(); renderSelect();
+}
+function helpKey(i) {   // 단추에 적는, 그 사람이 쥔 것으로 누르는 법
+  const hold = PADS.holding(i), p = PADS.live().find(p => p.player === i);
+  return hold === 'joy' ? '스틱 ▲▼' : hold === 'pad' ? (p.joy ? '위 버튼' : PADS.btn(p, 2)) : PADS.tv ? '' : i === 0 ? 'W' : 'I';
+}
 function checkSelectStart() {
   if (sel[0].ready && sel[1].ready && !selStartAt) { selStartAt = T() + 1.5; renderSelect(); }
 }
@@ -733,6 +747,9 @@ function renderSelect() {
     $('seln' + i).textContent = CHARS[sel[i].idx].name;
     $('sels' + i).textContent = sel[i].ready ? '준비 완료!' : '고르는 중…';
     $('selc' + i).classList.toggle('rd', sel[i].ready);
+    const hb = $('selu' + i);
+    hb.textContent = `아이 도움 ${settings.help[i] ? '켬' : '끔'}`; hb.dataset.key = helpKey(i); hb.setAttribute('aria-pressed', String(settings.help[i]));
+    hb.classList.toggle('on', settings.help[i]); hb.classList.toggle('hidden', cpu);
     const hold = PADS.holding(i);
     $('selh' + i).textContent = cpu ? (PADS.tv ? 'CPU · ◀ ▶로 바꾸기' : 'CPU · 우클릭이나 ◀ ▶로 바꾸기') : hold === 'joy' ? '휘두르면 준비 · 스틱이나 Y·A(◀▶)로 고르기'
       : hold === 'pad' ? PADS.padHint(PADS.live().find(p => p.player === i)) : PADS.keyHint(`키보드 ${i === 0 ? 'A·D로 고르고 S' : 'J·L로 고르고 K'} = 준비`);
@@ -852,7 +869,7 @@ function emitSwing(pi, pow, rawT, spin = null, side = null, jc = null) {
 
 // [선수, 세기, 스핀] — S·K 바로 아래 X·쉼표는 깎아 치기(슬라이스)
 const KEYMAP = { KeyA: [0, 0.12], KeyS: [0, 0.55], KeyD: [0, 0.92], KeyX: [0, 0.55, -0.7], KeyJ: [1, 0.12], KeyK: [1, 0.55], KeyL: [1, 0.92], Comma: [1, 0.55, -0.7] };
-const SELKEYS = { KeyA: [0, -1], KeyD: [0, 1], KeyS: [0, 0], KeyJ: [1, -1], KeyL: [1, 1], KeyK: [1, 0] };
+const SELKEYS = { KeyA: [0, -1], KeyD: [0, 1], KeyS: [0, 0], KeyJ: [1, -1], KeyL: [1, 1], KeyK: [1, 0] }, HELPKEYS = { KeyW: 0, KeyI: 1 };
 window.addEventListener('keydown', e => {
   sfx.init();
   if (e.repeat) return;
@@ -862,6 +879,7 @@ window.addEventListener('keydown', e => {
   if (selectOpen()) {
     if (e.code === 'Escape') { toMenu(); return; }
     if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); selReady(0, true); selReady(1, true); return; }
+    if (e.code in HELPKEYS) { selHelp(HELPKEYS[e.code]); return; }
     const m = SELKEYS[e.code];
     if (m) { if (m[1]) selMove(m[0], m[1]); else selReady(m[0], !sel[m[0]].ready); }
     return;
@@ -896,6 +914,7 @@ function pollGamepads() {
       st.l = left; st.r = right;
       if (rise(0) || rise(9)) selReady(pi, true);
       if (rise(1)) selBack(pi);
+      if (rise(2) || rise(3)) selHelp(pi);   // 볼링의 범퍼와 같은 버튼
       continue;
     }
     if (rise(9) && !game.paused && !menuOpen() && !resultOpen()) { pause(); continue; }   // Start = 일시정지
@@ -925,15 +944,16 @@ function onJoyButtons(pi, m, jc) {
   if (plusMinus && !game.paused && !menuOpen() && !resultOpen()) { pause(); return; }   // 경기 중 +/− = 일시정지
   onConfirm();
 }
-// 캐릭터 선택: 조이콘 스틱으로도 고르기 (세로로 쥐든 가로로 쥐든 쥔 방향대로)
+// 캐릭터 선택: 조이콘 스틱으로도 고르기 (세로로 쥐든 가로로 쥐든 쥔 방향대로). 위아래로 밀면 아이 도움
 const jcSel = new Map();
 function pollJoySelect() {
   if (!selectOpen()) { jcSel.clear(); return; }
   for (const jc of JC.list) {
     if (!jc.ok || !jc.stick) continue;
-    const x = JC.stickAxes(jc).x, sx = x > 0.6 ? 1 : x < -0.6 ? -1 : 0;
-    if (sx && sx !== jcSel.get(jc)) selMove(jc.player, sx);
-    jcSel.set(jc, sx);
+    const { x, y } = JC.stickAxes(jc), sx = x > 0.6 ? 1 : x < -0.6 ? -1 : 0, sy = Math.abs(y) > 0.7 && Math.abs(x) < 0.4, was = jcSel.get(jc) || { sy: true };   // 메뉴에서 밀던 채로 들어왔으면 놓았다 밀 때부터
+    if (sx && sx !== was.sx) selMove(jc.player, sx);
+    if (sy && !was.sy) selHelp(jc.player);
+    jcSel.set(jc, { sx, sy: sy || (!!was.sy && Math.abs(y) > 0.4) });   // 살짝 흔들려도 한 번만
   }
 }
 JC.on('swingstart', (pi, t, jc) => motionStart(pi, jc));
@@ -1140,7 +1160,7 @@ function drawScoreboard(g) {
     g.font = `800 31px ${FONT}`; g.textAlign = left ? 'left' : 'right'; g.fillStyle = '#173e30';
     g.fillText(nameOf(pi), tx, Y + 40);
     g.font = `700 18px ${FONT}`; g.fillStyle = '#6f8072';
-    g.fillText(`${slotLabel(pi)}  ·  ${game.games[pi]} 게임`, tx, Y + 78);
+    g.fillText(`${slotLabel(pi)}  ·  ${game.games[pi]} 게임${helped(pi) ? '  ·  아이 도움' : ''}`, tx, Y + 78);
     if (game.server === pi) {
       const bx = left ? X + 276 : X + W - 276;
       g.fillStyle = '#d2df62'; circ(g, bx, Y + 40, 9);
@@ -2045,7 +2065,7 @@ function bindMenu() {
   document.querySelectorAll('#select [data-p]').forEach(b => {
     b.onclick = () => {
       const i = +b.dataset.p;
-      if (b.dataset.d) selMove(i, +b.dataset.d, true); else selReady(i, !sel[i].ready);
+      if (b.dataset.help) selHelp(i); else if (b.dataset.d) selMove(i, +b.dataset.d, true); else selReady(i, !sel[i].ready);
     };
   });
   $('btnConnect').onclick = async () => {
@@ -2094,7 +2114,7 @@ startServe();
 requestAnimationFrame(frame);
 
 // 테스트용 훅
-window.__ST = { game, players, settings, T, update, render: renderFrame, startMatch, toMenu, openSelect, renderSelect, selMove, selReady, selSet, sel, pause, resume, resultWait, pauseWait,
+window.__ST = { game, players, settings, T, update, render: renderFrame, startMatch, toMenu, openSelect, renderSelect, selMove, selReady, selSet, selHelp, sel, pause, resume, resultWait, pauseWait,
   doSwing, emitSwing, startServe, isCPU, ballPos, planShot, spinLabel, handSide, scoreCall, TOSS, C, gfx, G3, Q, applyQuality, parts, CHARS, autoStep, joycon: JC, setDemoPaused,
   setClock: f => { realNow = f; }, armPose, liveJoy };
 })();

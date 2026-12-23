@@ -28,11 +28,12 @@ function fakeCtx() {
 }
 const els = {};
 function mkEl(id) {
-  const cls = new Set(['pause', 'result', 'hidWarn', 'select'].includes(id) ? ['hidden'] : []);
+  const cls = new Set(['pause', 'result', 'hidWarn', 'select'].includes(id) ? ['hidden'] : []), attrs = {};
   return {
     id, style: {}, dataset: {}, value: '', checked: false, textContent: '', innerHTML: '', tagName: 'DIV',
     classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c), toggle: (c, f) => { const on = f === undefined ? !cls.has(c) : !!f; on ? cls.add(c) : cls.delete(c); } },
     addEventListener: noop, blur: noop, getContext: () => fakeCtx(), width: 0, height: 0, replaceWith: noop, prepend: noop,
+    setAttribute: (k, v) => { attrs[k] = String(v); }, getAttribute: k => (k in attrs ? attrs[k] : null),
   };
 }
 const el = id => els[id] || (els[id] = mkEl(id));
@@ -786,6 +787,65 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   const easy = wins(0), normal = wins(1);
   assert(easy >= 8 && normal <= 6, `쉬움은 박자가 흔들리는 아이도 대부분 이김, 보통은 만만치 않음 (10판 중 쉬움 ${easy} · 보통 ${normal})`);
   assert(widths['0P'] > 0.24 && widths['0C'] <= 0.23 && widths['1P'] <= 0.23 && !widths.late, `쉬움에서만, 사람만 맞히는 박자가 넉넉함 · 공이 두 번 튀기 전까지만 (${['0P', '0C', '1P'].map(k => widths[k].toFixed(3)).join(' · ')})`);
+  Object.assign(S, keep); ST.toMenu();
+}
+
+// 20) 아이 도움 (볼링의 범퍼처럼 사람마다): 켜고 끄는 법 · 켠 사람에게만 듣는지 · 어른과 해도 할 만한지
+{
+  const S = ST.settings, keep = { ...S, help: S.help.slice() }, JC = ST.joycon, on = () => S.help.map(v => (v ? '켬' : '끔')).join('·');
+  const tap = code => { for (const f of windowEvents.keydown || []) f({ code, key: code, repeat: false, preventDefault: noop, target: null }); };
+  assert(on() === '끔·끔', '아이 도움은 처음엔 꺼져 있음');
+  S.mode = '2p'; ST.toMenu(); ST.openSelect();
+  tap('KeyW'); const k1 = on(); tap('KeyI'); const k2 = on(); tap('KeyW'); tap('KeyI');
+  assert(k1 === '켬·끔' && k2 === '켬·켬' && on() === '끔·끔', `키보드 W = P1, I = P2 (${k1} → ${k2} → ${on()})`);
+  pads = [pad([])]; step(1 / 60, { render: false }); pads = [pad([4])]; step(1 / 60, { render: false }); pads = [pad([])]; step(1 / 60, { render: false }); ST.renderSelect();   // 패드를 깨우면 tennis-ui.js가 화면을 새로 그림
+  const label = el('selu0').textContent + ' · ' + el('selu0').dataset.key; pads = [pad([2])]; step(1 / 20, { render: false }); const x = on(), pressed = el('selu0').textContent, aria = el('selu0').getAttribute('aria-pressed'); pads = [pad([])]; step(1 / 60, { render: false }); pads = [pad([3])]; step(1 / 20, { render: false }); pads = []; step(1 / 60, { render: false });
+  assert(x === '켬·끔' && on() === '끔·끔' && /끔 · X$/.test(label) && /켬/.test(pressed) && aria === 'true' && !ST.sel[0].ready, `패드 X·Y = 켜고 끔 (볼링의 범퍼와 같은 버튼 · 단추 글 '${label}')`);
+  const jc = { ok: true, player: 1, kind: 'R', stick: { x: 2048, y: 2048 }, accel: { x: 1, y: 0, z: 0 }, hold: 0 }, c1 = S.chars[1];
+  const push = (sx, sy, n = 3) => { jc.stick = { x: 2048 + 1400 * sx, y: 2048 + 1400 * sy }; step(n / 60, { render: false }); }, seq = [];
+  JC.list.push(jc); push(0, -1); assert(on() === '끔·끔', '메뉴에서 스틱을 밀던 채로 들어와도 저절로 켜지지 않음'); push(0, 0);
+  push(0, 1); seq.push(on()); push(0, 0.5); push(0, 0.9); seq.push(on()); push(0, 0); push(0.7, 0.75); seq.push(on()); push(0, 0); push(0, -1); seq.push(on()); push(0, 0); JC.list.length = 0;
+  assert(seq.join(' ') === '끔·켬 끔·켬 끔·켬 끔·끔' && S.chars[1] === (c1 + 1) % charCount, `조이콘 스틱 위·아래 = 켜고 끔 (밀고 있거나 흔들려도 한 번만, 비스듬히 밀면 캐릭터만 바뀜 · ${seq.join(' → ')})`);
+  S.mode = 'cpu'; ST.toMenu(); ST.openSelect(); ST.selHelp(1); const cpuOff = on() === '끔·끔' && el('selu1').classList.contains('hidden'); ST.selHelp(0);
+  assert(cpuOff && on() === '켬·끔', 'CPU는 도움을 못 받고, 혼자 할 때도 내 도움은 켤 수 있음'); ST.selHelp(0); S.mode = '2p';
+
+  // 켠 사람에게 가는 공만 천천히 · 박자는 넉넉하게 · 반대쪽으로 휘둘러도 제대로 맞음 · 서브 박자가 어긋나도 들어감
+  ST.toMenu(); S.latencyMs = 0; S.sideCheck = true;
+  const rallyTo = (r, help, side) => {   // r에게 똑같은 공을 보내고, r이 받아치게 함
+    S.help = help; ST.startMatch(); G.server = 1 - r; ST.startServe(); step(0.6, { render: false }); ST.doSwing(1 - r, 0.5, ST.T(), null); while (ST.T() < G.toss.t0 + ST.TOSS.top) step(1 / 60, { render: false }); ST.doSwing(1 - r, 0.5, ST.T(), null);
+    const s = G.shot, out = { fly: s.hit.t - s.t0, W: s.W, ok: !s.out && s.netT == null }; if (!out.ok) return out;
+    while (ST.T() < s.hit.t) step(1 / 60, { render: false }); ST.doSwing(r, 0.5, ST.T(), 0.5, side === 'other' ? (s.side === 'fh' ? 'bh' : 'fh') : s.side); out.flash = ST.players[r].flash; out.back = G.shot.hit.t - G.shot.t0; return out;
+  };
+  const many = (r, help, side) => { const a = []; for (let i = 0; i < 40 && a.length < 12; i++) { const o = rallyTo(r, help, side); if (o.ok) a.push(o); } const av = k => a.reduce((p, o) => p + o[k], 0) / a.length; return { fly: av('fly'), W: av('W'), back: av('back'), wrong: a.filter(o => o.flash === '반대쪽!').length }; };
+  const plain = many(1, [false, false]), kid = many(1, [false, true]), other = many(1, [true, false]), wrongPlain = many(1, [false, false], 'other').wrong, wrongKid = many(1, [false, true], 'other').wrong;
+  assert(kid.fly > plain.fly * 1.15 && kid.W > plain.W * 1.4 && Math.abs(other.fly / plain.fly - 1) < 0.1 && Math.abs(other.W / plain.W - 1) < 0.1, `켠 사람만 공이 천천히(${plain.fly.toFixed(2)} → ${kid.fly.toFixed(2)}초), 박자는 넉넉하게(±${plain.W.toFixed(2)} → ±${kid.W.toFixed(2)}초)`);
+  assert(kid.back < plain.back * 1.1 && wrongPlain > 0 && wrongKid === 0, `도움을 켠 사람이 친 공은 상대에게 평소 빠르기 · 반대쪽으로 휘둘러도 제대로 맞음 (반대쪽 ${wrongPlain} → ${wrongKid}번)`);
+  const faults = help => { let n = 0; for (let i = 0; i < 30; i++) { S.help = help; ST.startMatch(); step(0.6, { render: false }); ST.doSwing(0, 0.6, ST.T(), null); while (ST.T() < G.toss.t0 + ST.TOSS.top + 0.3) step(1 / 60, { render: false }); ST.doSwing(0, 0.6, ST.T(), null); if (G.shot.out || G.shot.netT != null) n++; } return n; };
+  const f0 = faults([false, false]), f1 = faults([true, false]);
+  assert(f1 <= 3 && f0 > f1 + 5, `서브를 0.3초 늦게 쳐도 도움을 켜면 들어감 (30번 중 실수 ${f0} → ${f1}번)`);
+  S.help = [false, true]; ST.startMatch(); step(0.2); draw.log = []; ST.render(); const words = draw.log.map(o => o.text); draw.log = null;
+  assert(words.filter(w => /아이 도움/.test(w)).length === 1 && words.some(w => /^P2 .*아이 도움/.test(w)), '점수판에 켠 사람만 \'아이 도움\'이 보임');
+
+  // 꾸준히 잘 치는 어른(P1)과 박자가 흔들리는 아이(P2)
+  let sd = 1; const R = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }, N = () => Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R());
+  const adult = { late: 0.01, shake: 0.065, skip: 0.01, wrong: 0.02, serve: 0.07 }, child = { late: 0.03, shake: 0.12, skip: 0.06, wrong: 0.1, serve: 0.16 };
+  const share = help => {   // 아이가 딴 점수의 비율
+    const pts = [0, 0];
+    for (let m = 0; m < 8; m++) {
+      sd = 700 + m * 91; Object.assign(S, { mode: '2p', gamesToWin: 2, help }); G.log.length = 0; ST.startMatch(); let seen = null, plan = null, stage = '', at = 0; const t0 = now;
+      while (G.winner < 0 && now - t0 < 600) {
+        now += 1 / 60; const t = ST.T(), s = G.shot;
+        if (G.state === 'serve') { const w = G.server ? child : adult, k = G.server + G.serveStage; if (stage !== k) { stage = k; at = G.serveStage === 'toss' ? G.toss.t0 + ST.TOSS.top + 0.03 + N() * w.serve : t + 0.7 + R() * 0.5; } if (t >= at) { ST.doSwing(G.server, 0.35 + R() * 0.5, t, null); at = t + 0.5; } } else stage = '';
+        if (G.state === 'rally' && s && s !== seen) { seen = s; const w = s.receiver ? child : adult; plan = R() < w.skip ? null : { p: s.receiver, at: s.hit.t + w.late + N() * w.shake, pow: 0.3 + R() * 0.55, spin: R() - 0.2, side: R() < w.wrong ? (s.side === 'bh' ? 'fh' : 'bh') : s.side }; }
+        if (plan && G.shot === seen && t >= plan.at) { ST.doSwing(plan.p, plan.pow, t, plan.spin, plan.side); plan = null; }
+        ST.update();
+      }
+      for (const l of G.log) pts[l.winner]++;
+    }
+    return pts[1] / (pts[0] + pts[1]);
+  };
+  const without = share([false, false]), withHelp = share([false, true]);
+  assert(without < 0.27 && withHelp > 0.35 && withHelp < 0.58, `어른과 할 때 아이가 따는 점수: 도움 없이 ${(without * 100).toFixed(0)}% → 켜면 ${(withHelp * 100).toFixed(0)}%`);
   Object.assign(S, keep); ST.toMenu();
 }
 
