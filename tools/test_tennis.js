@@ -7,7 +7,7 @@ const scripts = files.map(f => fs.readFileSync(path.join(root, f), 'utf8'));
 for (const s of scripts) new vm.Script(s);
 console.log('문법 OK');
 
-let now = 1.0;
+let now = 1.0, raf = null;
 const noop = () => {};
 const draw = { calls: 0, nan: 0, nanAt: '' };
 function fakeCtx() {
@@ -83,7 +83,7 @@ const sandbox = {
     addEventListener: noop, documentElement: { requestFullscreen: noop }, fullscreenElement: null, hidden: false, exitFullscreen: noop },
   navigator: { getGamepads: () => pads },
   performance: { now: () => now * 1000 },
-  requestAnimationFrame: noop, localStorage: { getItem: () => null, setItem: noop },
+  requestAnimationFrame: f => { raf = f; }, localStorage: { getItem: () => null, setItem: noop },
   innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 1,
   console: { log: (...a) => console.log(...a), warn: noop, error: (...a) => errors.push(a.map(String).join(' ')) },
   setTimeout: noop, setInterval: noop, clearTimeout: noop, clearInterval: noop, location: { protocol: 'https:' },
@@ -950,6 +950,87 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   const mashOff = share([false, false], true, 4), mashOn = share([false, true], true, 4);
   assert(mashOff < 0.1 && mashOn > 0.35 && mashOn < 0.75, `버튼을 마구 누르는 어린아이: 도움 없이 ${(mashOff * 100).toFixed(0)}% → 켜면 ${(mashOn * 100).toFixed(0)}% (너무 일찍 휘둘러도 다시 휘두르면 됨)`);
   Object.assign(S, keep); ST.toMenu();
+}
+
+// 15-3) 느린 화면(1초에 10장면)에서 패드를 톡 누름: 장면 사이에 눌렀다 떼도 치고, 친 때도 누른 그때로
+{
+  const P = sandbox.Nolja.pads, F = ST.gfx, keepFps = F.dispFps, keepMode = ST.settings.mode;
+  const tap = (fps, hold) => {   // 토스가 꼭대기에 올 때(화면에 보이는 대로) A를 톡 → 친 때와 누른 때의 차이
+    ST.toMenu(); ST.settings.mode = '2p'; ST.startMatch(); pads = [pad([])]; for (let i = 0; i < 20 && !(G.state === 'serve' && G.server === 0); i++) step(0.5, { render: false });
+    step(0.6, { render: false }); ST.emitSwing(0, 0.55, now); F.dispFps = fps;
+    const want = G.toss.t0 + ST.TOSS.top + ST.lag(), every = Math.round(250 / fps); let at = 0;
+    for (let i = 1; G.serveStage === 'toss' && i < 400; i++) {
+      now += 0.004; const t = ST.T(); if (!at && t >= want) at = t;
+      pads = [pad(at && t < at + hold ? [0] : [])];
+      if (i % 10 === 3) P.live();          // 메뉴 쪽(couch.js)이 0.04초마다 살피는 것
+      if (i % every === 0) ST.update();    // 장면
+    }
+    return G.state === 'rally' && G.shot ? Math.round((G.shot.t0 + ST.lag() - at) * 1000) : '못 침';
+  };
+  const slow = tap(10, 0.044), fast = tap(60, 0.044);
+  assert(Math.abs(slow) <= 25 && Math.abs(fast) <= 20, `10장면에서 A를 톡 눌러도 누른 그때 침 (누른 때와 ${slow}ms 차이 · 60장면이면 ${fast}ms)`);
+  F.dispFps = keepFps; ST.settings.mode = keepMode; pads = []; ST.toMenu();
+}
+
+// 15-4) 버튼 안내: 그 사람이 쥔 것에 맞게 (준비한 카드 · 경기 화면 아래 카드 · 일시정지)
+{
+  const P = sandbox.Nolja.pads, S = ST.settings, keepMode = S.mode, padOf = (index, id, o = {}) => ({ index, id, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), ...o });
+  const XB = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02fd)', PRO = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
+  const see = () => { draw.log = []; ST.render(); const w = draw.log.map(o => o.text); draw.log = null; return w; }, pause = () => { ST.pause(); const h = el('pauseKeys').innerHTML; ST.resume(); return h; };
+  ST.toMenu(); S.mode = '2p'; S.help = [false, false]; pads = [padOf(0, XB), padOf(1, PRO)]; step(0.4, { render: false });
+  ST.openSelect(); step(0.4, { render: false }); ST.renderSelect(); const before = el('selh0').textContent; ST.selReady(0, true); step(0.4, { render: false }); ST.renderSelect(); const after = el('selh0').textContent;
+  assert(before.includes('준비') && after === '칠 때 버튼: A 보통 · RB 세게 · LB 살살 · B 슬라이스', `준비하고 기다리는 동안 치는 버튼을 알려 줌 (${after})`);
+  ST.startMatch(); step(0.5, { render: false }); const wait = see();
+  assert(wait.includes('A 보통 · RB 세게 · LB 살살 · B 슬라이스') && wait.includes('A 보통 · R 세게 · L 살살 · B 슬라이스'), '경기 화면 아래 카드: 엑스박스 패드는 RB·LB, 프로콘은 R·L');
+  P.tv = true; step(0.4, { render: false }); const tv = see(); P.tv = false; assert(tv.includes('A 보통 · RB 세게 · LB 살살'), 'TV에서는 B를 뺌 (B는 TV가 뒤로 가기로도 받아서)');
+  step(0.4, { render: false }); for (let i = 0; i < 4; i++) { ST.players[0].tries++; } const later = see();
+  assert(!later.includes('A 보통 · RB 세게 · LB 살살 · B 슬라이스') && later.includes('A 보통 · R 세게 · L 살살 · B 슬라이스'), '몇 번 쳐 본 사람 것은 치우고, 아직인 사람 것은 그대로');
+  const html = pause(); assert(/P1<\/b> <span><kbd>A<\/kbd> 보통<\/span> <span><kbd>RB<\/kbd> 세게/.test(html) && /P2<\/b>.*<kbd>R<\/kbd> 세게/.test(html), '일시정지에서도 두 사람 버튼을 볼 수 있음');
+  pads = [padOf(1, PRO)]; const J = ST.joycon; J.list.push({ ok: true, quiet: false, player: 0, seat: 0, kind: 'R', key: 'R', accel: { x: 0, y: 0, z: 1 }, w: { x: 0, y: 0, z: 0 }, hold: 0, tap: 0, lastReport: now }); step(0.4, { render: false });
+  const joy = pause(); J.list.length = 0; assert(/P1<\/b> 공이 오면 휘둘러요/.test(joy), '조이콘은 휘두르라고');
+  pads = []; step(0.4, { render: false }); const key = pause(); assert(/P1<\/b> <span><kbd>S<\/kbd> 보통/.test(key) && /P2<\/b> <span><kbd>K<\/kbd> 보통/.test(key), '아무것도 안 쥐면 키보드로');
+  pads = [padOf(0, 'USB Gamepad (Vendor: 0079 Product: 0011)', { mapping: '' }), padOf(1, PRO)]; step(0.4, { render: false }); const odd = pause(); assert(!odd.includes('P1') && odd.includes('P2'), '버튼 자리를 모르는 패드는 틀린 이름을 적지 않음');
+  pads = []; S.mode = 'cpu'; ST.toMenu(); ST.startMatch(); step(0.4, { render: false }); assert(!pause().includes('P2'), 'CPU 쪽에는 안내가 없음');
+  S.mode = keepMode; ST.toMenu(); step(0.4, { render: false });
+}
+
+// 15-5) 느린 기기를 진짜 장면 흐름(frame)으로: 패드를 화면에 보이는 공에 맞춰 누름. 장면 수를 재서 판정·CPU·기다리는 시간·뛸 시간을 다 같이 늦추는 것까지 이어져 있어야 함
+{
+  const P = sandbox.Nolja.pads, S = ST.settings, keep = { mode: S.mode, quality: S.quality, cpuLevel: S.cpuLevel, help: S.help.slice() };
+  const padAt = (index, on) => ({ index, id: 'Xbox Wireless Controller ' + index, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, b) => ({ pressed: on && b === 0, value: on && b === 0 ? 1 : 0 })) });
+  const tick = () => { const f = raf; raf = null; f(now * 1000); };
+  // fps 장면으로 want번 주고받음. late = 판정 창의 몇 배만큼 늦게 누르나
+  const play = (fps, mode, want, late = 0) => {
+    const F = 1 / fps, parts = Math.ceil(F / 0.04), age = 1.5 * F + 0.02, R = { shots: 0, nice: 0, hit: 0, serves: 0, niceServe: 0 }, down = [0, 0];   // age: 보이는 그림이 이만큼 옛날 것
+    Object.assign(S, { mode, cpuLevel: 1, quality: 'low', help: [false, false] }); ST.applyQuality('low'); ST.toMenu(); randomSeed = 0x5151; ST.startMatch();
+    let last = null, toss = null, next = 0, wait = null; const t0 = now;
+    while (R.shots < want && now - t0 < 90) {
+      for (let i = 0; i < parts; i++) { now += F / parts; pads = [0, 1].map(p => padAt(p, now >= down[p] && now < down[p] + 0.06)); if (i < parts - 1) P.live(); }   // 장면 사이에는 메뉴 쪽(couch.js)이 0.04초마다 살핌
+      tick(); const real = now - ST.T(), sv = G.server, s = G.shot;
+      if (wait && (G.shot !== wait || G.state !== 'rally')) { R.shots++; if (G.shot !== wait && G.state === 'rally') { R.hit++; R.nice += /나이스|필살/.test(ST.players[wait.receiver].flash) ? 1 : 0; } wait = null; }
+      if (G.state === 'matchEnd') { ST.toMenu(); ST.startMatch(); last = toss = null; continue; }
+      if (G.state === 'serve' && !ST.isCPU(sv)) {
+        if (G.serveStage === 'ready' && ST.T() - G.stateT > 0.5 && now > next) { down[sv] = now + 0.02; next = now + 0.8; }
+        else if (G.serveStage === 'toss' && toss !== G.toss) { toss = G.toss; down[sv] = toss.t0 + ST.TOSS.top + real + age; next = now + 1.2; }
+      }
+      if (G.state !== 'rally' || !s || s === last) continue;
+      if (s.kind === 'serve' && !ST.isCPU(s.hitter)) { R.serves++; R.niceServe += ST.players[s.hitter].flash === '나이스 서브!' ? 1 : 0; }
+      last = s; if (s.out || s.netT != null || !s.reachable) continue;
+      if (ST.isCPU(s.receiver)) { G.cpuSwing.at = s.hit.t; wait = s; }   // CPU가 딱 맞춰 치려고 함
+      else { down[s.receiver] = s.hit.t + real + age + late * s.W; if (mode === '2p') wait = s; }
+    }
+    return R;
+  };
+  const slow = play(12, '2p', 14), fpsSeen = ST.gfx.dispFps, late = play(8, '2p', 12, 0.55), cpu = play(12, 'cpu', 8), pct = (a, b) => `${a}/${b}`;
+  assert(Math.abs(fpsSeen - 12) < 1.5, `1초에 몇 장면인지 스스로 잼 (${fpsSeen.toFixed(1)})`);
+  assert(slow.serves >= 1 && slow.niceServe === slow.serves && slow.nice >= slow.shots - 1, `12장면: 보이는 대로 누르면 서브도 (${pct(slow.niceServe, slow.serves)}) 받아치기도 (${pct(slow.nice, slow.shots)}) 나이스`);
+  assert(late.hit >= late.shots - 1, `8장면: 조금 늦게 눌러도 (아직 판정 창 안) '못 침'이 먼저 나오지 않음 (${pct(late.hit, late.shots)})`);
+  assert(cpu.nice >= cpu.shots - 1, `12장면: CPU도 노린 때에 그대로 침 (${pct(cpu.nice, cpu.shots)})`);
+  // 받는 사람이 뛸 시간: 같은 공이면 장면이 뜸해도 어디서 받는지 · 닿을 수 있는지가 똑같음
+  const reach = fps => { ST.gfx.dispFps = fps; const p = ST.players[1], o = []; for (const x of [-4, -3, 0, 2.5, 4]) for (const flight of [0.62, 0.8, 1.05]) { p.x = 0; p.y = 24.5; const s = ST.makeShot(0, { x: 0, y: 0.5, z: 1 }, { x, y: 21.5 }, flight, 'drive', false, 0.4, false, ST.T() - ST.lag()); o.push(s.reachable ? (s.hit.t - s.t0).toFixed(3) + '@' + s.hit.y.toFixed(2) : '못 받음'); } return o; };
+  const fast = reach(60), few = reach(12), missed = fast.filter(x => x === '못 받음').length;
+  assert(fast.join() === few.join() && missed > 0 && missed < fast.length, `같은 공은 12장면에서도 똑같이 받음 (15개 가운데 못 받는 공 ${missed}개로 같음)`);
+  ST.gfx.dispFps = 60; pads = []; Object.assign(S, keep); ST.applyQuality(S.quality === 'auto' ? 'mid' : S.quality); ST.toMenu(); step(0.4, { render: false });
 }
 
 // 16) 조이콘 자리 (가짜 WebHID): 하나가 끊겨도 남은 조이콘 자리는 그대로 · 못 열면 오류를 알려주고 목록에서 빠짐

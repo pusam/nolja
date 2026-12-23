@@ -159,6 +159,11 @@ const btn = m => { report(jc, { m, acc: UP }); report(jc, { acc: UP }); };
   btn(B.B);
   assert(seen.length === 1, '고른 칸도 뒤로 갈 곳도 없으면 게임으로');
   seen.length = 0;
+  // 체크 칸은 왼쪽 끝의 작은 네모지만 글자까지가 한 줄: 오른쪽 단추에서 아래로만 내려도 안 지나침
+  const check = y => { const line = { getBoundingClientRect: () => box(0, y, 800, 30) }; return mkEl('#check' + y, box(4, y + 6, 18, 18), { type: 'checkbox', closest: s => (s === 'label' ? line : null) }); };
+  const keepKids = menu.kids, q = [500, 600, 700].map(x => mkEl('#q' + x, box(x, 0, 90, 30))), c1 = check(60), c2 = check(100), low = mkEl('#low', box(300, 150, 500, 20)); menu.kids = [...q, c1, c2, low];
+  push([2048, 700]); push([3400, 2048]); push([3400, 2048]); const from = C.current(), way = [0, 0, 0].map(() => { push([2048, 700]); return C.current(); }); push([2048, 3400]);
+  assert(from === q[2] && way[0] === c1 && way[1] === c2 && way[2] === low && C.current() === c2, '체크 칸도 아래·위로만 움직여서 고를 수 있음'); btn(B.B); menu.kids = keepKids; for (let i = 0; i < 5 && C.current() !== slider; i++) push([2048, 700]); btn(B.B); seen.length = 0;
 }
 
 console.log('\n[5] 일시정지 · 결과 · 창');
@@ -233,7 +238,10 @@ console.log('\n[7] 게임패드');
   gamepads = []; tick();
   assert(lost.length === 1 && doc.getElementById('couchToasts').kids.some(x => x.textContent.includes('Xbox') || x.textContent.includes('엑스박스 패드 연결이 끊겼어요')), '쓰던 패드가 끊기면 게임에 알리고(일시정지) 화면에 알림');
   gamepads = [P]; tick();
-  assert(doc.getElementById('couchToasts').kids.some(x => x.textContent.includes('엑스박스 패드 다시 연결됐어요')), '돌아오면 알림');
+  assert(doc.getElementById('couchToasts').kids.some(x => x.textContent.includes('엑스박스 패드 다시 연결됐어요')) && !doc.getElementById('couchToasts').kids.some(x => x.textContent.includes('끊겼어요')), '돌아오면 알림 (끊겼다는 알림은 바로 치움)');
+  const said = () => doc.getElementById('couchToasts').kids.some(x => x.textContent.includes('끊겼어요')); doc.getElementById('couchToasts').kids.length = 0;
+  gamepads = []; tick(); tick(); const alone = said(); gamepads = [, { ...P, index: 1, id: 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', buttons: P.buttons.map(() => ({ pressed: false, value: 0 })) }]; tick();
+  assert(alone && !said(), '다른 패드를 대신 쥐어도 끊겼다는 알림을 치움'); gamepads = [P]; tick();
   doc.getElementById('couchToasts').kids.length = 0; J.list.push(jc);
 }
 
@@ -340,6 +348,7 @@ console.log('\n[8] 배터리 · 끊김 알림');
   J.single = true;
   handlers.lost(j2);
   assert(toasts().some(t => t.startsWith('조이콘 (L) 연결이')), '모두 P1인 게임(볼링)은 P 번호 없이');
+  tick(); assert(toasts().some(t => t.startsWith('조이콘 (L) 연결이')), '둘 다 P1일 때 하나가 끊기면, 남은 하나가 있어도 알림은 그대로');
   J.single = false;
   const n2 = toasts().length;
   handlers.lost(jc); handlers.lost(jc);

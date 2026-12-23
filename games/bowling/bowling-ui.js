@@ -139,4 +139,5 @@
   updatePreviewButton();
   updateConnection();
   syncLayout();
+  window.Nolja.ready = true;   // 끝까지 돌았음 = 단추가 눌림 (shared/load.js)
 })();

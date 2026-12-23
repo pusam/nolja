@@ -4,6 +4,7 @@
  *  live()          지금 쓸 수 있는 패드들. 하나 = { index 열쇠, id, name, player 지금 선수(0·1), seat 2인일 때 자리,
  *                  mapping 'standard', axes [x, y] (아래가 +), buttons[17] { pressed, value }, known 버튼 자리를 아는 패드인가,
  *                  joy 가로로 쥔 조이콘 하나인가, half 나눈 조이콘이면 'L'·'R', tag 끊겼다 다시 붙어도 같은 이름표, raw 원래 Gamepad }
+ *  frame()         게임이 장면마다 한 번 부르는 live(): 지난 장면 뒤로 눌렀다 뗀 버튼도 이번 한 장면은 누른 것으로 · buttons[i].ago 누른 지 몇 초 됐나 (새로 누른 것만)
  *    buttons 순서는 모든 패드에서 같음: 0 A(확인) · 1 B(뒤로) · 2 X · 3 Y · 4 LB · 5 RB · 6 LT · 7 RT · 8 선택 · 9 시작 · 10·11 스틱 누르기 · 12~15 방향키 ↑↓←→ · 16 홈
  *    - 닌텐도 패드는 A·B, X·Y 자리가 엑스박스와 반대라서 버튼에 적힌 글자대로 바꿈
  *    - 조이콘 둘이 한 패드로 합쳐져 보이면("Joy-Con L+R"), 사람 수보다 컨트롤러가 적을 때 가로로 쥔 L · R 두 개로 나눔 (경기 중엔 안 바뀜)
@@ -137,6 +138,9 @@
   const seats = {}, seatMemo = {};   // 열쇠 → 2인일 때 자리 (다른 패드가 빠져도 안 바뀜) · 이름표 → 마지막 자리 (잠들었다 깨도 제자리로)
   const tags = {}, woke = {};        // 열쇠 → 이름표 · 붙을 때부터 눌려 있던 버튼
   let touches = 0;
+  const clock = () => performance.now() / 1000, seen = {}, taps = {};   // 열쇠 → 마지막으로 읽은 모습 · 그 뒤로 새로 눌린 버튼마다 누른 때 (frame이 가져감)
+  let readAt = 0;
+  P.edgeAt = [];   // 버튼 번호 → 어느 패드든 마지막으로 새로 누른 때 (couch.js: TV가 같은 버튼을 키로도 보냈는지)
   const ids = {}, touched = {};      // 열쇠 → 패드 id (같은 번호에 다른 패드가 들어왔는지) · 사람이 만진 차례 (켜져만 있는 패드는 없음)
   P.seatsInUse = () => Object.keys(seats).filter(k => (known.get(tags[k]) || {}).used).map(k => seats[k]);   // 한 번이라도 누른 패드만
   // 이름표: 끊겼다 다른 번호로 돌아와도 알아보게 패드 이름으로. 똑같은 패드가 또 있으면 #2, #3 … (붙어 있는 동안은 안 바뀜)
@@ -170,10 +174,11 @@
         for (const side of ['L', 'R']) out.push(Object.assign(halfOf(gp, side), { index: gp.index + side, name: `조이콘 (${side})`, half: side, joy: true, raw: gp }));
       } else out.push(Object.assign(shape(gp), { index: String(gp.index), name: P.nameOf(gp.id), half: '', joy: /^[LR]$/.test(kindOf(gp.id)), raw: gp }));
     }
-    for (const m of [seats, tags, woke, ids, touched]) for (const k in m) if (!out.some(p => p.index === k && ids[k] === p.raw.id)) delete m[k];
+    for (const m of [seats, tags, woke, touched, seen, taps, ids]) for (const k in m) if (!out.some(p => p.index === k && ids[k] === p.raw.id)) delete m[k];
     for (const p of out) { ids[p.index] = p.raw.id; if (!touched[p.index] && (p.b.some(b => b.pressed) || Math.hypot(p.x, p.y) > 0.5)) touched[p.index] = ++touches; }
     if (swapped === null) swapped = !!j.swapped;
     if (swapped !== !!j.swapped) { swapped = !!j.swapped; for (const m of [seats, seatMemo]) for (const k in m) m[k] = 1 - m[k]; }   // 'P1 ↔ P2 바꾸기'
+    const t = clock(), late = Math.max(0, t - readAt - 1 / 60) / 2; readAt = t;   // 누른 때 = 지난번에 읽은 때와 지금의 가운데쯤
     out.forEach((p, n) => {
       p.tag = tagOf(p);
       seats[p.index] = seatMemo[p.tag] = seatFor(p.index, n, p.tag);
@@ -183,8 +188,19 @@
       p.seat = seats[p.index]; p.player = j.single ? 0 : p.seat;
       p.id = p.raw.id; p.mapping = 'standard'; p.connected = true;
       p.axes = [p.x, p.y]; p.buttons = p.b;
+      const was = seen[p.index], tap = taps[p.index] || (taps[p.index] = []);
+      seen[p.index] = p.b.map((b, i) => { if (b.pressed && was && !was[i]) tap[i] = P.edgeAt[i] = t - late; return b.pressed; });
     });
     return out;
+  };
+  // 패드는 읽는 순간의 모습만 알려 줌 → 장면이 뜸하면(느린 TV) 그 사이에 눌렀다 뗀 것이 없던 일이 됨. 장면 사이에 다른 데서(couch.js가 0.04초마다) 읽다가 본 것을 다음 장면에 한 번 돌려줌
+  P.frame = function () {
+    const list = P.live(), t = clock();
+    for (const p of list) {
+      const tap = taps[p.index]; taps[p.index] = [];
+      tap.forEach((at, i) => { if (t - at < 0.5) Object.assign(p.b[i], { ago: t - at, pressed: true, value: p.b[i].value || 1 }); });   // 오래된 것(다른 탭에 갔다 옴)은 버림
+    }
+    return list;
   };
 
   // ---------- 진동 ----------
@@ -220,6 +236,16 @@
   };
   // 그 사람이 쥔 것에 맞는 말: 'joy' 몸짓 되는 조이콘 · 'pad' 패드 · 'key' 키보드
   P.holding = player => (J().list.some(j => j.ok && j.player === player) ? 'joy' : P.live().some(p => p.player === player) ? 'pad' : 'key');
+  // 버튼 이름으로 안내할 때: kind = 'joy' 몸짓 조이콘 · 'side' 가로로 쥔 조이콘이 패드로 보임 · 'pad' (btn(번호) = 적힌 글자) · 'key' 키보드 · '' 이름을 모름 (자리를 모르는 패드 · 직접 맞춘 패드 · TV에서 아무것도 안 쥠)
+  const grips = [];   // 장면마다 물어봐도 되게 0.3초씩 기억
+  P.grip = function (player, fresh) {
+    const t = clock(), was = grips[player]; if (!fresh && was && t >= was.t && t - was.t < 0.3) return was;
+    const hold = P.holding(player), p = hold === 'pad' ? P.live().find(q => q.player === player) : null;
+    const kind = !p ? (hold === 'key' && P.tv ? '' : hold) : p.joy ? 'side' : p.known && !P.tuned(p) ? 'pad' : '';
+    return (grips[player] = { t, kind, btn: i => P.btn(p, i) });
+  };
+  // 일시정지 화면의 버튼 안내 한 줄: rows = [[버튼, 하는 일] …] (글이면 그대로, 없으면 빈 줄도 안 만듦)
+  P.keyLine = (player, rows) => (rows && rows.length ? `<p><b>P${player + 1}</b> ${typeof rows === 'string' ? rows : rows.map(([b, what]) => `<span><kbd>${b}</kbd> ${what}</span>`).join(' ')}</p>` : '');
   P.okText = p => (p && p.joy ? '오른쪽 버튼' : P.btn(p, 0) + ' 버튼');   // 가로로 쥔 조이콘 하나면 글자 대신 자리로
   P.okWord = () => { const w = letters(0); return w ? w + '를' : '오른쪽 버튼을'; };   // … 누르면
   // 결과 화면의 '무엇을 누르면', 지금 쥔 것에 맞게 ('조이콘 버튼 / Enter' · 'A 버튼 / 리모컨 확인')

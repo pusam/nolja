@@ -19,7 +19,8 @@
   const S = N.screen = { tv: /SMART-?TV|Tizen|Web0S|webOS|HbbTV|BRAVIA|GoogleTV|Android TV|\bAFT[A-Z]/i.test(UA) };
 
   let want = S.tv;
-  try { const v = localStorage.getItem(KEY); if (v !== null) want = v === 'true'; } catch (e) { /* 저장이 막힌 환경 */ }
+  const read = () => { try { const v = localStorage.getItem(KEY); if (v !== null) want = v === 'true'; } catch (e) { /* 저장이 막힌 환경 */ } };
+  read();
 
   function fit() {
     const w = window.innerWidth, h = window.innerHeight, roomy = w >= 960 && h >= 500, snug = roomy && (want || h <= 850 || w < 1300);
@@ -47,6 +48,8 @@
   fit();
   window.addEventListener('resize', fit);   // 게임보다 먼저 붙어서, 게임이 자리를 잴 때는 이미 새 크기
   document.addEventListener('DOMContentLoaded', paint);
+  // 뒤로 가기로 돌아온 화면은 브라우저가 떠날 때 모습 그대로 되살리기도 함 (다시 안 읽음) → 그 사이 게임에서 바꾼 것을 따라감
+  window.addEventListener('pageshow', e => { const was = want; if (e.persisted) read(); if (want !== was) { fit(); paint(); window.dispatchEvent(new Event('resize')); } });
   const flip = (el, v) => { S.set(v); el.scrollIntoView({ block: 'nearest' }); };   // 글자가 커지면 아래쪽 칸은 밀려나므로 누른 자리를 다시 보이게
   document.addEventListener('change', e => { const el = e.target; if (el && el.matches && el.matches('input[data-far]')) flip(el, el.checked); });
   document.addEventListener('click', e => { const el = e.target && e.target.closest && e.target.closest('button[data-far]'); if (el) flip(el, !want); });

@@ -740,7 +740,7 @@ function makeKart(slot, ch, human) {
   return { slot, ch, human, color: human >= 0 ? COLORS[human] : CHARS[ch].body,
     x: 0, y: 0, z: 0, a: 0, v: 0, vl: 0, vy: 0, vyG: 0, air: false, hop: false, rampAir: false, hillAir: false, trick: false, trickT: -9,
     steer: 0, drift: null, driftArm: false, prevDrift: false, prevItem: false, boostT: 0, boostFx: 0, spinT: 0, spinAt: -9, immuneT: 0, panelT: 0,
-    item: null, itemN: 0, item2: null, itemN2: 0, swapAt: -9, prevSwap: false, swapHint: false, roulT: 0, roulTick: 0, lap: 0, s: 0, d: 0, seg: -1, prog: 0, place: 1, finished: false, finishT: 0,
+    item: null, itemN: 0, item2: null, itemN2: 0, swapAt: -9, prevSwap: false, swapHint: false, usedOne: false, roulT: 0, roulTick: 0, lap: 0, s: 0, d: 0, seg: -1, prog: 0, place: 1, finished: false, finishT: 0,
     cut: -1, cs: 0, cd: 0, cseg: 0,   // 지름길 위면 그 번호와 지름길 위 자리
     lapMax: 0, lapT0: 0, bestLap: 0, newLap: false, newRace: false, newTrophy: null,
     shieldT: 0, magnetT: 0, magnetTarget: null, paintT: 0, paintAt: -9, boltFx: -9, frozenT: 0,
@@ -1430,7 +1430,7 @@ function nextAhead(k, range) { let best = null, bd = range; for (const o of kart
 function useItem(k) {
   const it = k.item;
   if (!it || k.finished || k.spinT > 0 || k.frozenT > 0 || k.bubbleT > 0) return;   // 골인했거나 빙글·꽁꽁·물방울이면 못 씀 (아이템은 그대로)
-  game.stats.items++; game.stats.used = game.stats.used || {}; game.stats.used[it] = (game.stats.used[it] || 0) + 1;
+  k.usedOne = true; game.stats.items++; game.stats.used = game.stats.used || {}; game.stats.used[it] = (game.stats.used[it] || 0) + 1;
   const left = ITEMS[it].n ? k.itemN - 1 : 0;   // 이 아이템이 몇 번 더 남았나 (칸이 당겨지면 itemN은 다음 아이템 것이 됨)
   if (left > 0) k.itemN = left; else shiftItems(k);   // 남은 게 있으면 그대로 (불꽃 대시 ×3 · 줄줄이 함정 · 부메랑)
   if (it === 'boost' || it === 'triple') { giveBoost(k, it === 'triple' ? 1.2 : 1.5, 1.12); if (k.human >= 0) showMsg(k.human, it === 'triple' ? `불꽃 대시! ${left ? '×' + left + ' 남음' : ''}` : '불꽃 대시!', '#fb923c'); }
@@ -2234,7 +2234,7 @@ function readInputs(t) {
 }
 // 게임패드: 어떤 패드든 shared/pads.js가 같은 모양(0 A · 1 B · 2 X · 3 Y …)으로 바꿔 주고 P1·P2 자리도 정함
 function pollGamepads(out) {
-  const live = PADS.live();
+  const live = PADS.frame();
   for (const gp of live) {
     const pi = gp.player, now = gp.buttons.map(b => b.pressed), prev = padPrev[gp.index] || [], ax = gp.axes[0];
     const rise = i => now[i] && !prev[i];
@@ -2385,7 +2385,11 @@ function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
   $('pauseSub').textContent = gp.on ? `그랑프리 ${gp.race + 1}번째 코스예요. 나가면 그랑프리가 끝나요.` : '카트는 그대로 기다리고 있어요.';
   $('btnQuit').textContent = gp.on ? '그랑프리 그만두기' : '레이스 설정으로';
   A.enginesOff();
+  renderPauseKeys();
   $('pauseInfo').textContent = gfxInfoText(); renderHelp();
+}
+function renderPauseKeys() {   // 일시정지: 사람마다 버튼 안내 (멈춘 사이에 패드를 바꿔 쥐어도 맞게 kart-ui.js가 다시 부름)
+  $('pauseKeys').innerHTML = [0, 1].map(p => { const n = humanKart(p) && howKeys(p, true); return PADS.keyLine(p, n && [[n.drift, '드리프트'], [n.item, '아이템'], [n.brake, '브레이크'], [swapKey(p), '바꾸기']]); }).join('');
 }
 function toggleHelp(i) {   // 아이 도움 켜고 끄기 (캐릭터 고르는 화면 · 일시정지)
   if ((game.state !== 'select' && !game.paused) || selCPU(i)) return;
@@ -2401,6 +2405,7 @@ function renderHelp() {
 function resume() {
   if (!game.paused) return;
   pauseOffset += realNow() - pausedAt; game.paused = false; $('pause').classList.add('hidden');
+  dropTaps(); for (const k of karts) if (k.human >= 0) k.prevItem = k.prevSwap = k.prevDrift = true;   // '계속 달리기'를 누른 그 버튼으로 아이템이 나가거나 뛰지 않게 (뗐다 다시 눌러야)
 }
 // 결과가 뜬 직후 1.5초는 입력을 무시: 경주 중에 버튼을 연타하던 아이가 순위를 보기도 전에 다시 출발하지 않게
 const resultWait = () => T() - game.stateT <= 1.5;
@@ -2547,6 +2552,8 @@ function buildRoster() {
   el.oncontextmenu = e => { e.preventDefault(); const tl = tileOf(e); if (tl) { tl.blur(); selSet(settings.mode === '1p' ? 0 : 1, +tl.dataset.k); } };   // 포커스가 남으면 Enter가 P1 선택으로 눌림
 }
 function selHint(i) {
+  const n = sel[i].ready && howKeys(i);
+  if (n) return `달릴 때 버튼: ${n.drift} 드리프트 · ${n.item} 아이템 · ${n.brake} 브레이크`.replace(/ 버튼 /g, ' ');   // 준비하고 기다리는 동안 버튼을 익히게 (카드 한 줄에 들어가게 짧게)
   if (tilt[i].joy) {
     if (tilt[i].upright) return '조이콘을 가로로 눕혀서 핸들처럼 잡아 주세요';
     const a = Math.round(tilt[i].angle), side = a > 2 ? `오른쪽 ${a}°` : a < -2 ? `왼쪽 ${-a}°` : '가운데';
@@ -2591,6 +2598,19 @@ function swapKey(p) {
   const pad = PADS.live().find(q => q.player === p);
   if (pad) return pad.joy ? '스틱 누르기' : (PADS.tuned(pad) || {}).W ? '바꾸기 버튼' : '십자키 ↑↓';
   return p === 0 ? 'Q · R' : ', · P';
+}
+// 그 사람이 쥔 것으로 달리는 버튼 이름. 자리를 모르는 패드 · 직접 맞춘 패드는 이름을 알 수 없어서 null
+const KEYNAMES = [{ steer: 'A · D', gas: 'W', brake: 'S', drift: 'Space', item: 'Ctrl' }, { steer: '← · →', gas: '↑', brake: '↓', drift: '/', item: '오른쪽 Ctrl' }];
+const SIDENAMES = { gas: '오른쪽 버튼', brake: '아래 버튼', drift: '위 버튼', item: '왼쪽 버튼' };   // 가로로 쥔 조이콘
+function howKeys(p, fresh) {
+  const { kind, btn } = PADS.grip(p, fresh);
+  if (kind === 'joy' || kind === 'side') return { steer: kind === 'joy' ? '기울이기' : '스틱', ...SIDENAMES };
+  if (kind === 'pad') return { steer: '스틱', gas: btn(PADS.tv ? 7 : 0), brake: btn(PADS.tv ? 6 : 1), drift: btn(5), item: btn(4) };   // TV는 A·B를 리모컨으로도 받아서 위쪽 버튼으로
+  return kind === 'key' ? KEYNAMES[p] : null;
+}
+function howTo(p) {   // [누르는 것, 하는 일]
+  const n = howKeys(p); if (!n) return [];
+  return [[n.steer, '방향'], ...(settings.autoGas || settings.help[p] ? [] : [[n.gas, '달리기']]), [n.drift, '드리프트 · 꾹 누르고 꺾기'], [n.item, '아이템 쓰기'], [n.brake, '브레이크']];
 }
 function inputLabel(pi) {
   const j = JC.list.find(j => j.player === pi);
@@ -2639,6 +2659,11 @@ function courseThumbs() {
     b.insertAdjacentHTML('afterbegin', `<svg class="course-thumb" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${d}Z"/><circle cx="${X(0)}" cy="${Z(0)}" r="2.8"/></svg>`);
   });
 }
+function raceTime() {   // 고른 대로 다 달리는 데 걸리는 시간 '약 5분' (랜덤이면 모름 = ''). 짧으면 30초 단위, 길면 분 단위로 어림
+  if (settings.random) return '';
+  const s = settings.laps * (settings.gp ? menuCup().courses : [settings.course]).reduce((a, i) => a + COURSES[i].lapSec, 0), n = s < 165 ? Math.max(1, Math.round(s / 30)) : Math.round(s / 60) * 2;
+  return '약 ' + [n >> 1 ? `${n >> 1}분` : '', n % 2 ? '30초' : ''].filter(Boolean).join(' ');
+}
 function syncMenu() {
   document.querySelectorAll('#modeRow button').forEach(b => b.classList.toggle('on', b.dataset.mode === settings.mode));
   document.querySelectorAll('#lvRow button').forEach(b => b.classList.toggle('on', +b.dataset.lv === settings.cpuLevel));
@@ -2651,13 +2676,13 @@ function syncMenu() {
     setText('courseNo', '??'); setText('courseName', '랜덤 코스'); setText('courseEn', 'RANDOM COURSE'); setText('courseFact', `코스 ${COURSES.length}개 중 어디가 나올까요?`);
     setText('lapHint', `랜덤: 판마다 코스 ${COURSES.length}개 중 하나 · 다 돌 때까지 겹치지 않아요`);
   } else if (settings.gp) {   // 그랑프리: 코스 넷을 바퀴 수만큼씩 → 다 합친 시간
-    const cup = menuCup(), n = cup.courses.length, min = Math.round(cup.courses.reduce((a, i) => a + COURSES[i].lapSec, 0) * settings.laps / 60), best = REC[cup.rec];
+    const cup = menuCup(), n = cup.courses.length, best = REC[cup.rec];
     setText('courseNo', 'GP'); setText('courseName', cup.name); setText('courseEn', cup.en); setText('courseFact', `코스 ${n}개 연달아 · 등수 점수 합산`);
-    setText('lapHint', `그랑프리 ${cup.name}: 코스 ${n}개 × ${settings.laps}바퀴 · 모두 약 ${min}분${best ? ` · 최고 ${best}점` : ''}`);
+    setText('lapHint', `그랑프리 ${cup.name}: 코스 ${n}개 × ${settings.laps}바퀴 · 모두 ${raceTime()}${best ? ` · 최고 ${best}점` : ''}`);
   } else {
     setText('courseNo', String(settings.course + 1).padStart(2, '0')); setText('courseName', c.name); setText('courseEn', c.en); setText('courseFact', c.fact);
     const r = REC[settings.course];
-    setText('lapHint', `코스: ${c.name} · 한 바퀴 약 ${c.lapSec}초${r && r.lap ? ` · 최고 바퀴 ${fmtTime(r.lap)}` : ''}`);
+    setText('lapHint', `코스: ${c.name} · ${settings.laps}바퀴에 ${raceTime()}${r && r.lap ? ` · 최고 바퀴 ${fmtTime(r.lap)}` : ''}`);
   }
   $('steer').value = settings.steerAngle; $('steerV').textContent = settings.steerAngle + '°';
   $('autoGas').checked = !!settings.autoGas; $('assist').checked = !!settings.assist;
@@ -5887,6 +5912,25 @@ function gpBanner(g, cx, y, u, t) {
   g.font = `900 ${29 * u}px ${FONT}`; g.fillStyle = HUD.cream; g.fillText(COURSE.name, cx, y + 53 * u);
   g.restore();
 }
+// 출발을 기다리는 동안과 출발하고 2초: 그 사람이 쥔 것으로 달리는 법 (처음 온 사람도 어느 버튼인지 알게)
+const howWide = new Map();   // 글자 폭은 한 번만 잼 (장면마다 재면 TV에서 느림)
+function drawHowTo(g, x, y, u, p, t) {
+  const left = game.goT + 2 - t, rows = left > 0 ? howTo(p) : []; if (!rows.length) return;
+  g.save(); g.font = `800 ${26 * u}px ${FONT}`;
+  const id = u.toFixed(4) + rows; if (!howWide.has(id)) howWide.set(id, [0, 1].map(i => Math.max(...rows.map(r => g.measureText(r[i]).width))));
+  const [a0, b0] = howWide.get(id), cap = a0 + 24 * u, w = cap + b0 + 52 * u, h = (rows.length * 44 + 20) * u, font = g.font;
+  g.globalAlpha = clamp(left / 0.5, 0, 1);
+  stamp(g, 'how ' + rows.join(), x, y, w, h, PANEL_M(u), (q, a, b) => {
+    paintPanel(q, a, b, w, h, u); q.font = font; q.textBaseline = 'middle';
+    rows.forEach(([key, what], i) => {
+      const cy = b + (32 + i * 44) * u;
+      q.fillStyle = 'rgba(255,249,237,0.92)'; rr(q, a + 16 * u, cy - 17 * u, cap, 34 * u, 9 * u); q.fill();
+      q.textAlign = 'center'; q.fillStyle = HUD.ink; q.fillText(key, a + 16 * u + cap / 2, cy + u);
+      q.textAlign = 'left'; q.fillStyle = HUD.cream; q.fillText(what, a + cap + 32 * u, cy + u);
+    });
+  });
+  g.restore();
+}
 function drawView(g, r, p, cs, two, t) {
   const k = humanKart(p); if (!k) return;
   const u = Math.min(r.w / 1920, r.h / (two ? 620 : 1080)), pad = 28 * u;
@@ -5923,7 +5967,9 @@ function drawView(g, r, p, cs, two, t) {
   const badge = (x, y, n, rad) => { g.fillStyle = HUD.orange; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill(); g.textAlign = 'center'; g.font = `900 ${rad * 1.2}px ${FONT}`; g.fillStyle = HUD.cream; g.fillText(`×${n}`, x, y); };
   if (rolling !== 1 && it1 && ITEMS[it1].n) badge(bx + 82 * u, by + 108 * u, k.itemN, 17 * u);   // 남은 개수 배지 (불꽃 대시 ×3 · 줄줄이 함정 · 부메랑)
   if (rolling !== 2 && it2 && ITEMS[it2].n) badge(bx + 138 * u, by + 110 * u, k.itemN2, 14 * u);
-  g.textAlign = 'left'; hudLabel(g, k.roulT > 0 ? 'ITEM ROULETTE' : it2 ? `ITEM  ⇄ ${swapKey(p)}` : 'ITEM', bx + 160 * u, by + 65 * u, u);
+  const how = k.item && !k.usedOne && !(k.roulT > 0) ? howKeys(p) : null;   // 이번 레이스에서 아직 안 써 봤으면 어느 버튼으로 쓰는지
+  g.textAlign = 'left'; hudLabel(g, k.roulT > 0 ? 'ITEM ROULETTE' : how ? '' : it2 ? `ITEM  ⇄ ${swapKey(p)}` : 'ITEM', bx + 160 * u, by + 65 * u, u);
+  if (how) { g.fillStyle = '#ffd166'; g.fillText(`${how.item} = 쓰기`, bx + 160 * u, by + 65 * u, 220 * u); }
   g.font = `800 ${26 * u}px ${FONT}`; g.fillStyle = HUD.cream;
   g.fillText(rolling === 1 ? '아이템 고르는 중' : it1 ? itemLabel(it1, k.itemN) : '상자를 지나 보세요', bx + 160 * u, by + 98 * u, 220 * u);
   // 바퀴와 시간: 동일한 카드 안에서 작은 라벨과 큰 숫자로 구분.
@@ -6043,6 +6089,7 @@ function drawView(g, r, p, cs, two, t) {
     if (!q) continue;
     g.font = `900 ${28 * u}px ${FONT}`; outlined(g, `P${o.human + 1}`, q.x, q.y, COLORS[o.human], 6 * u);
   }
+  if (!k.drift && !k.finished) { g.textAlign = 'left'; drawHowTo(g, bx, by + ih + 14 * u, u, p, t); }
   g.restore();
 }
 function proj(cam, x, y, z, r) {
@@ -6213,11 +6260,11 @@ setupRace(true); game.goT = T();
 requestAnimationFrame(frame);
 
 // 테스트용 훅
-window.__KT = { drawItemGuide, game, gpMid, karts, settings, T, update, render: renderFrame, startRace, toMenu, openSelect, selMove, selReady, selSet, toggleHelp, updateSelectHints, sel, pause, resume, resultWait, pauseWait, selBack,
+window.__KT = { drawItemGuide, game, gpMid, karts, settings, T, update, render: renderFrame, startRace, toMenu, openSelect, selMove, selReady, selSet, toggleHelp, updateSelectHints, renderPauseKeys, sel, pause, resume, resultWait, pauseWait, selBack,
   TRACK, boxes, shots, traps, KART, trackPoint, locate, groundAt, elevAt, elevCurv, sdiff, useItem, spinOut, joySteer, tilt, readInputs, keys, inCreek,
   gfx, G3, Q, applyQuality, autoStep, parts, CHARS, joycon: JC, setDemoPaused, showResult, mergeGeoms, views, humanKart, levelFor,
   finishKart, lapUp, trophyOf, newTrophy, hasCrown, recordBoard, TROPHY_NAME,
-  COURSES, switchCourse, DRIFT, ITEMS, ITEM_KEYS, ATTACK, gp, CUPS, GP_POINTS, resultNext, pathPoint, fmtTime, rockets, tornados, snowballs, bombs, ufos, boomerangs, waters, pows, horns, itemLabel, freezeOut, hitBy, HITCAM, REC, lodFor, cullMoving, rollItem, balls, JET, jetState,
+  COURSES, switchCourse, DRIFT, ITEMS, ITEM_KEYS, ATTACK, gp, CUPS, GP_POINTS, resultNext, pathPoint, fmtTime, raceTime, rockets, tornados, snowballs, bombs, ufos, boomerangs, waters, pows, horns, itemLabel, freezeOut, hitBy, HITCAM, REC, lodFor, cullMoving, rollItem, balls, JET, jetState,
   get JETS() { return JETS; }, get CUTS() { return CUTS; }, get HAZ() { return HAZ; }, hazAt, HZ, HAZ_KIND, get GP_COURSES() { return gp.on ? gpCourses() : (menuCup() || CUPS[0]).courses; },
   get TR() { return TR; }, get L() { return L; }, get RAMP() { return RAMP; }, get PANELS() { return PANELS; }, get ZONES() { return ZONES; },
   get COURSE() { return COURSE; }, get BOX_ROWS() { return BOX_ROWS; }, pathCps, loadCourse,

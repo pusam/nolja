@@ -28,6 +28,9 @@ for (const page of PAGES) {
   const noSym = [...new Set(uses)].filter(id => !symbols.has(id));
   assert(!noSym.length, `아이콘 ${new Set(uses).size}개가 페이지에 있음${noSym.length ? ' — 없음: ' + noSym.join(', ') : ''}`);
   assert(/<title>[^<]+<\/title>/.test(html) && /<link rel="icon"/.test(html) && /<meta name="description"/.test(html) && /property="og:image"/.test(html), '제목 · 아이콘 · 설명 · 공유 그림');
+  const tags = [...html.matchAll(/<script(?: src="([^"?]+)[^"]*")?>([\s\S]*?)<\/script>/g)], end = tags[tags.length - 1], endCode = end[1] ? read(path.posix.join(dir, end[1])) : end[2];
+  assert(/window\.Nolja\.ready = true;[^\n]*\s*\}\)\(\);\s*$/.test(endCode), '맨 끝 스크립트의 마지막 줄이 \'다 열림\' 표시 (load.js가 봄)');
+  const ons = [...endCode.matchAll(/\b(joycon|pads)\.on\('(\w+)'/g)].map(m => m[1] + ' ' + m[2]); assert(ons.length > 0 && new Set(ons).size === ons.length, '연결 알림을 두 번 등록하지 않음 (on()은 하나만 기억해서 앞의 것이 지워짐)');
   const scripts = [...html.matchAll(/<script src="([^"?]+)/g)].map(m => m[1].replace(/^.*\//, ''));
   if (scripts.includes('couch.js')) assert(scripts.indexOf('joycon.js') >= 0 && scripts.indexOf('joycon.js') < scripts.indexOf('couch.js'), 'couch.js는 joycon.js 뒤');
   for (const js of SCRIPTS[page] || []) {
@@ -43,5 +46,17 @@ console.log('\n공유 파일');
 const icon = read('shared/icon.svg');
 assert(icon.includes('<svg') && icon.includes('viewBox'), '아이콘 shared/icon.svg');
 assert(fs.statSync(path.join(root, 'shared/og.jpg')).size < 200 * 1024, '공유 그림 shared/og.jpg (200KB 안)');
+// TV는 브라우저를 새로 못 까니 그 해의 크롬 그대로임 (삼성 2022년형 85 · 2023년형 94 · 2024년형 108 · 2025년형 120). 모르는 문법이 하나라도 있으면 그 파일이 통째로 안 돌아감
+console.log('\nTV 브라우저가 모르는 문법');
+{
+  const list = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(f => (f.isDirectory() ? (f.name === 'vendor' ? [] : list(dir + '/' + f.name)) : [dir + '/' + f.name]));
+  const all = ['index.html', ...list('games'), ...list('shared')], find = (ext, bad) => all.filter(f => ext.test(f)).flatMap(f => bad.map(re => read(f).match(re)).filter(Boolean).map(m => `${f}: ${m[0].trim()}`));
+  const js = find(/\.(js|html)$/, [/\.at\(-?\w+\)/, /structuredClone/, /Object\.(hasOwn|groupBy)/, /\.findLast(Index)?\(/, /\.to(Sorted|Reversed|Spliced)\(/, /\.roundRect\(/, /static \{/, /AbortSignal\.(timeout|any)/, /randomUUID/, /Promise\.withResolvers/]);
+  const css = find(/\.(css|html)$/, [/:(has|is|where)\(/, /color-mix\(/, /@(container|layer|property)\b/, /[\s{;](inset|aspect-ratio|translate|rotate|scale):/, /[\s{;]&[\s:.]/]);
+  assert(!js.length, `스크립트${js.length ? ' — ' + js.join(', ') : ''}`);
+  assert(!css.length, `모양${css.length ? ' — ' + css.join(', ') : ''}`);
+  const dvh = all.filter(f => f.endsWith('.css')).flatMap(f => read(f).split(/[{}]/).filter(b => /\ddvh/.test(b)).flatMap(b => { const d = b.split(';').map(x => x.trim()); return d.filter((x, i) => /\ddvh/.test(x) && !(i > 0 && /\dvh/.test(d[i - 1]) && d[i - 1].split(':')[0] === x.split(':')[0])).map(x => f + ': ' + x); }));
+  assert(!dvh.length, `dvh 앞에는 옛 브라우저가 읽을 vh가 있음${dvh.length ? ' — ' + dvh.join(', ') : ''}`);
+}
 console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);
 process.exitCode = fail ? 1 : 0;

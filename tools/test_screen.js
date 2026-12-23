@@ -60,6 +60,9 @@ console.log('\n[3] 켜고 끄는 칸');
   assert(!p.far() && p.store['nolja.far'] === 'false' && !p.box.checked && !p.button.cls.has('on'), '단추를 누르면 도로 꺼짐');
   p.fire('click', { closest: () => null }); p.fire('change', { matches: () => false }); p.fire('click', {});
   assert(!p.far() && p.resized === 2, '다른 곳을 누른 건 상관없음');
+  const back = persisted => { for (const f of p.win.pageshow) f({ persisted }); };
+  p.store['nolja.far'] = 'true'; back(false); assert(!p.far(), '새로 연 화면은 그대로'); back(true);
+  assert(p.far() && p.box.checked && p.button.cls.has('on') && p.resized === 3, '게임에서 바꾸고 뒤로 가기로 되살아난 화면은 바뀐 대로'); back(true); assert(p.resized === 3, '안 바뀌었으면 아무것도 안 함');
 }
 console.log('\n[4] 키운 칸의 진짜 자리');
 {

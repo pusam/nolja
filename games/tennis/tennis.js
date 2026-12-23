@@ -123,7 +123,7 @@ const RACKET_SIDE = [1, -1];                   // 오른손잡이: 공이 몸 �
 
 // ---------- 선수 ----------
 function makePlayer(i) {
-  return { i, x: 0, y: BASE[i], tx: 0, ty: BASE[i], speed: 5.0, swingT: -9, anim: 'drive', lastPow: 0, lastPowT: -9, flash: '', flashT: -9,
+  return { i, x: 0, y: BASE[i], tx: 0, ty: BASE[i], speed: 5.0, swingT: -9, anim: 'drive', lastPow: 0, lastPowT: -9, tries: 9, flash: '', flashT: -9,
     lastSpin: 0.5, swingSpin: 0.5, lastSpeed: 0, lastSpeedT: -9, motion: null, motionJc: null, motionT: -9, swingLive: false, run: 0 };
 }
 const players = [makePlayer(0), makePlayer(1)];
@@ -281,7 +281,7 @@ function makeShot(hitter, from, to, flight, kind, special = false, spin = 0, int
 
 // 받는 선수가 칠 지점·시각(이상적인 타이밍)과 도달 가능 여부 계산
 function computeIntercept(s) {
-  const r = players[s.receiver], now = T(), P = s.path, dt = BALL.DT, REACT = 0.26;   // 공을 보고 움직이기 시작하는 데 걸리는 시간 (스플릿 스텝 포함)
+  const r = players[s.receiver], now = T() - slowLag(), P = s.path, dt = BALL.DT, REACT = 0.26;   // REACT: 공을 보고 움직이기 시작하는 데 걸리는 시간 (스플릿 스텝 포함) · 장면이 뜸한 기기는 공이 그만큼 먼저 떠난 것으로 치니까, 받는 사람이 뛸 시간도 그때부터 셈
   const at = i => ({ t: s.t0 + i * dt, x: P[3 * i], y: P[3 * i + 1], z: P[3 * i + 2] });
   const hSpeed = i => { const a = Math.max(0, i - 1), b = Math.min(s.n, i + 1); return Math.hypot(P[3 * b] - P[3 * a], P[3 * b + 1] - P[3 * a + 1]) / ((b - a) * dt); };
   const i1 = Math.min(s.n, Math.ceil(s.T1 / dt));                                              // 첫 바운드 직후
@@ -434,6 +434,14 @@ function swingWord(pi) {
   const hold = PADS.holding(pi);
   return hold === 'joy' ? '휘둘러' : hold === 'pad' ? PADS.okText(PADS.live().find(p => p.player === pi)) + '을 눌러' : (pi === 0 ? 'S' : 'K') + ' 키를 눌러';
 }
+// 그 사람이 쥔 것으로 치는 법 [[버튼, 세기] …]. 조이콘은 휘두르니까 글로, 이름을 모르는 패드는 없음 (빈 목록)
+function howKeys(pi, fresh) {
+  const { kind, btn } = PADS.grip(pi, fresh);
+  if (kind === 'side') return [['오른쪽 버튼', '보통'], ['왼쪽 버튼', '세게'], ['위 버튼', '살살']];
+  if (kind === 'pad') return [[btn(0), '보통'], [btn(5), '세게'], [btn(4), '살살'], ...(PADS.tv ? [] : [[btn(1), '슬라이스']])];   // TV는 B 자리를 길게 누르면 앱이 꺼져서 뺌
+  return kind === 'key' ? [['S', 'D', 'A', 'X'], ['K', 'L', 'J', ',']][pi].map((k, i) => [k, ['보통', '세게', '살살', '슬라이스'][i]]) : [];
+}
+const howLine = pi => PADS.holding(pi) === 'joy' ? '공이 오면 휘둘러요 · 세게 칠수록 빨라요' : howKeys(pi).map(k => k.join(' ')).join(' · ').replace(/ 버튼 /g, ' ');
 // 조이콘 스윙은 휘두르기 시작한 순간 화면 속 라켓도 바로 움직이고, 실제로 돈 각도만큼 따라감
 const SWING_ARC = 150;   // 이만큼(도) 돌리면 화면 스윙이 끝까지 감
 function motionStart(pi, jc) {
@@ -461,7 +469,7 @@ function doSwing(pi, pow, tSwing, spin, side = null, jc = null) {
   if (spin == null) spin = autoSpin(pow);
   if (t - p.motionT >= 0.4) { p.swingT = t; p.swingLive = false; p.anim = swingAnim(pi, side); }   // 조이콘이면 이미 휘두르는 중
   else if (side && (p.anim === 'drive' || p.anim === 'backhand')) p.anim = side === 'bh' ? 'backhand' : 'drive';
-  p.lastPow = pow; p.lastPowT = t; p.lastSpin = p.swingSpin = spin;
+  p.lastPow = pow; p.lastPowT = t; p.lastSpin = p.swingSpin = spin; p.tries++;
   if (!isCPU(pi)) sfx.whoosh(pow);
   if (game.state === 'select') { selReady(pi, true); return; }   // 캐릭터 선택 화면: 휘두르면 준비
   if (game.state === 'serve') {
@@ -632,7 +640,7 @@ function startMatch(again) {
   game.server = game.first; game.msg = null; game.winner = -1; selStartAt = 0;
   hideOverlays('menu', 'result', 'pause', 'select');
   assignJoyCons();
-  for (const p of players) { p.swingT = -9; p.flash = ''; }
+  for (const p of players) { p.swingT = p.lastPowT = p.lastSpeedT = -9; p.flash = ''; p.tries = 0; }   // 지난 판의 힘·속도가 새 판 카드에 남지 않게
   startServe();
   showMsg('경기 시작!', '#facc15');
 }
@@ -649,7 +657,11 @@ function toMenu() {
 function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
   if (game.paused || game.demo || game.state === 'matchEnd' || game.state === 'select') return;
   pausedAt = realNow(); pauseHold = why === 'lost' ? 2 : 1; game.paused = true; game.shake = 0; $('pause').classList.remove('hidden'); hush();
+  renderPauseKeys();
   $('pauseInfo').textContent = gfxInfoText(); renderHelp();
+}
+function renderPauseKeys() {   // 일시정지: 사람마다 버튼 안내 (멈춘 사이에 패드를 바꿔 쥐어도 맞게 tennis-ui.js가 다시 부름)
+  $('pauseKeys').innerHTML = [0, 1].map(i => { const keys = !isCPU(i) && howKeys(i, true); return PADS.keyLine(i, keys && keys.length ? keys : keys && howLine(i)); }).join('');
 }
 function resume() {
   if (!game.paused) return;
@@ -764,8 +776,8 @@ function renderSelect() {
     $('seln' + i).textContent = CHARS[sel[i].idx].name;
     $('sels' + i).textContent = sel[i].ready ? '준비 완료!' : '고르는 중…';
     $('selc' + i).classList.toggle('rd', sel[i].ready);
-    const hold = PADS.holding(i);
-    $('selh' + i).textContent = cpu ? (PADS.tv ? 'CPU · ◀ ▶로 바꾸기' : 'CPU · 우클릭이나 ◀ ▶로 바꾸기') : hold === 'joy' ? '휘두르면 준비 · 스틱이나 Y·A(◀▶)로 고르기'
+    const hold = PADS.holding(i), how = sel[i].ready && !cpu && howLine(i);   // 준비하고 기다리는 동안 치는 법을 익히게
+    $('selh' + i).textContent = how ? (hold === 'joy' ? how : '칠 때 버튼: ' + how) : cpu ? (PADS.tv ? 'CPU · ◀ ▶로 바꾸기' : 'CPU · 우클릭이나 ◀ ▶로 바꾸기') : hold === 'joy' ? '휘두르면 준비 · 스틱이나 Y·A(◀▶)로 고르기'
       : hold === 'pad' ? PADS.padHint(PADS.live().find(p => p.player === i)) : PADS.keyHint(`키보드 ${i === 0 ? 'A·D로 고르고 S' : 'J·L로 고르고 K'} = 준비`);
   }
   renderHelp();
@@ -921,7 +933,7 @@ window.addEventListener('keydown', e => {
 // 게임패드: 어떤 패드든 shared/pads.js가 같은 모양(0 A · 1 B · 2 X · 3 Y …)으로 바꿔 주고 P1·P2 자리도 정함
 const padPrev = {}, padSel = {};
 function pollGamepads() {
-  const live = PADS.live();
+  const live = PADS.frame();
   for (const gp of live) {
     const pi = gp.player, now = gp.buttons.map(b => b.pressed), prev = padPrev[gp.index] || [];
     const rise = i => now[i] && !prev[i];
@@ -946,7 +958,7 @@ function pollGamepads() {
     if (rise(3) || rise(5) || rise(7)) swing = 0.92;
     if (swing < 0 && !gp.known && now.some((on, i) => on && !prev[i] && i < 12)) swing = 0.55;   // 배치를 모르는 패드는 아무 버튼이나 보통 스윙
     if ((rise(0) || rise(9)) && (menuOpen() || resultOpen() || game.paused)) { onConfirm(); continue; }
-    if (swing >= 0) { flashInput(pi, swing, spin); emitSwing(pi, swing, realNow() - slowLag() / 3, spin); }   // 패드는 장면마다 한 번 읽으니 누른 건 평균 반 장면 전
+    if (swing >= 0) { flashInput(pi, swing, spin); emitSwing(pi, swing, realNow() - Math.max(...gp.buttons.map((b, i) => (rise(i) && b.ago) || 0)), spin); }   // ago: 누른 지 몇 초 됐나 (장면이 뜸하면 조금 전에 누른 것)
   }
 }
 
@@ -1213,8 +1225,9 @@ function drawCards(g) {
     g.fillText(slotLabel(pi), X + 45, Y + 31);
     g.textAlign = 'left'; g.font = `700 22px ${FONT}`; g.fillStyle = '#315542';
     g.fillText(`${nameOf(pi)} · ${inputLabel(pi)}`, X + 87, Y + 31, W - 87 - (sAge < 2.5 ? 130 : 14));   // 속도가 나오는 동안은 그 왼쪽까지만
-    const bx = X + 14, by = Y + 62, bw = W - 200, age = T() - p.lastPowT;
-    g.fillStyle = '#e5e8d7'; rr(g, bx, by, bw, 12, 6); g.fill();
+    const bx = X + 14, by = Y + 62, bw = W - 200, age = T() - p.lastPowT, how = age >= 2.5 && p.tries < 4 && !isCPU(pi) && !game.demo ? howLine(pi) : '';
+    if (how) { g.fillStyle = '#5f7163'; g.fillText(how, bx, by + 6, W - 28); }   // 처음 몇 번 칠 때까지: 힘 막대 자리에 어느 버튼으로 치는지
+    else { g.fillStyle = '#e5e8d7'; rr(g, bx, by, bw, 12, 6); g.fill(); }
     if (age < 2.5) {
       g.globalAlpha = age < 1.5 ? 1 : clamp(2.5 - age, 0, 1);
       g.fillStyle = p.lastPow < 0.25 ? '#9880b5' : p.lastPow > 0.7 ? '#da8257' : '#6c9770';
@@ -2157,7 +2170,7 @@ startServe();
 requestAnimationFrame(frame);
 
 // 테스트용 훅
-window.__ST = { game, players, settings, T, update, render: renderFrame, startMatch, toMenu, openSelect, renderSelect, selMove, selReady, selSet, toggleHelp, sel, pause, resume, resultWait, pauseWait,
+window.__ST = { game, players, settings, T, update, render: renderFrame, startMatch, toMenu, openSelect, renderSelect, selMove, selReady, selSet, toggleHelp, renderPauseKeys, sel, pause, resume, resultWait, pauseWait,
   doSwing, emitSwing, startServe, isCPU, ballPos, planShot, spinLabel, handSide, scoreCall, TOSS, C, gfx, G3, Q, applyQuality, parts, CHARS, autoStep, joycon: JC, setDemoPaused,
-  setClock: f => { realNow = f; }, armPose, liveJoy, lag };
+  setClock: f => { realNow = f; }, armPose, liveJoy, lag, makeShot };
 })();

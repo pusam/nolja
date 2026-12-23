@@ -122,8 +122,9 @@
     const cup = game.settings.gp ? game.CUPS[game.settings.gp - 1] : null;
     const course = game.settings.random ? { name: '랜덤 코스' } : cup || game.COURSES[game.settings.course];
     if (!mode || !laps || !level) return;
+    const time = game.raceTime();
     currentCourse.querySelector('strong').textContent = course ? course.name : '';
-    const summary = `${course ? course.name + ' · ' : ''}${mode.dataset.mode === '2p' ? '2인' : '1인'} + CPU · ${laps.dataset.laps}바퀴 · ${['쉬움', '보통', '어려움'][Number(level.dataset.lv)]}`;
+    const summary = `${course ? course.name + ' · ' : ''}${mode.dataset.mode === '2p' ? '2인' : '1인'} + CPU · ${laps.dataset.laps}바퀴${time && ` (${time})`} · ${['쉬움', '보통', '어려움'][Number(level.dataset.lv)]}`;
     if ($('setupSummary').textContent !== summary) $('setupSummary').textContent = summary;
   }
   function syncLayout() {
@@ -209,7 +210,7 @@
     shownCount = count;
   }
   const pickLine = $('select').querySelector('.selection-subtitle'), usualPick = pickLine.textContent;
-  const refresh = () => { if (updateSlots) updateSlots(); updateConnection(); pickLine.textContent = pads.pickText(usualPick); };
+  const refresh = () => { if (updateSlots) updateSlots(); updateConnection(); pickLine.textContent = pads.pickText(usualPick); if (game.game.paused) game.renderPauseKeys(); };
   joycon.on('change', refresh); pads.on('change', refresh);
   const playing = pads.busy = () => !game.game.demo && $('select').classList.contains('hidden');   // 경기 중엔 합쳐진 조이콘 나누기를 바꾸지 않음
   if (pads.tv && !joycon.supported) {   // TV 브라우저: 조이콘 연결 버튼 대신 TV에 패드를 붙이는 법
@@ -240,4 +241,5 @@
   updatePreviewButton();
   updateConnection();
   syncLayout();
+  window.Nolja.ready = true;   // 끝까지 돌았음 = 단추가 눌림 (shared/load.js)
 })();

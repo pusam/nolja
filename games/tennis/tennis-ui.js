@@ -95,7 +95,7 @@
     shownCount = count;
   }
   const pickLine = $('select').querySelector('.selection-subtitle'), usualPick = pickLine.textContent;
-  const refresh = () => { if (updateSlots) updateSlots(); updateConnection(); pickLine.textContent = pads.pickText(usualPick); if (!$('select').classList.contains('hidden')) game.renderSelect(); };   // 고르는 중에 붙은 패드도 바로 안내에 나오게
+  const refresh = () => { if (updateSlots) updateSlots(); updateConnection(); pickLine.textContent = pads.pickText(usualPick); if (!$('select').classList.contains('hidden')) game.renderSelect(); if (game.game.paused) game.renderPauseKeys(); };   // 고르는 중에 붙은 패드도 바로 안내에 나오게
   joycon.on('change', refresh); pads.on('change', refresh);
   const playing = pads.busy = () => !game.game.demo && $('select').classList.contains('hidden');   // 경기 중엔 합쳐진 조이콘 나누기를 바꾸지 않음
   if (pads.tv && !joycon.supported) {   // TV 브라우저: 조이콘 연결 버튼 대신 TV에 패드를 붙이는 법
@@ -125,4 +125,5 @@
   updatePreviewButton();
   updateConnection();
   syncLayout();
+  window.Nolja.ready = true;   // 끝까지 돌았음 = 단추가 눌림 (shared/load.js)
 })();

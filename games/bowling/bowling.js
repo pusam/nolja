@@ -925,7 +925,7 @@ function devName(p) {   // 각자 자기 컨트롤러를 쓸 때만 이름을 �
 // ---------- 게임패드: 어떤 패드든 shared/pads.js가 같은 모양(0 A · 1 B · 2 X · 3 Y …)으로 바꿔 줌 ----------
 const padPrev = {};
 function pollGamepads() {
-  const live = PADS.live();
+  const live = PADS.frame();
   padAxis = 0;
   for (const gp of live) {
     const now = gp.buttons.map(b => b.pressed), prev = padPrev[gp.index] || { b: [], sx: 0, sy: 0 }, [ax, ay] = gp.axes;

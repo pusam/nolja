@@ -204,6 +204,8 @@
 .far .pause-panel .eyebrow, .far .result-panel .eyebrow { font-size: 12px; }
 .far .pause-panel .big { margin: 10px 0; font-size: 38px; }
 .far .pause-panel .sub { font-size: 19px; }
+.far .pause-keys { font-size: 17px; }
+.far .pause-keys kbd { font-size: 16px; padding: 3px 8px; }
 .far .modal-actions button { min-height: 54px; padding: 10px 18px; font-size: 19px; }
 .far .modal-actions .primary { padding: 12px 24px; font-size: 20px; }
 .far .help-row .help-toggle { min-height: 50px; padding: 9px 16px; font-size: 18px; }

@@ -234,6 +234,11 @@ input[type=checkbox] { accent-color: var(--lavender); height: 17px; width: 17px;
 .modal-actions button { font-size: 13px; min-height: 46px; }
 .modal-actions .primary { font-size: 14px; padding: 12px 23px; }
 .pause-panel > .small { font-size: 11px; margin-top: 25px; }
+/* 일시정지: 사람마다 버튼 안내 */
+.pause-keys { margin-top: 16px; font-size: 13px; line-height: 2; color: #5b5866; word-break: keep-all; }
+.pause-keys p { margin: 0; }
+.pause-keys b { color: var(--ink); margin-right: 6px; }
+.pause-keys span { display: inline-block; margin: 0 5px; white-space: nowrap; }
 .overlay.bottom { background: linear-gradient(#48355100 30%, #483551a6); padding-bottom: 4vh; }
 .result-panel { width: min(660px, 100%); padding: 27px; }
 .result-panel .sub { font-size: 15px; line-height: 1.8; }

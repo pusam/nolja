@@ -81,11 +81,12 @@
     const d = el.closest && el.closest('details:not([open])');
     return !!d && !(el.tagName === 'SUMMARY' && el.parentElement === d);   // 칸 제목은 고를 수 있음
   }
+  const spot = el => ((el.type === 'checkbox' && el.closest('label')) || el).getBoundingClientRect();   // 체크 칸은 글자까지 한 줄로 (왼쪽 끝 네모만 재면 위아래로 갈 때 멀다고 지나침)
   function candidates(L) {
     const out = [];
     for (const el of L.el.querySelectorAll(FOCUSABLE)) {
       if (el.disabled || el.tabIndex < 0 || (opts.skip && el.matches(opts.skip)) || folded(el)) continue;
-      const rect = el.getBoundingClientRect();
+      const rect = spot(el);
       if (rect.width < 2 || rect.height < 2) continue;
       out.push({ el, rect });
     }
@@ -124,7 +125,7 @@
     mouse = false;
     if (!cur) { const f = firstOf(L); if (f) { setCur(f); if (opts.tick) opts.tick(); } else scrollLayer(L, dir); return; }
     if ((dir === 'left' || dir === 'right') && cur.matches('input[type=range]')) { nudgeRange(cur, dir === 'right' ? 1 : -1); return; }
-    const next = C.pick(cur.getBoundingClientRect(), candidates(L).filter(c => c.el !== cur), dir);
+    const next = C.pick(spot(cur), candidates(L).filter(c => c.el !== cur), dir);
     if (next) { setCur(next.el); if (opts.tick) opts.tick(); } else if (dir === 'up' || dir === 'down') scrollLayer(L, dir);
   }
   let opening = false;
@@ -196,6 +197,7 @@
   function feel() {   // 패드 버튼이 마지막으로 바뀐 때 · 방향마다 마지막으로 민 때
     const t = clock(), s = PADS.rawSign(), list = PADS.live();
     if (s !== sign) { sign = s; btnAt = t; }
+    PADS.edgeAt.forEach((at, i) => { btnAt = Math.max(btnAt, at); for (const d in CROSS) if (CROSS[d] === i) dirAt[d] = Math.max(dirAt[d] || -9, at); });   // 여기서 못 보고 게임이 본 짧은 누름도
     const push = (p, d) => p.buttons[CROSS[d]].pressed || (d === 'left' || d === 'right' ? p.axes[0] : p.axes[1]) * (d === 'left' || d === 'up' ? -1 : 1) > 0.5;
     for (const d in CROSS) if (PADS.rawDir(d) || list.some(p => push(p, d))) dirAt[d] = t;   // TV가 보는 자리 · '버튼 맞추기'로 맞춘 자리 둘 다
     return t;
@@ -366,6 +368,9 @@
     if (n) { wakeSaid = true; if (wakeMsg) { wakeMsg.remove(); wakeMsg = null; } } else if (!wakeSaid && t - startAt > 1) { wakeSaid = true; wakeMsg = C.toast(PADS.wakeText, 15000); }
   }
   const who = c => (J && J.single ? '' : `P${c.player + 1} `) + c.name;
+  // '끊겼어요' 알림은 그 컨트롤러가 돌아오거나, 그 자리 사람이 다른 걸 쥐면 바로 치움
+  const lostSays = new Map(), holders = i => (J ? J.list.filter(j => j.ok && !j.quiet && j.player === i).length : 0) + (PADS ? PADS.live().filter(p => p.player === i).length : 0);
+  const hushLost = key => { const m = lostSays.get(key); if (m) { m.el.remove(); lostSays.delete(key); } };
   function watchSound(t) {   // 조이콘만 눌렀을 땐 브라우저가 소리를 안 열어 줌 (사람이 직접 클릭·키 입력을 한 번 해야 함)
     const A = opts.audio;
     if (soundSaid || !A) return;
@@ -389,13 +394,17 @@
     if (TV) { feel(); askWake(t, list.length); }
     if (t > hush && (TV || touched())) guard();   // 키보드·리모컨 없이 패드만 써도
     if (opts.pads) for (const p of list) C.pad(p);
+    lostSays.forEach((m, key) => { if (holders(m.seat) > m.n) hushLost(key); });
     watchSound(t); watchHid(list); keepAwake(t); hideCursor(t); placeToasts();
   };
   C.attach = function (o) {
     opts = o; layers = (N.padtune ? [N.padtune.layer] : []).concat(o.layers || []);
     inputAt = mouseAt = startAt = clock();
-    const lost = (c, key, how) => { lostKeys.add(key); if (opts.lost) opts.lost(c); C.toast(`${who(c)} 연결이 끊겼어요 · ${how}`, 7000); };
-    const found = (c, key) => { if (lostKeys.delete(key)) C.toast(`${who(c)} 다시 연결됐어요`); };
+    const lost = (c, key, how) => {
+      lostKeys.add(key); if (opts.lost) opts.lost(c);
+      const el = C.toast(`${who(c)} 연결이 끊겼어요 · ${how}`, 7000); if (el) lostSays.set(key, { el, seat: c.player, n: holders(c.player) });
+    };
+    const found = (c, key) => { hushLost(key); if (lostKeys.delete(key)) C.toast(`${who(c)} 다시 연결됐어요`); };
     if (J) {
       J.wheel = !!o.wheel; J.nav = joyButtons;
       J.on('lost', jc => lost(jc, 'joy' + (jc.key || jc.name), '버튼을 눌러 다시 깨워 주세요'));

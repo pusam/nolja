@@ -53,3 +53,11 @@
   .bw-rank.pair { grid-template-columns: 1fr; }
   #select .selmid { flex-wrap: wrap; }
 }
+
+/* 세워 든 태블릿 · 좁은 창: 네 명이면 세 장 + 한 장 대신 두 장씩. 카드가 넓어져 단추가 한 줄에 들어가서 몬스터가 설 자리가 생김 */
+@media (min-width: 680px) and (max-width: 930px) {
+  .bw-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .bw-card { grid-column: span 2; }
+  .bw-card:first-child:nth-last-child(2), .bw-card:first-child:nth-last-child(2) ~ .bw-card, .bw-card:first-child:nth-last-child(4), .bw-card:first-child:nth-last-child(4) ~ .bw-card { grid-column: span 3; }
+  .bw-card:only-child { grid-column: 1 / -1; }
+}

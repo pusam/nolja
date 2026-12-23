@@ -721,6 +721,9 @@ console.log('\n[16] 바퀴 시간 · 기록 · 처음부터 다시');
   assert(G.state === 'result' && txt('resRecord').startsWith('★ 새 기록!') && !els.resRecord.classList.contains('hidden') && els.resRecord.classList.contains('new'), `결과 화면에 새 기록 (${txt('resRecord')})`);
   KT.toMenu();
   assert(txt('lapHint').endsWith(`최고 바퀴 0:0${KT.REC[0].lap.toFixed(1)}`), `메뉴에 이 코스 최고 바퀴 (${txt('lapHint')})`);
+  { const keep = [KT.settings.course, KT.settings.laps], say = (c, n) => { KT.settings.course = c; KT.settings.laps = n; KT.toMenu(); return txt('lapHint').split(' · ')[1]; }, got = [say(0, 2), say(0, 3), say(0, 5), say(8, 3), say(8, 5)];
+    assert(got.join() === '2바퀴에 약 1분,3바퀴에 약 1분 30초,5바퀴에 약 2분 30초,3바퀴에 약 5분,5바퀴에 약 9분', `다 달리면 몇 분인지 알려 줌 (${got.join(' · ')})`);
+    [KT.settings.course, KT.settings.laps] = keep; KT.toMenu(); }
   // 일시정지 → 처음부터 다시: 같은 코스를 새로 출발 (그랑프리면 같은 코스·같은 레이서, 점수는 그대로)
   KT.settings.gp = 1; KT.toMenu(); startRace('1p', true); skipCountdown();
   run(240, () => { if (G.state === 'result') return false; });
@@ -821,7 +824,8 @@ console.log('\n[17] 코스마다 레이스 곡 · 주변 소리');
   assert(pausedQuiet && AU.nat && AU.nat.kind === 'snow', '일시정지면 주변 소리를 끄고, 다시 달리면 켬');
   KT.toMenu(); run(0.1);
   assert(!AU.nat && AU.mus && AU.mus.name === 'menu', '메뉴로 나가면 주변 소리 없이 메뉴 곡');
-  const S = AU.SONGS, okSong = k => S[k] && S[k].chords.length === 8 && S[k].melody.length === 8 && S[k].melody.every(bar => bar.every(([at, n, len]) => at >= 0 && at + len <= 16 && n >= 60 && n <= 96));
+  const S = AU.SONGS; assert(Object.values(S).every(s => Number.isFinite(s.db) && Math.abs(s.db) < 12), `곡마다 소리 크기 맞춤이 있음 (${Object.keys(S).length}곡)`);
+  const okSong = k => S[k] && S[k].chords.length === 8 && S[k].melody.length === 8 && S[k].melody.every(bar => bar.every(([at, n, len]) => at >= 0 && at + len <= 16 && n >= 60 && n <= 96));
   assert(['beach', 'snow', 'candy', 'lava', 'forest', 'coast', 'coaster', 'canyon', 'city', 'aurora', 'jungle'].every(okSong), '코스 곡 악보: 8마디 · 음 위치·높이가 정상');
   G.forceCPU = null; KT.settings.course = 0;
 }
@@ -2056,13 +2060,41 @@ console.log('\n[32] 느린 화면: 장면 사이에 눌렀다 뗀 버튼 · 핸�
   press('KeyW'); frame(); release('KeyW'); frame(); assert(!k.ctl.gasBtn, '떼면 바로 뗀 것');
   KT.pause(); press('KeyE'); release('KeyE'); frame(); KT.resume(); frame(); frame(); assert(k.item === 'boost', '멈춘 동안 누른 것은 이어서 할 때 안 나감');
   // 144장면처럼 물리 한 걸음도 안 움직인 장면에서 누른 것도 다음 장면에
-  frame(1 / 120); press('KeyE'); release('KeyE'); frame(0.001); frame(0.001); frame(1 / 60); assert(!k.item, '아주 촘촘한 장면에서도 안 놓침');
+  let lost = 0; for (let i = 0; i < 8; i++) { ready(); frame(1 / 60 + i * 0.001); press('KeyE'); release('KeyE'); frame(0.0004); frame(0.0004); frame(1 / 60); lost += k.item ? 1 : 0; }   // 걸음의 어느 때에 걸려도
+  assert(!lost, `아주 촘촘한 장면에서도 안 놓침 (놓친 것 ${lost})`);
+  const blur = () => (windowEvents.blur || []).forEach(f => f({})); ready(); frame(); press('KeyE'); release('KeyE'); blur(); frame(); press('KeyE'); blur(); frame(); release('KeyE'); frame(); assert(k.item === 'boost', '다른 창으로 가면 누르던 것 · 눌렀던 것을 잊음');
   const jc = { ok: true, player: 0, kind: 'R', accel: { x: 0, y: 0, z: 1 }, hold: 0, tap: 0, stick: { x: 2048, y: 2048 } }; JC.list.push(jc);
   ready(); frame(); jc.tap = B.Y | B.X | B.B; frame(); const used = !k.item || k.boostT > 0; frame(); assert(used && jc.tap === 0, '조이콘 버튼도 (읽고 나면 지움)');
+  run(0.5); ready(); KT.pause(); frame(); jc.hold = B.B | B.Y; jc.tap = B.B | B.Y; frame(); KT.resume(); for (let i = 0; i < 4; i++) frame(); const kept = k.item === 'boost' && !k.hop && !k.drift; jc.hold = 0; frame(); jc.hold = B.B; frame(); jc.hold = 0;
+  assert(kept && !k.item, '\'계속 달리기\'를 누른 버튼으로는 아이템이 나가거나 뛰지 않고, 뗐다 다시 누르면 나감');
   // 핸들: 장면 수가 달라도 같은 빠르기로 따라감
   const turn = fps => { KT.tilt[0].v = 0; jc.accel = { x: 0, y: 0, z: 1 }; for (let i = 0; i < 6; i++) frame(1 / fps); KT.tilt[0].v = 0; jc.accel = { x: -Math.sin(0.5), y: 0, z: Math.cos(0.5) }; for (let i = 0; i < fps / 10; i++) frame(1 / fps); return Math.abs(KT.tilt[0].v); };
   const v = [20, 60, 120].map(turn); assert(v[0] > 0.5 && Math.max(...v) - Math.min(...v) < 0.03, `조이콘 핸들은 20·60·120장면에서 0.1초 동안 똑같이 꺾임 (${v.map(x => x.toFixed(2)).join(' · ')})`);
   JC.list.length = 0; G.only = null; KT.toMenu();
+}
+
+// ---------- 33. 버튼 안내 ----------
+console.log('\n[33] 버튼 안내: 그 사람이 쥔 것에 맞게');
+{
+  const P = sandbox.Nolja.pads, S = KT.settings, padOf = (index, id, o = {}) => ({ index, id, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), ...o });
+  const XB = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02fd)', PRO = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
+  const see = () => { sandbox.innerWidth ^= 1; (windowEvents.resize || []).forEach(f => f({})); draw.words = []; KT.render(); const w = draw.words; draw.words = null; return w; };   // 이 장면에 적은 글 (화면 크기를 바꿔서 찍어 둔 그림도 새로 그리게)
+  Object.assign(S, { mode: '2p', course: 0, laps: 3, cpuLevel: 1, help: [false, false], random: false, gp: 0, autoGas: true }); KT.toMenu(); JC.list.length = 0; pads = [padOf(0, XB), padOf(1, PRO)]; run(0.1);
+  KT.openSelect(); run(0.4); const before = el('selh0').textContent; KT.selReady(0, true); run(0.4); const after = el('selh0').textContent;
+  assert(before.includes('준비') && after === '달릴 때 버튼: RB 드리프트 · LB 아이템 · B 브레이크', `준비하고 기다리는 동안 버튼을 알려 줌 (${after})`);
+  KT.selReady(1, true); run(1.6); assert(G.state === 'countdown', '출발 전');
+  const wait = see(); assert(['스틱', 'RB', 'LB', 'B', 'R', 'L', '드리프트 · 꾹 누르고 꺾기', '아이템 쓰기', '브레이크'].every(x => wait.includes(x)) && !wait.includes('달리기'), '출발을 기다리는 동안: 엑스박스 패드는 RB·LB, 프로콘은 R·L (저절로 달리니까 가속은 뺌)');
+  S.autoGas = false; run(0.4); assert(see().includes('달리기'), '저절로 달리기를 끄면 가속 버튼도');
+  S.autoGas = true; P.tv = true; run(0.4); const tv = see(); P.tv = false; assert(['LT', 'ZL'].every(x => tv.includes(x)), 'TV에서는 브레이크도 위쪽 버튼으로 (A·B는 TV가 리모컨으로도 받아서)');
+  const k = KT.humanKart(0), until = sec => { while (KT.T() < G.goT + sec) run(0.05); }; until(1); assert(see().includes('드리프트 · 꾹 누르고 꺾기'), '출발하고 잠깐은 그대로'); until(2.1); assert(G.state === 'race' && !see().includes('드리프트 · 꾹 누르고 꺾기'), '출발하고 2초 뒤엔 치움');
+  k.item = 'boost'; k.itemN = 1; k.item2 = null; const got = see(); assert(got.includes('LB = 쓰기'), '아이템을 처음 얻으면 어느 버튼으로 쓰는지');
+  pads[0].buttons[4].pressed = true; run(0.1); pads[0].buttons[4].pressed = false; run(0.1); k.item = 'boost'; k.itemN = 1; assert(k.usedOne && !see().includes('LB = 쓰기'), '한 번 써 보면 치움');
+  KT.pause(); const html = el('pauseKeys').innerHTML; assert(/P1<\/b> <span><kbd>RB<\/kbd> 드리프트/.test(html) && /P2<\/b> <span><kbd>R<\/kbd> 드리프트/.test(html) && html.includes('십자키 ↑↓'), '일시정지에서도 두 사람 버튼을 볼 수 있음'); KT.resume();
+  const jc = { ok: true, player: 0, kind: 'R', accel: { x: 0, y: 0, z: 1 }, hold: 0, tap: 0, stick: { x: 2048, y: 2048 } }; pads = []; JC.list.push(jc); run(0.4); KT.pause(); const joy = el('pauseKeys').innerHTML; KT.resume(); JC.list.length = 0;
+  assert(joy.includes('위 버튼') && joy.includes('왼쪽 버튼') && joy.includes('<kbd>/</kbd>'), '조이콘은 자리로, 아무것도 안 쥔 사람은 키보드로');
+  pads = [padOf(0, 'USB Gamepad (Vendor: 0079 Product: 0011)', { mapping: '' }), padOf(1, PRO)]; run(0.4); KT.pause(); const odd = el('pauseKeys').innerHTML; KT.resume(); k.usedOne = false; k.item = 'boost';
+  assert(!odd.includes('P1') && odd.includes('P2') && !see().some(w => w.includes('= 쓰기')), '버튼 자리를 모르는 패드는 틀린 이름을 적지 않음');
+  pads = []; run(0.4); KT.toMenu();
 }
 
 assert(draw.nan === 0, 'HUD 그리기에 NaN 없음' + (draw.nan ? ' (' + draw.nanAt + ')' : ''));

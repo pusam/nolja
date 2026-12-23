@@ -12,8 +12,8 @@ const mk = (index, id, { mapping = 'standard', nb = 17, na = 4 } = {}) => ({ ind
   vibrationActuator: { playEffect(t, o) { this.owner.rum.push(o); return Promise.resolve(); } } });
 // 브라우저 하나 흉내: hid = WebHID가 있나, ua = 브라우저 이름표
 function env({ hid = false, ua = 'Chrome', saved = {} } = {}) {
-  const E = { slots: [null, null, null, null], store: { ...saved }, events: [] };
-  const sb = { console, Math, performance: { now: () => 1000 }, setTimeout: () => 0, setInterval: () => 0, addEventListener() {},
+  const E = { slots: [null, null, null, null], store: { ...saved }, events: [], ms: 1000 };
+  const sb = { console, Math, performance: { now: () => E.ms }, setTimeout: () => 0, setInterval: () => 0, addEventListener() {},
     document: { documentElement: { classList: { toggle() {} }, style: { removeProperty() {} } }, addEventListener() {} },
     navigator: { userAgent: ua, getGamepads: () => E.slots.slice(), ...(hid ? { hid: {} } : {}) } };
   sb.window = sb; sb.globalThis = sb;
@@ -50,6 +50,34 @@ console.log('\n[1] 버튼에 적힌 글자대로');
   assert(pressed(E.P.live()[2]) === '', '깨우려고 누른 버튼은 아무것도 안 누른 것으로 (메뉴가 저절로 안 눌리게)');
   down(wake); E.P.live(); down(wake, 0); assert(pressed(E.P.live()[2]) === '0', '한 번 뗐다 누르면 됨'); E.unplug(2);
   assert(['DualSense Wireless Controller', 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)'].every(id => E.P.nameOf(id) === '플스 패드') && E.P.nameOf('Microsoft X-Box One pad') === '엑스박스 패드' && E.P.nameOf(GEN) === '게임패드', '상표 알아보기');
+}
+
+console.log('\n[1-2] 장면이 뜸할 때 (느린 TV): 장면 사이에 눌렀다 뗀 버튼도 한 번');
+{
+  const E = env(), x = E.plug(0, XB), read = (ms, f = 'live') => { E.ms = ms; return E.P[f](); };   // frame = 게임이 장면마다 · live = 그 사이에 메뉴 쪽(couch.js)이 살핌
+  read(2000, 'frame'); down(x, 0); read(2040); down(x);
+  assert(pressed(read(2080)[0]) === '', '지금 모습(live)은 뗀 그대로');
+  let [p] = read(2100, 'frame');
+  assert(pressed(p) === '0' && p.buttons[0].ago > 0.05 && p.buttons[0].ago < 0.09 && p.buttons[0].value === 1, `다음 장면에 누른 것으로 (${Math.round(p.buttons[0].ago * 1000)}ms 전에 누름)`);
+  assert(pressed(read(2200, 'frame')[0]) === '', '그 한 장면만');
+  down(x, 1); read(2240); [p] = read(2300, 'frame'); const [q] = read(2400, 'frame');
+  assert(pressed(p) === '1' && p.buttons[1].ago > 0.05 && pressed(q) === '1' && q.buttons[1].ago === undefined, '계속 누르고 있으면 누른 때는 처음 한 번만 알려 줌');
+  down(x); read(2500, 'frame'); down(x, 2); read(2516, 'frame'); [p] = read(2532, 'frame'); down(x); read(2548, 'frame'); down(x, 2); const [f] = read(2564, 'frame');
+  assert(f.buttons[2].ago < 0.001, '빠른 화면에서는 누른 때 = 지금'); down(x); read(2600, 'frame');
+  down(x, 0); read(2640); down(x); assert(pressed(read(4000, 'frame')[0]) === '', '한참 전에 누른 것(다른 탭에 갔다 옴)은 버림');
+  down(x, 0); read(4040); E.unplug(0); read(4060); const y = E.plug(0, GEN, { mapping: '', nb: 12 }); assert(pressed(read(4100, 'frame')[0]) === '' && y.index === 0, '빠진 패드가 누른 것은 같은 번호로 새로 꽂은 패드에 안 넘어감');
+  const T = env({ ua: 'SMART-TV Tizen 9.0' }), g = T.plug(0, PAIR, { nb: 22 }); T.J.single = false; T.ms = 5000; T.P.frame(); down(g, 3); T.ms = 5040; T.P.live(); down(g); T.ms = 5100; const [l, r] = T.P.frame();
+  assert(pressed(l) === '' && pressed(r) !== '', '나눠 쥔 조이콘은 누른 사람 것만');
+}
+
+console.log('\n[1-3] 버튼 이름으로 안내할 때 (grip): 그 사람이 쥔 것');
+{
+  const E = env(), at = (ms, i) => { E.ms = ms; const g = E.P.grip(i); return `${g.kind} ${g.kind === 'pad' ? [0, 4, 5].map(g.btn).join() : ''}`.trim(); };
+  assert(at(1000, 0) === 'key' && at(1000, 1) === 'key', '아무것도 없으면 키보드');
+  E.plug(0, XB); assert(at(1400, 0) === 'pad A,LB,RB' && at(1400, 1) === 'key', '엑스박스 패드는 적힌 글자로');
+  const o = E.plug(1, GEN, { mapping: '', nb: 12 }); assert(at(1800, 1) === '', '버튼 자리를 모르는 패드는 이름을 말하지 않음'); E.unplug(1);
+  const T = env({ ua: 'SMART-TV Tizen 9.0' }); T.ms = 1000; assert(T.P.grip(0).kind === '', 'TV에서 아무것도 안 쥐었으면 키보드 이름을 말하지 않음');
+  T.J.single = false; T.plug(0, PAIR, { nb: 22 }); T.ms = 1400; assert(T.P.grip(0).kind === 'side' && T.P.grip(1).kind === 'side', '나눠 쥔 조이콘은 자리로');
 }
 
 console.log('\n[2] 합쳐진 조이콘 (브라우저가 L·R을 한 패드로 보여 줄 때)');

@@ -139,16 +139,16 @@
   const { joycon, couch, pads, store, screen: view } = window.Nolja, padHint = document.getElementById('padHint');
   const showPadHint = () => { padHint.hidden = !joycon.list.some(j => j.ok) && !pads.live().length; };
   if (pads.tv) document.querySelector('.intro-note').innerHTML = `TV에 연결한 ${pads.wakeText}.<br>스틱이나 리모컨 방향키로 게임을 골라요.`;
-  joycon.on('change', showPadHint); pads.on('change', showPadHint);
   // PC를 TV에 연결해 쓰는 집: 컨트롤러가 처음 잡히면 '큰 글자'가 있다고 딱 한 번 알려 줌 (TV 브라우저에선 저절로 켜져 있음)
   const tipFar = () => {
     if (view.on() || store.get('farTip', false) || !document.querySelector('.far-toggle').offsetWidth || !(pads.live().length || joycon.list.some(j => j.ok))) return;
     store.set('farTip', true); couch.toast('TV로 보고 있나요? 위쪽 ‘큰 글자’를 누르면 글자가 커져요', 10000);
   };
-  joycon.on('change', tipFar); pads.on('change', tipFar);
+  const onPads = () => { showPadHint(); tipFar(); }; joycon.on('change', onPads); pads.on('change', onPads);   // on()은 이름마다 하나만 기억함
   // 위로 올라가면 '큰 글자'도 고를 수 있음 (로고와 '플레이 방법'은 건너뜀. 아래로 내리면 페이지가 굴러가서 읽을 수 있음)
   couch.attach({ pads: true, skip: '.brand, .how-link', layers: [{ el: document.querySelector('.home'), on: () => true, first: 'a.ch', auto: true }] });
   joycon.start();
+  window.Nolja.ready = true;   // 끝까지 돌았음 = 단추가 눌림 (shared/load.js)
 })();
 </script>
 </body>
