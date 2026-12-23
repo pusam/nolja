@@ -11,7 +11,7 @@
  *    - 표준 배치가 아닌 패드는 짐작해서 맞춤. 사람이 '버튼 맞추기'로 맞춘 패드는 그대로 (저장: padmap)
  *  people · busy   게임이 정해 주는 함수: 지금 하는 사람 수 · 경기 중인가 (합쳐진 조이콘을 나눌지 정함)
  *  rumble(선수, 세기, ms) · rumbleKey(열쇠, 세기, ms)   진동
- *  holding(선수) · btn(패드, 번호) · okText(패드) · okWord() · goText() · padHint(패드) · keyHint(글) · withKeys(목록, 키보드) · pickText(평소 글)   쥔 것에 맞는 안내 글 · tvHelp(게임 조작) TV에 패드 붙이는 법
+ *  holding(선수) · btn(패드, 번호) · okText(패드) · okWord() · goText() · padHint(패드) · helpKey(선수, 글자) · keyHint(글) · withKeys(목록, 키보드) · pickText(평소 글)   쥔 것에 맞는 안내 글 · tvHelp(게임 조작) TV에 패드 붙이는 법
  *  labels(선수)    화면에 보일 이름들 · pressText(선수) 지금 누르는 버튼 ('A' '→' 등) · status(조이콘 글, 없을 때 글) 연결 카드 글
  *  watch()         패드가 붙고 빠지는 것 살피기 (couch.js가 부름) → on('change') · on('lost', pad) · on('found', pad)
  *  tv              TV 브라우저인가 (삼성 · LG 등)
@@ -225,6 +225,11 @@
   // 결과 화면의 '무엇을 누르면', 지금 쥔 것에 맞게 ('조이콘 버튼 / Enter' · 'A 버튼 / 리모컨 확인')
   P.goText = () => [...new Set([...(J().list.some(j => j.ok) ? ['조이콘 버튼'] : []), ...P.live().map(P.okText), P.tv ? '리모컨 확인' : 'Enter'])].join(' / ');
   P.padHint = p => `${p.name}: 스틱으로 고르기 · ${P.okText(p)} 준비 · ${p.joy ? '아래' : P.btn(p, 1)} 뒤로`;   // 카드 한 줄에 들어가게 짧게
+  // '아이 도움' 단추에 적는, 그 사람이 쥔 것으로 켜는 법 (key: 키보드 글자)
+  P.helpKey = function (player, key) {
+    const hold = P.holding(player), p = P.live().find(p => p.player === player);
+    return hold === 'joy' ? '스틱 ▲▼' : hold === 'pad' ? (p.joy ? '위 버튼' : P.btn(p, 2)) : P.tv ? '' : key;
+  };
   // 캐릭터 고르기 화면 안내 (조이콘이 하나도 없고 패드만 있으면 패드 방법으로)
   P.pickText = function (usual) {
     const pads = P.live();

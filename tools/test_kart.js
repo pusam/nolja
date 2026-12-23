@@ -9,7 +9,7 @@ console.log('문법 OK');
 
 let now = 1.0;
 const noop = () => {};
-const draw = { calls: 0, nan: 0, nanAt: '', by: {} };   // by: 그리기 명령 이름마다 몇 번
+const draw = { calls: 0, nan: 0, nanAt: '', by: {}, words: null };   // by: 그리기 명령 이름마다 몇 번 · words: 배열을 넣어 두면 쓴 글을 모음
 function fakeCtx() {
   const t = {};
   return new Proxy(t, {
@@ -19,6 +19,7 @@ function fakeCtx() {
       if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop: noop });
       return (...args) => {
         draw.calls++; draw.by[k] = (draw.by[k] || 0) + 1;
+        if (draw.words && k === 'fillText') draw.words.push(String(args[0]));
         for (const a of args) if (typeof a === 'number' && !Number.isFinite(a)) { draw.nan++; draw.nanAt = String(k); }
       };
     },
@@ -27,8 +28,9 @@ function fakeCtx() {
 }
 const els = {};
 function mkEl(id) {
-  const cls = new Set(['pause', 'result', 'hidWarn', 'select'].includes(id) ? ['hidden'] : []);
+  const cls = new Set(['pause', 'result', 'hidWarn', 'select'].includes(id) ? ['hidden'] : []), attr = {};
   return {
+    setAttribute: (k, v) => { attr[k] = String(v); }, getAttribute: k => (k in attr ? attr[k] : null),
     id, style: {}, dataset: {}, value: '', checked: false, textContent: '', innerHTML: '', tagName: 'DIV',
     classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c), toggle: (c, f) => { const on = f === undefined ? !cls.has(c) : !!f; on ? cls.add(c) : cls.delete(c); } },
     addEventListener: noop, blur: noop, getContext: () => fakeCtx(), width: 0, height: 0, replaceWith: noop, prepend: noop,
@@ -1977,6 +1979,65 @@ console.log('\n[30] TV에서 가볍게');
   const me = KT.humanKart(0); me.shieldT = 5; me.item = 'trap'; me.itemN = 1; KT.useItem(me); KT.render();
   assert(empty.length === 0 && G3.trapMesh.visible && G3.trapMesh.count === 1 && G3.shieldMesh.visible, '하나도 없는 아이템 묶음은 숨기고, 생기면 보임' + (empty.length ? ' (보이는 빈 묶음 ' + empty.join(',') + ')' : ''));
   G.only = null; KT.applyQuality(level); KT.settings.course = 0; KT.toMenu();
+}
+
+// ---------- 31. 아이 도움 ----------
+console.log('\n[31] 아이 도움');
+{
+  const S = KT.settings, on = () => S.help.map(v => (v ? '켬' : '끔')).join('·'), tapKey = code => { press(code); run(0.03); release(code); run(0.03); };
+  const padOf = (...down) => ({ index: 2, id: 'Xbox (31)', connected: true, mapping: 'standard', axes: [0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.includes(i), value: 0 })) });
+  Object.assign(S, { course: 0, laps: 3, random: false, gp: 0, mode: '2p', cpuLevel: 1 }); JC.list.length = 0; pads = []; KT.toMenu(); KT.openSelect();
+  const first = on(); tapKey('KeyE'); const k1 = on(); tapKey('KeyO'); const k2 = on(); tapKey('KeyE'); tapKey('KeyO');
+  assert(first === '끔·끔' && k1 === '켬·끔' && k2 === '켬·켬' && on() === '끔·끔' && !KT.sel[0].ready && !KT.sel[1].ready, `처음엔 꺼져 있고, 키보드 E = P1, O = P2 (${first} → ${k1} → ${k2} → ${on()})`);
+  pads = [padOf(4)]; run(0.05); pads = [padOf()]; run(0.05); KT.selSet(0, KT.sel[0].idx + 1, true); const label = el('selu0').textContent + ' · ' + el('selu0').dataset.key;   // 패드를 깨우고 화면을 새로 그림
+  pads = [padOf(2)]; run(0.05); const x = on(), aria = el('selu0').getAttribute('aria-pressed'), lit = el('selu0').classList.contains('on'); pads = [padOf()]; run(0.05); pads = [padOf(3)]; run(0.05); pads = []; run(0.05);   // 앞 구역들이 쓴 패드의 자리 기억과 섞이지 않게 처음 보는 패드로
+  assert(x === '켬·끔' && on() === '끔·끔' && /끔 · X$/.test(label) && aria === 'true' && lit && !KT.sel[0].ready, `패드 X·Y = 켜고 끔 (단추 글 '${label}')`);
+  const jc = { ok: true, player: 1, kind: 'R', accel: { x: 0, y: 0, z: 1 }, hold: 0, stick: { x: 2048, y: 2048 } }, push = (up, side = 0, n = 0.05) => { jc.stick = { x: 2048 - 1400 * up, y: 2048 + 1400 * side }; run(n); }, seq = [];   // 가로로 쥔 R: 위로 밀기 = 긴 축 쪽
+  JC.wheel = true;   // 카트 페이지(kart-ui.js)처럼 가로로 쥐는 게임
+  JC.list.push(jc); push(-1); const held = on(); push(0); push(1); seq.push(on()); push(0.5); push(0.9); seq.push(on()); push(0); push(0.75, 0.7); seq.push(on()); push(0); push(-1); seq.push(on()); push(0); JC.list.length = 0; JC.wheel = false;
+  assert(held === '끔·끔' && seq.join(' ') === '끔·켬 끔·켬 끔·켬 끔·끔', `조이콘 스틱 위·아래 = 켜고 끔 (밀던 채로 들어오거나 흔들려도 그대로 · ${seq.join(' → ')})`);
+  S.mode = '1p'; KT.toMenu(); KT.openSelect(); KT.toggleHelp(1); const cpuOff = on(); tapKey('KeyO');
+  assert(cpuOff === '끔·끔' && on() === '켬·끔' && el('pauh1').classList.contains('hidden'), '혼자 할 때는 어느 키로든 내 도움만 켜짐'); S.help = [false, false];
+
+  // 똑같이 아무렇게나 꺾는 두 어린아이 (P2만 도움을 켬): P2는 길을 안 벗어나고 끝까지 달림
+  const wild = (ci, seed, limit) => {
+    Object.assign(S, { mode: '2p', course: ci, laps: 1, cpuLevel: 0, help: [false, true] }); KT.toMenu(); randomSeed = pilotSeed = seed;
+    const jcs = [0, 1].map(i => ({ ok: true, player: i, kind: 'R', accel: { x: 0, y: 0, z: 1 }, hold: 0, stick: { x: 2048, y: 2048 } })), off = [0, 0]; let at = 0, bt = 0, n = 0, toast = '', toastAt = 0;
+    startRace('2p'); JC.list.push(...jcs); KT.gfx.toast = null;
+    run(limit, () => {
+      if (G.state !== 'race') return; const t = KT.T(), ks = [0, 1].map(i => KT.humanKart(i)); if (ks[1].finished) return false;
+      if (t > at) { at = t + 0.3 + prand() * 0.9; const st = [-1, 0, 1][Math.floor(prand() * 3)] * (0.4 + prand() * 0.6), a = st ? (3 + Math.abs(st) * 25) * Math.sign(st) * Math.PI / 180 : 0; for (const j of jcs) j.accel = { x: -Math.sin(a), y: 0, z: Math.cos(a) }; }
+      if (t > bt) { bt = t + 0.2 + prand() * 0.6; const b = [B.A, B.X, B.Y, B.B].reduce((m, q) => m | (prand() < 0.25 ? q : 0), 0); for (const j of jcs) j.hold = b; }   // 단추도 아무거나 (브레이크·드리프트·아이템)
+      n++; ks.forEach((k, i) => { if (k.offroad || k.wrongT > 0) off[i]++; }); if (KT.gfx.toast && KT.gfx.toast.text !== toast) { toast = KT.gfx.toast.text; toastAt = t - G.goT; }
+    });
+    JC.list.length = 0; const ks = [0, 1].map(i => KT.humanKart(i)); return { off: off.map(v => v / n), done: ks[1].finished, gone: ks.map(k => k.prog / KT.L), place: ks[1].place, toast, toastAt };
+  };
+  const rs = [[0, 501, 75], [5, 777, 110], [9, 903, 150]].map(a => wild(...a)), pc = v => (v * 100).toFixed(0) + '%';
+  assert(rs.every(r => r.done && r.off[1] < 0.04 && r.off[0] > 0.3), `아무렇게나 꺾고 눌러도 길을 안 벗어나고 끝까지 (길 밖에 있는 시간: 도움 없이 ${rs.map(r => pc(r.off[0])).join('·')} → 켜면 ${rs.map(r => pc(r.off[1])).join('·')})`);
+  assert(rs.every(r => r.gone[0] < 0.8 * r.gone[1]), `도움을 켠 사람만 달라짐 (그동안 달린 거리: 끈 아이 ${rs.map(r => pc(r.gone[0])).join('·')})`);
+  assert(rs.every(r => /^P1이 어려워하면 .*아이 도움/.test(r.toast) && r.toastAt >= 12), `길 밖에서 헤매면 '아이 도움'이 있다고 알려 줌 (${rs.map(r => r.toastAt.toFixed(0) + '초').join('·')}째)`);
+
+  // 길 안에서는 꺾는 대로 · 길 끝이 가까우면 되돌림 · 브레이크를 꾹 눌러도 서지 않음 · 도움을 끄면 원래대로
+  const drive = (help, steer, keys2 = [], sec = 1.2, d = 0) => { S.help = [help, false]; const k = KT.humanKart(0); G.only = [k]; placeK(k, 30, d, 15); k.lap = 1; const ks = [...(steer < 0 ? ['KeyA'] : steer > 0 ? ['KeyD'] : []), ...keys2]; ks.forEach(press); let same = true; run(sec, () => { if (k.guard) same = false; }); ks.forEach(release); return { d: k.d, v: k.v, off: k.offroad, same }; };
+  Object.assign(S, { course: 0, laps: 3, autoGas: true }); KT.toMenu(); startRace('2p'); skipCountdown();
+  const a0 = drive(true, 1, [], 0.35), a1 = drive(false, 1, [], 0.35), b0 = drive(true, 1, [], 4, 4), b1 = drive(false, 1, [], 4, 4), c0 = drive(true, 0, ['KeyS'], 4), c1 = drive(false, 0, ['KeyS'], 4);
+  assert(a0.same && Math.abs(a0.d - a1.d) < 0.01, `길 가운데에서는 꺾는 대로 (옆으로 ${a1.d.toFixed(2)} · ${a0.d.toFixed(2)}m)`);
+  assert(!b0.off && Math.abs(b0.d) < KT.TRACK.halfW + 0.6 && Math.abs(b1.d) > KT.TRACK.halfW, `한쪽으로만 꺾고 있어도 길 안에 (가운데에서 ${Math.abs(b0.d).toFixed(1)}m · 도움 없으면 ${Math.abs(b1.d).toFixed(1)}m)`);
+  assert(c0.v > 12 && c0.v < 17 && c1.v < 0, `브레이크를 꾹 눌러도 느려지기만 (${c0.v.toFixed(1)}m/s · 도움 없으면 ${c1.v.toFixed(1)}m/s로 뒤로)`);
+  // 갈림길: 어느 쪽으로 꺾든(또는 가만히 있든) 향하는 쪽 길 안으로. 지름길 쪽으로 꺾으면 지름길로 들어감
+  const forks = [9, 12].flatMap(ci => {
+    Object.assign(S, { course: ci, laps: 1 }); KT.toMenu(); startRace('2p'); skipCountdown();
+    return KT.CUTS.map(C => [C.side, 0, -C.side].map(turn => {
+      S.help = [true, false]; const k = KT.humanKart(0), key = turn > 0 ? 'KeyD' : turn < 0 ? 'KeyA' : ''; G.only = [k]; placeK(k, C.from - 6, 0, 18); k.lap = 1;
+      let off = 0, cut = false; if (key) press(key); run(5, () => { if (k.offroad) off++; if (KT.sdiff(k.s, C.from) > C.e0) cut = k.cut === C.idx; }); if (key) release(key); return { cut, off };
+    }));
+  });
+  assert(forks.length > 1 && forks.every(f => f[0].cut && !f[2].cut && f.every(o => o.off < 10)), `갈림길에서도 길 안으로: 그쪽으로 꺾으면 지름길, 반대로 꺾으면 큰길 (지름길 ${forks.length}개, 풀밭 ${Math.max(...forks.flat().map(o => o.off))}프레임까지)`);
+  // 화면에 켠 사람만 표시 · 일시정지에서도 켜고 끔
+  G.only = null; S.help = [false, true]; draw.words = []; KT.render(); const words = draw.words.filter(w => w === '아이 도움').length; draw.words = null;
+  KT.toggleHelp(1); const inPlay = on(); KT.pause(); const shownOn = el('pauh1').textContent; KT.toggleHelp(1); const shownOff = el('pauh1').textContent, paused = on(); KT.resume();
+  assert(words === 1 && inPlay === '끔·켬' && paused === '끔·끔' && shownOn === 'P2 아이 도움 켬' && shownOff === 'P2 아이 도움 끔' && !el('pauh1').classList.contains('hidden'), `달리는 화면에 켠 사람만 표시되고, 일시정지에서도 켜고 끔 ('${shownOn}' → '${shownOff}')`);
+  Object.assign(S, { course: 0, laps: 3, cpuLevel: 1, help: [false, false], mode: '2p' }); KT.toMenu();
 }
 
 assert(draw.nan === 0, 'HUD 그리기에 NaN 없음' + (draw.nan ? ' (' + draw.nanAt + ')' : ''));

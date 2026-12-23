@@ -3,16 +3,3 @@
 #gl, #hud { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; }
 #hud { pointer-events: none; }
 .court-preview #courtStage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
-/* 사람마다 켜는 아이 도움 (볼링의 범퍼 단추와 같은 모양): 캐릭터 고르기 · 일시정지 */
-.help-toggle { font-size: 12px; }
-.help-toggle.on, .help-toggle.on:hover { background: #327b54; border-color: #327b54; color: white; }
-.pause-panel .help-row { justify-content: center; margin-top: 12px; }
-.selcard .help-toggle[data-key]:not([data-key=""])::after { content: " · " attr(data-key); }   /* 누르는 버튼 */
-.selection-hint .help-hint { display: block; width: fit-content; margin: 5px auto 0; }
-@media (min-width: 1550px) { .help-toggle { font-size: 14px; } }
-@media (max-width: 1150px) {   /* 카드가 좁아도 한 줄에 */
-  #select .selcard .row { gap: 5px; }
-  .selcard .help-toggle { padding-left: 8px; padding-right: 8px; }
-  .selcard .help-toggle[data-key]:not([data-key=""])::after { content: none; }
-}
-@media (max-height: 850px) { .selection-hint .help-hint { display: none; } }   /* 낮은 창에서는 캐릭터가 설 자리가 먼저 (설명은 단추에 마우스를 올리면) */

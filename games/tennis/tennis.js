@@ -554,7 +554,7 @@ function endPoint(winner, text, color, line = '') {
   // 박자를 못 맞춰 한 점도 못 따고 네 번 잃으면 '아이 도움'이 있다고 알려 줌 (한 경기에 한 번)
   const lost = 1 - winner; game.slip[winner] = 0;
   if ((text === '빠름!' || text === '늦음!') && !isCPU(lost) && !helped(lost) && ++game.slip[lost] === 4 && !game.told) {
-    game.told = true; showToast(settings.mode === 'cpu' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${slotLabel(lost)}가 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`);
+    game.told = true; showToast(settings.mode === 'cpu' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${lost ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`);
   }
   const pts = game.points; pts[winner]++;
   game.gameWon = -1;
@@ -728,13 +728,9 @@ function toggleHelp(i) {   // 아이 도움 켜고 끄기 (캐릭터 고르는 �
 function renderHelp() {
   for (const i of [0, 1]) for (const id of ['selu', 'pauh']) {
     const b = $(id + i), on = settings.help[i];
-    b.textContent = `${id === 'pauh' ? `P${i + 1} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = helpKey(i);
+    b.textContent = `${id === 'pauh' ? `P${i + 1} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'WI'[i]);
     b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.classList.toggle('hidden', selCPU(i));
   }
-}
-function helpKey(i) {   // 단추에 적는, 그 사람이 쥔 것으로 누르는 법
-  const hold = PADS.holding(i), p = PADS.live().find(p => p.player === i);
-  return hold === 'joy' ? '스틱 ▲▼' : hold === 'pad' ? (p.joy ? '위 버튼' : PADS.btn(p, 2)) : PADS.tv ? '' : i === 0 ? 'W' : 'I';
 }
 function checkSelectStart() {
   if (sel[0].ready && sel[1].ready && !selStartAt) { selStartAt = T() + 1.5; renderSelect(); }

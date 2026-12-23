@@ -44,12 +44,13 @@ const settings = {
   gp: S.get('kart.gp', 0),                   // 그랑프리: 0 끔 · 1 몬스터 컵 · 2 도전 컵 — 코스 넷을 차례로 달리고 점수 합산 (켜져 있으면 course 대신)
   autoGas: S.get('kart.autoGas', true),      // 자동 가속: 브레이크만 안 누르면 계속 달림 (아이들과 할 때)
   assist: S.get('kart.assist', true),        // 핸들 보조: 길 밖으로 나가려 하면 살짝 돌려줌
+  help: S.get('kart.help', [false, false]),  // P1·P2 아이 도움 (테니스처럼 사람마다 켬): 저절로 달리고, 길을 벗어나려 하면 안쪽으로 돌려줌
   steerAngle: S.get('kart.steerAngle', 28),  // 조이콘을 이만큼(도) 기울이면 핸들 끝까지
   flip: S.get('kart.flip', [false, false]),  // P1·P2 조이콘 핸들 방향 반대로
   quality: P0.quality,                       // 이하 공용 (테니스와 같이 씀)
   chars: P0.chars,
 };
-const KEYS = { mode: 'kart.mode', cpuLevel: 'kart.cpuLevel', laps: 'kart.laps', course: 'kart.course', random: 'kart.random', gp: 'kart.gp', autoGas: 'kart.autoGas', assist: 'kart.assist',
+const KEYS = { mode: 'kart.mode', cpuLevel: 'kart.cpuLevel', laps: 'kart.laps', course: 'kart.course', random: 'kart.random', gp: 'kart.gp', autoGas: 'kart.autoGas', assist: 'kart.assist', help: 'kart.help',
   steerAngle: 'kart.steerAngle', flip: 'kart.flip', quality: 'quality', chars: 'chars' };
 if (!['2p', '1p'].includes(settings.mode)) settings.mode = '2p';
 if (![0, 1, 2].includes(settings.cpuLevel)) settings.cpuLevel = 1;
@@ -58,7 +59,7 @@ if (!(Number.isInteger(settings.course) && settings.course >= 0 && settings.cour
 settings.gp = settings.gp === true ? 1 : [1, 2, 3, 4].includes(settings.gp) ? settings.gp : 0;
 settings.random = settings.random === true && !settings.gp;
 if (!(settings.steerAngle >= 15 && settings.steerAngle <= 45)) settings.steerAngle = 28;
-settings.flip = Array.isArray(settings.flip) && settings.flip.length === 2 ? settings.flip.map(v => !!v) : [false, false];
+for (const k of ['flip', 'help']) settings[k] = Array.isArray(settings[k]) && settings[k].length === 2 ? settings[k].map(v => !!v) : [false, false];
 if (!Array.isArray(settings.chars) || settings.chars.length !== 2 || settings.chars.some(k => !Number.isInteger(k) || k < 0 || k >= CHARS.length)) settings.chars = [0, 1];
 const saveSettings = () => { for (const k in settings) S.set(KEYS[k], settings[k]); };
 JC.sensitivity = P0.sensitivity;   // 점프대 트릭(휙 튕기기) 감지는 테니스 스윙 감도를 같이 씀
@@ -744,7 +745,7 @@ function makeKart(slot, ch, human) {
     lapMax: 0, lapT0: 0, bestLap: 0, newLap: false, newRace: false, newTrophy: null,
     shieldT: 0, magnetT: 0, magnetTarget: null, paintT: 0, paintAt: -9, boltFx: -9, frozenT: 0,
     ghostT: 0, planeT: 0, cloudT: 0, cloudAt: -9, cloudBy: null, cloudFrom: null, tinyT: 0, flatT: 0, ufoT: 0, bubbleT: 0, hopAt: -9,   // 유령 · 비행기 · 먹구름 · 작아짐 · 납작 · UFO 빛 · 물방울
-    offroad: false, wrongT: 0, stuckT: 0, gasSince: null, speedMul: 1, bumpAt: -9, starT: 0, draft: 0, landT: -9,
+    offroad: false, wrongT: 0, stuckT: 0, lostT: 0, gasSince: null, speedMul: 1, bumpAt: -9, starT: 0, draft: 0, landT: -9,
     ai: { lane: rand(-3, 3), laneAt: 0, d: 0, itemAt: 0, drifting: false, driftSkill: 0, hold: 50, cutGo: {}, cutLap: {}, path: -1 },
     ctl: { steer: 0, gas: false, brake: false, drift: false, item: false, swap: false, gasBtn: false }, mesh: null };
 }
@@ -1045,7 +1046,35 @@ function assistSteer(k, steer) {
   return clamp(steer + (k.d > 0 ? -push : push), -1, 1);
 }
 
+// 아이 도움: 이대로 가면 길을 벗어날 때만 길 안쪽으로 돌려줌 (길 안에서는 꺾는 대로). 핸들을 놓고 있거나 한쪽으로만 꺾고 있어도 길을 따라감
+//  far초 뒤 자리가 길 끝 in미터 안쪽부터 살살(soft미터에 걸쳐), near초 뒤 자리가 edge미터 안쪽부터는 확실하게
+const HELP = { far: 0.6, in: 2.6, soft: 1.6, near: 0.15, edge: 1.4, turn: 0.6, crawl: 15 };
+const helped = k => k.human >= 0 && settings.help[k.human] && !k.finished && !game.demo && !game.forceCPU;
+function helpSteer(k, steer) {
+  k.guard = 0;
+  const v = Math.max(4, k.v), fx = Math.sin(k.a), fz = Math.cos(k.a), far = 3 + v * HELP.far, near = 1 + v * HELP.near;
+  // 갈림·합류 구간에선 두 길 가운데 향하는 쪽 길로 (지름길로도 들어갈 수 있게)
+  let C = k.cut >= 0 ? CUTS[k.cut] : null, cs = k.cs;
+  const at = (u, d) => !C ? trackPoint(k.s + u, d) : cs + u < C.P.len ? pathPoint(C.P, cs + u, d) : trackPoint(C.to + cs + u - C.P.len, d);
+  const off = u => { const q = at(u, 0); return (k.x + fx * u - q.x) * q.nx + (k.z + fz * u - q.z) * q.nz; };   // 이대로 u미터 가면 길 가운데에서 얼마나 벗어나나
+  let a = off(far);
+  const D = C ? inCutEnds(C, cs) && C : cutAtMain(k.s);
+  if (D) {
+    const was = C, wasCs = cs;
+    if (C) C = null; else { locateIn(D.P, k.x, k.z, Math.round(cutGuess(D, k.s) / D.P.step), LOCC); C = D; cs = LOCC.s; }
+    const b = off(far);
+    if (Math.abs(b) + 0.5 < Math.abs(a)) a = b; else { C = was; cs = wasCs; }
+  }
+  const half = C ? C.half : TRACK.halfW, lim = half - HELP.in, b = off(near), q = at(0, 0), rel = wrapA(k.a - Math.atan2(q.tx, q.tz));
+  const wa = (Math.abs(a) - lim) / HELP.soft, wb = Math.abs(b) - half + HELP.edge, w = Math.abs(rel) > 1.2 ? 1 : clamp(Math.max(wa, wb), 0, 1);
+  if (w <= 0) return steer;
+  k.guard = w;
+  const p = at(4 + v * 0.45, clamp(wb > wa ? b : a, 1 - lim, lim - 1)), auto = clamp(-wrapA(Math.atan2(p.x - k.x, p.z - k.z) - k.a) * 2.6, -1, 1), out = steer + (auto - steer) * w;
+  return Math.sign(auto) === Math.sign(steer) && Math.abs(steer) > Math.abs(out) ? steer : out;   // 제대로 더 꺾고 있으면 그대로
+}
+
 function driveKart(k, c, h) {
+  const help = helped(k) && k.planeT <= 0;
   k.boostT = Math.max(0, k.boostT - h); k.panelT = Math.max(0, k.panelT - h); k.immuneT = Math.max(0, k.immuneT - h); k.starT = Math.max(0, k.starT - h);
   k.shieldT = Math.max(0, k.shieldT - h); k.paintT = Math.max(0, k.paintT - h);
   k.ghostT = Math.max(0, k.ghostT - h); k.tinyT = Math.max(0, k.tinyT - h); k.flatT = Math.max(0, k.flatT - h); k.ufoT = Math.max(0, k.ufoT - h);
@@ -1062,11 +1091,12 @@ function driveKart(k, c, h) {
       if (k.human >= 0 && k.item && k.item2 && !k.swapHint && !game.demo) { k.swapHint = true; showMsg(k.human, '아이템 두 칸!', '#ffd166', `${swapKey(k.human)} = 먼저 쓸 아이템 바꾸기`); }   // 레이스마다 처음 한 번
     }
   }
-  let steer = c.steer, gas = c.gas, brake = c.brake;
+  let steer = c.steer, gas = c.gas || help, brake = c.brake && !(help && k.v < HELP.crawl);   // 아이 도움: 저절로 달리고, 브레이크를 꾹 눌러도 느려지기만 (아예 서거나 뒤로 가지 않게)
   if (k.spinT > 0) { k.spinT = Math.max(0, k.spinT - h); steer = 0; gas = false; brake = false; }
   if (k.frozenT > 0) { k.frozenT = Math.max(0, k.frozenT - h); steer = 0; gas = false; brake = false; }   // 눈덩이: 얼음에 갇혀 꼼짝 못 함
   if (k.bubbleT > 0) { k.bubbleT = Math.max(0, k.bubbleT - h); steer = 0; gas = false; brake = false; if (k.bubbleT === 0) popBubble(k); }   // 물풍선: 물방울에 갇혀 동동
-  if (k.human >= 0 && !k.finished && settings.assist && !game.forceCPU) steer = assistSteer(k, steer);
+  if (help) steer = helpSteer(k, steer);
+  else if (k.human >= 0 && !k.finished && settings.assist && !game.forceCPU) steer = assistSteer(k, steer);
   k.steer += (steer - k.steer) * (1 - Math.exp(-h * 10));
   // 앞뒤 속도
   let vmax = KART.VMAX * k.speedMul;
@@ -1093,8 +1123,9 @@ function driveKart(k, c, h) {
     k.v = Math.abs(k.v) <= dec ? 0 : k.v - Math.sign(k.v) * dec;
   }
   // 드리프트: 버튼을 누른 채로 꺾으면 시작 (누르는 순간 살짝 뜀). 꺾는 쪽으로 더 꺾을수록 불꽃이 빨리 커짐
-  const driftBtn = c.drift && k.spinT <= 0 && k.frozenT <= 0 && k.bubbleT <= 0 && k.planeT <= 0;
-  if (driftBtn && !k.prevDrift && !k.air && k.v > 9) { k.vy = 2.0; k.air = true; k.hop = true; k.driftArm = true; k.hopAt = T(); }
+  const driftBtn = c.drift && k.spinT <= 0 && k.frozenT <= 0 && k.bubbleT <= 0 && k.planeT <= 0, guard = help ? k.guard : 0;
+  if (guard > 0.5) { k.driftArm = false; if (k.drift) endDrift(k, true); }   // 아이 도움: 길을 벗어나려는 드리프트는 놓아 줌
+  if (driftBtn && !k.prevDrift && !k.air && k.v > 9 && guard <= 0.5) { k.vy = 2.0; k.air = true; k.hop = true; k.driftArm = true; k.hopAt = T(); }
   if (!driftBtn) k.driftArm = false;
   if (driftBtn && !k.drift && k.driftArm && Math.abs(c.steer) > 0.3 && k.v > 9 && !k.offroad) k.drift = { dir: Math.sign(c.steer), charge: 0, level: 0 };
   if (k.drift) {
@@ -1111,6 +1142,7 @@ function driveKart(k, c, h) {
   const dsteer = k.drift ? clamp(k.steer * k.drift.dir, -1, 1) : 0;
   let yaw = k.drift ? k.drift.dir * (1.1 + dsteer * (dsteer > 0 ? 0.75 : 0.85)) : k.steer * turnRate(k.v);
   if (k.air) yaw *= k.hop ? 0.85 : 0.45;   // 드리프트 시작할 때 살짝 뛰는 동안은 거의 그대로 돎 (점프대에서 날 땐 덜)
+  if (guard && !k.drift) yaw *= 1 + HELP.turn * guard;   // 돌려줄 땐 조금 더 잘 꺾이게
   const icy = slick(k.zone) && k.starT <= 0;
   if (icy) yaw *= 0.75;   // 얼음판: 핸들이 덜 먹고
   if (k.spinT > 0 || k.frozenT > 0 || k.bubbleT > 0) yaw = 0;
@@ -1181,8 +1213,12 @@ function driveKart(k, c, h) {
   // 거꾸로 달림 · 벽에 끼임
   const rel = Math.abs(wrapA(k.a - roadAng(k)));
   k.wrongT = rel > 2.0 && k.v > 2 ? k.wrongT + h : 0;
-  k.stuckT = !k.finished && k.spinT <= 0 && k.frozenT <= 0 && k.bubbleT <= 0 && Math.abs(k.v) < 1.5 && (c.gas || isAI(k)) && !c.brake ? k.stuckT + h : 0;
+  k.stuckT = !k.finished && k.spinT <= 0 && k.frozenT <= 0 && k.bubbleT <= 0 && Math.abs(k.v) < 1.5 && (help || (c.gas || isAI(k)) && !c.brake) ? k.stuckT + h : 0;
   if (k.stuckT > 2.5 || (isAI(k) && k.wrongT > 1.5)) rescue(k);
+  // 길 밖에서 헤매는 시간이 쌓이면(핸들을 돌릴 줄 알면 한 판에 10초도 안 됨) '아이 도움'이 있다고 한 번 알려 줌
+  if (k.human >= 0 && racingNow() && !isAI(k) && !settings.help[k.human] && (k.offroad || k.wrongT > 0) && (k.lostT += h) > 12 && !game.told) {
+    game.told = true; showToast(settings.mode === '1p' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${k.human ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`, 7);
+  }
 }
 function land(k, gy) {
   const hard = k.vy < -6;
@@ -2069,7 +2105,7 @@ let lastT = 0, acc = 0;
 function update() {
   const t = T();
   const dt = clamp(t - lastT, 0, 0.1); lastT = t;
-  readInputs(t);
+  readInputs(t); pollJoyHelp();
   syncSound();
   if (game.paused || demoPauseAt !== null) return;
   if (game.state === 'select') { if (selStartAt && t >= selStartAt) (settings.gp ? startGP : startRace)(); updateParticles(dt); return; }
@@ -2207,6 +2243,7 @@ function pollGamepads(out) {
       st.l = left; st.r = right;
       if (rise(0) || rise(9)) selReady(pi, true);
       if (rise(1)) selBack(pi);
+      if (rise(2) || rise(3)) toggleHelp(pi);   // 볼링의 범퍼·테니스의 아이 도움과 같은 버튼
       continue;
     }
     if (rise(9) && racingNow() && !game.paused) { pause(); continue; }
@@ -2227,6 +2264,7 @@ window.addEventListener('keydown', e => {
   if (selectOpen()) {
     if (e.code === 'Escape') { toMenu(); return; }
     if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); selReady(0, true); selReady(1, true); return; }
+    if (e.code in HELPKEYS) { toggleHelp(settings.mode === '1p' ? 0 : HELPKEYS[e.code]); return; }
     const m = SELKEYS[e.code];
     if (m) {
       e.preventDefault();
@@ -2244,7 +2282,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
-const SELKEYS = { KeyA: [0, -1], KeyD: [0, 1], KeyW: [0, 0], KeyS: [0, 0], ArrowLeft: [1, -1], ArrowRight: [1, 1], ArrowUp: [1, 0], ArrowDown: [1, 0], KeyJ: [1, -1], KeyL: [1, 1], KeyI: [1, 0], KeyK: [1, 0] };
+const SELKEYS = { KeyA: [0, -1], KeyD: [0, 1], KeyW: [0, 0], KeyS: [0, 0], ArrowLeft: [1, -1], ArrowRight: [1, 1], ArrowUp: [1, 0], ArrowDown: [1, 0], KeyJ: [1, -1], KeyL: [1, 1], KeyI: [1, 0], KeyK: [1, 0] }, HELPKEYS = { KeyE: 0, KeyO: 1 };
 
 // ---------- 조이콘 (공용 모듈 shared/joycon.js) ----------
 function assignJoyCons() { JC.single = settings.mode === '1p'; JC.assign(); }
@@ -2256,6 +2294,17 @@ function onJoyButtons(pi, m, jc) {
   }
   if (racingNow() && !game.paused) { if (m & (B.PLUS | B.MINUS)) pause(); return; }
   onConfirm();
+}
+// 캐릭터 선택: 조이콘 스틱을 위아래로 밀면 아이 도움 (고르기는 기울여서). 메뉴에서 밀던 채로 들어왔으면 놓았다 밀 때부터
+const jcHelp = new Map();
+function pollJoyHelp() {
+  if (!selectOpen()) { jcHelp.clear(); return; }
+  for (const jc of JC.list) {
+    if (!jc.ok || !jc.stick) continue;
+    const { x, y } = JC.stickAxes(jc), was = jcHelp.has(jc) ? jcHelp.get(jc) : true, on = Math.abs(y) > 0.7 && Math.abs(x) < 0.4;
+    if (on && !was) toggleHelp(jc.player);
+    jcHelp.set(jc, on || (was && Math.abs(y) > 0.4));   // 살짝 흔들려도 한 번만
+  }
 }
 JC.on('buttons', (pi, m, jc) => onJoyButtons(pi, m, jc));
 JC.on('swing', pi => { const k = humanKart(pi); if (k && k.rampAir && !k.trick) doTrick(k); });   // 점프대에서 휙 → 트릭
@@ -2331,7 +2380,18 @@ function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
   $('pauseSub').textContent = gp.on ? `그랑프리 ${gp.race + 1}번째 코스예요. 나가면 그랑프리가 끝나요.` : '카트는 그대로 기다리고 있어요.';
   $('btnQuit').textContent = gp.on ? '그랑프리 그만두기' : '레이스 설정으로';
   A.enginesOff();
-  $('pauseInfo').textContent = gfxInfoText();
+  $('pauseInfo').textContent = gfxInfoText(); renderHelp();
+}
+function toggleHelp(i) {   // 아이 도움 켜고 끄기 (캐릭터 고르는 화면 · 일시정지)
+  if ((game.state !== 'select' && !game.paused) || selCPU(i)) return;
+  settings.help[i] = !settings.help[i]; saveSettings(); sfx('tick'); renderHelp();
+}
+function renderHelp() {
+  for (const i of [0, 1]) for (const id of ['selu', 'pauh']) {
+    const b = $(id + i), on = settings.help[i];
+    b.textContent = `${id === 'pauh' ? `P${i + 1} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'EO'[i]);
+    b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.classList.toggle('hidden', selCPU(i));
+  }
 }
 function resume() {
   if (!game.paused) return;
@@ -2427,7 +2487,7 @@ const selCPU = i => settings.mode === '1p' && i === 1;
 function openSelect() {
   setDemoPaused(false);
   sfxInit(); saveSettings(); buildRoster();
-  game.demo = false; game.paused = false; game.state = 'select'; game.stateT = T(); selStartAt = 0; gp.on = false;
+  game.demo = false; game.paused = false; game.state = 'select'; game.stateT = T(); selStartAt = 0; gp.on = false; game.told = false;
   hideOverlays('menu', 'result', 'pause');
   $('select').classList.remove('hidden');
   assignJoyCons();
@@ -2503,6 +2563,7 @@ function renderSelect() {
     $('selc' + i).classList.toggle('rd', sel[i].ready);
     $('selh' + i).textContent = selHint(i);
   }
+  renderHelp();
   $('selMsg').textContent = selStartAt ? '출발선으로 가요!' : (settings.mode === '1p' ? '준비되면 출발! CPU 5명과 달려요' : '둘 다 준비되면 출발!');
 }
 let selHintT = 0;
@@ -2666,7 +2727,7 @@ function gfxInfoText() {
   if (gfx.note) s += ` — ${gfx.note}`;
   return s;
 }
-function showToast(text) { gfx.toast = { text, t: realNow() }; }
+function showToast(text, sec = 3.5) { gfx.toast = { text, t: realNow(), sec }; }
 // 자동 모드: 경주 중 2.5초마다 fps를 재서 47 미만이면 한 단계씩 낮춤
 const AUTO_ORDER = ['mid', 'low', 'lowest'];
 function trackPerf(dt) {
@@ -5836,6 +5897,7 @@ function drawView(g, r, p, cs, two, t) {
   g.textAlign = 'center'; g.font = `900 ${20 * u}px ${FONT}`; g.fillStyle = HUD.cream;
   g.fillText(`P${p + 1}`, bx + 38 * u, by + 31 * u);
   g.textAlign = 'left'; g.font = `800 ${24 * u}px ${FONT}`; g.fillText(nameOf(k), bx + 74 * u, by + 31 * u);
+  if (settings.help[p]) { g.textAlign = 'right'; g.font = `800 ${18 * u}px ${FONT}`; g.fillStyle = '#a5dcb4'; g.fillText('아이 도움', bx + iw - 18 * u, by + 32 * u); }
   // 아이템 두 칸: 큰 칸 = 다음에 쓸 것, 작은 칸 = 그다음 (바꾸기 버튼으로 순서를 바꿈)
   const ix = bx + 54 * u, iy = by + 88 * u, jx = bx + 122 * u, jy = by + 92 * u;
   g.fillStyle = 'rgba(255,249,237,0.1)'; rr(g, bx + 16 * u, by + 54 * u, 76 * u, 62 * u, 12 * u); g.fill();
@@ -6030,9 +6092,9 @@ function paintMap(g, px, py, pw, ph, mw, mh, u, two, tag) {   // 지도에서 �
 }
 function drawToast(g, W, Hh) {
   const tt = gfx.toast; if (!tt) return;
-  const age = realNow() - tt.t; if (age > 3.5) { gfx.toast = null; return; }
+  const age = realNow() - tt.t; if (age > tt.sec) { gfx.toast = null; return; }
   const u = Math.min(W / 1920, Hh / 1080);
-  g.globalAlpha = clamp((3.5 - age) / 0.4, 0, 1);
+  g.globalAlpha = clamp((tt.sec - age) / 0.4, 0, 1);
   g.font = `700 ${26 * u}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
   const w = g.measureText(tt.text).width + 40 * u;
   hudPanel(g, W / 2 - w / 2, Hh - 90 * u, w, 48 * u, u);
@@ -6118,10 +6180,10 @@ function bindMenu() {
   $('btnRestart').onclick = () => { resume(); startRace(true); };   // 이 코스를 처음부터 (그랑프리·랜덤이어도 같은 코스, 점수는 그대로)
   $('btnAgain').onclick = resultNext; $('btnReselect').onclick = openSelect; $('btnMenu').onclick = toMenu;
   $('btnSelBack').onclick = toMenu;
-  document.querySelectorAll('#select [data-p]').forEach(b => {
+  document.querySelectorAll('#select [data-p], #pause [data-p]').forEach(b => {
     b.onclick = () => {
       const i = +b.dataset.p;
-      if (b.dataset.d) selMove(i, +b.dataset.d, true); else selReady(i, !sel[i].ready);
+      if (b.dataset.help) toggleHelp(i); else if (b.dataset.d) selMove(i, +b.dataset.d, true); else selReady(i, !sel[i].ready);
     };
   });
   $('btnConnect').onclick = async () => {
@@ -6162,7 +6224,7 @@ setupRace(true); game.goT = T();
 requestAnimationFrame(frame);
 
 // 테스트용 훅
-window.__KT = { game, karts, settings, T, update, render: renderFrame, startRace, toMenu, openSelect, selMove, selReady, selSet, sel, pause, resume, resultWait, pauseWait, selBack,
+window.__KT = { game, karts, settings, T, update, render: renderFrame, startRace, toMenu, openSelect, selMove, selReady, selSet, toggleHelp, sel, pause, resume, resultWait, pauseWait, selBack,
   TRACK, boxes, shots, traps, KART, trackPoint, locate, groundAt, elevAt, elevCurv, sdiff, useItem, spinOut, joySteer, tilt, readInputs, keys, inCreek,
   gfx, G3, Q, applyQuality, autoStep, parts, CHARS, joycon: JC, setDemoPaused, showResult, mergeGeoms, views, humanKart, levelFor,
   finishKart, lapUp, trophyOf, newTrophy, hasCrown, recordBoard, TROPHY_NAME,
