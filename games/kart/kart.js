@@ -2623,13 +2623,14 @@ function showWarn(text) { const w = $('hidWarn'); w.textContent = text; w.classL
 function courseThumbs() {
   document.querySelectorAll('#courseRow button[data-course]').forEach(b => {
     if (!b.insertAdjacentHTML || b.querySelector('.course-thumb')) return;
-    const tr = buildTrack(COURSES[+b.dataset.course].cps), W = 46, H = 32, pad = 3;
+    const cps = COURSES[+b.dataset.course].cps, m = cps.length, P = [], W = 46, H = 32, pad = 3;   // 1m 간격 길(buildTrack) 말고 곡선만 성기게: 코스 16개라 켤 때 이만큼도 아깝다
+    for (let i = 0; i < m; i++) for (let k = 0; k < 12; k++) P.push(crPoint(cps[(i - 1 + m) % m], cps[i], cps[(i + 1) % m], cps[(i + 2) % m], k / 12));
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (let i = 0; i < tr.n; i++) { x0 = Math.min(x0, tr.px[i]); x1 = Math.max(x1, tr.px[i]); z0 = Math.min(z0, tr.pz[i]); z1 = Math.max(z1, tr.pz[i]); }
+    for (const [x, z] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     const sc = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (z1 - z0)), ox = (W - (x1 - x0) * sc) / 2, oz = (H - (z1 - z0) * sc) / 2;
-    const X = i => (ox + (tr.px[i] - x0) * sc).toFixed(1), Z = i => (oz + (tr.pz[i] - z0) * sc).toFixed(1);
+    const X = i => (ox + (P[i][0] - x0) * sc).toFixed(1), Z = i => (oz + (P[i][1] - z0) * sc).toFixed(1);
     let d = '';
-    for (let i = 0; i < tr.n; i += 5) d += `${i ? 'L' : 'M'}${X(i)} ${Z(i)}`;
+    for (let i = 0; i < P.length; i++) d += `${i ? 'L' : 'M'}${X(i)} ${Z(i)}`;
     b.insertAdjacentHTML('afterbegin', `<svg class="course-thumb" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${d}Z"/><circle cx="${X(0)}" cy="${Z(0)}" r="2.8"/></svg>`);
   });
 }
@@ -2684,6 +2685,7 @@ const gfx = { level: 'mid', autoLevel: PADS.tv ? 'low' : 'mid', locked: false, p
   acc: 0, frames: 0, dispAcc: 0, dispFrames: 0, dispFps: 0, ignoreUntil: 0, note: '', toast: null, lastReal: 0, infoT: 0 };
 const hud = $('hud'), hctx = hud.getContext('2d'), stamps = new Map();   // stamps: 글씨판에서 안 바뀌는 그림 (stamp)
 const levelFor = q => q === 'auto' ? gfx.autoLevel : Q[q] ? q : 'lowest';   // 테니스의 '2D'는 카트에선 '최저'
+const boxOf = el => N.screen ? N.screen.rect(el) : el.getBoundingClientRect();   // 화면에서의 진짜 자리 (큰 글자로 키운 칸도)
 function resize(force) {
   const lv = Q[gfx.level] || Q.mid;
   const stage = $('kartStage');
@@ -2693,17 +2695,17 @@ function resize(force) {
   if (selectScreen && !selectScreen.classList.contains('hidden') && selectScreen.querySelector) {
     const top = selectScreen.querySelector('.selection-top'), bottom = selectScreen.querySelector('.selbottom');
     if (top && bottom && top.getBoundingClientRect && bottom.getBoundingClientRect) {
-      const a = top.getBoundingClientRect().bottom + 12, b = bottom.getBoundingClientRect().top - 14;
+      const a = boxOf(top).bottom + 12, b = boxOf(bottom).top - 14;
       if (b - a > 60) G3.selectFraming = { height: (b - a) / cssH, center: (a + b) / (2 * cssH) };
     }
   }
   G3.resultFraming = null;   // 결과 창 위쪽 빈 곳 (시상대 자리)
   const resultScreen = $('result'), panel = resultScreen && resultScreen.querySelector && resultScreen.querySelector('.result-panel');
   if (panel && !resultScreen.classList.contains('hidden') && panel.getBoundingClientRect) {
-    const top = panel.getBoundingClientRect().top - 8;
+    const top = boxOf(panel).top - 8;
     if (top > 100) G3.resultFraming = { height: top / cssH, center: top / (2 * cssH) };
   }
-  const grown = stage && stage.getBoundingClientRect && stage.clientWidth ? stage.getBoundingClientRect().width / stage.clientWidth : 1;   // TV에서 메뉴를 키웠으면 미리 보기도 그만큼 또렷하게
+  const grown = stage && stage.getBoundingClientRect && stage.clientWidth ? boxOf(stage).width / stage.clientWidth : 1;   // TV에서 메뉴를 키웠으면 미리 보기도 그만큼 또렷하게
   const dpr = (window.devicePixelRatio || 1) * clamp(grown || 1, 1, 2);
   const pr = Math.max(0.25, Math.min(dpr, lv.maxW / cssW));   // 4K 화면이어도 렌더 해상도는 상한까지만
   if (force !== true && G3.cssW === cssW && G3.cssH === cssH && G3.pr === pr) return;   // 크기가 그대로면 그대로 (일시정지·재개 때 카메라가 튀고 HUD가 지워지지 않게)
@@ -2781,9 +2783,10 @@ function k3() {
 }
 const lam = (color, extra) => new THREE.MeshLambertMaterial(Object.assign({ color }, extra || {}));
 const basic = (color, extra) => new THREE.MeshBasicMaterial(Object.assign({ color }, extra || {}));
+// 한 번만 그리는 그림은 보통 메모리에 (willReadFrequently): 그래픽 장치에 맡기면 처음 켤 때 그 준비를 기다리느라 1초쯤 늦게 켜짐
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  draw(c.getContext('2d', { willReadFrequently: true }), w, h);
   return new THREE.CanvasTexture(c);
 }
 // r149 also draws Math.random for object UUIDs. New cosmetic assets must not advance the race's random stream.
@@ -5674,7 +5677,7 @@ function paintPanel(g, x, y, w, h, u) {
   g.restore();
 }
 function hudLabel(g, text, x, y, u) {
-  g.font = `800 ${20 * u}px ${FONT}`; g.fillStyle = HUD.muted; g.fillText(text, x, y);
+  g.font = `800 ${24 * u}px ${FONT}`; g.fillStyle = HUD.muted; g.fillText(text, x, y);
 }
 function drawItemIcon(g, kind, x, y, s) {
   g.save(); g.translate(x, y); g.scale(s / 100, s / 100); g.lineJoin = 'round';
@@ -5871,12 +5874,12 @@ function startLights(g, cx, y, u, t) {
 }
 // 그랑프리: 출발 신호등 아래에 몇 번째 코스인지와 코스 이름
 function gpBanner(g, cx, y, u, t) {
-  const left = game.goT - t, w = 330 * u, h = 64 * u;
+  const left = game.goT - t, w = 390 * u, h = 76 * u;
   g.save(); g.globalAlpha = left < 0 ? clamp(1 + left, 0, 1) : 1;
   hudPanel(g, cx - w / 2, y, w, h, u);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `800 ${17 * u}px ${FONT}`; g.fillStyle = HUD.orange; g.fillText(gp.on ? `${gpCup().en} · RACE ${gp.race + 1} / ${gpCourses().length}` : '이번 코스는 여기!', cx, y + 20 * u);
-  g.font = `900 ${26 * u}px ${FONT}`; g.fillStyle = HUD.cream; g.fillText(COURSE.name, cx, y + 45 * u);
+  g.font = `800 ${23 * u}px ${FONT}`; g.fillStyle = HUD.orange; g.fillText(gp.on ? `${gpCup().en} · RACE ${gp.race + 1} / ${gpCourses().length}` : '이번 코스는 여기!', cx, y + 24 * u, w - 28 * u);
+  g.font = `900 ${29 * u}px ${FONT}`; g.fillStyle = HUD.cream; g.fillText(COURSE.name, cx, y + 53 * u);
   g.restore();
 }
 function drawView(g, r, p, cs, two, t) {
@@ -5898,10 +5901,10 @@ function drawView(g, r, p, cs, two, t) {
   const bx = r.x + pad, by = r.y + pad, iw = 392 * u, ih = 132 * u;
   hudPanel(g, bx, by, iw, ih, u);
   g.fillStyle = COLORS[p]; rr(g, bx + 16 * u, by + 17 * u, 44 * u, 28 * u, 7 * u); g.fill();
-  g.textAlign = 'center'; g.font = `900 ${20 * u}px ${FONT}`; g.fillStyle = HUD.cream;
-  g.fillText(`P${p + 1}`, bx + 38 * u, by + 31 * u);
-  g.textAlign = 'left'; g.font = `800 ${24 * u}px ${FONT}`; g.fillText(nameOf(k), bx + 74 * u, by + 31 * u);
-  if (settings.help[p]) { g.textAlign = 'right'; g.font = `800 ${18 * u}px ${FONT}`; g.fillStyle = '#a5dcb4'; g.fillText('아이 도움', bx + iw - 18 * u, by + 32 * u); }
+  g.textAlign = 'center'; g.font = `900 ${24 * u}px ${FONT}`; g.fillStyle = HUD.cream;
+  g.fillText(`P${p + 1}`, bx + 38 * u, by + 32 * u);
+  g.textAlign = 'left'; g.font = `800 ${26 * u}px ${FONT}`; g.fillText(nameOf(k), bx + 74 * u, by + 31 * u);
+  if (settings.help[p]) { g.textAlign = 'right'; g.font = `800 ${24 * u}px ${FONT}`; g.fillStyle = '#a5dcb4'; g.fillText('아이 도움', bx + iw - 18 * u, by + 32 * u); }
   // 아이템 두 칸: 큰 칸 = 다음에 쓸 것, 작은 칸 = 그다음 (바꾸기 버튼으로 순서를 바꿈)
   const ix = bx + 54 * u, iy = by + 88 * u, jx = bx + 122 * u, jy = by + 92 * u;
   g.fillStyle = 'rgba(255,249,237,0.1)'; rr(g, bx + 16 * u, by + 54 * u, 76 * u, 62 * u, 12 * u); g.fill();
@@ -5913,10 +5916,10 @@ function drawView(g, r, p, cs, two, t) {
   else { g.textAlign = 'center'; g.fillStyle = HUD.muted; g.font = `800 ${36 * u}px ${FONT}`; g.fillText('?', ix, iy); }
   if (it2) drawItemIcon(g, it2, jx, jy, 30 * u * swPop);
   const badge = (x, y, n, rad) => { g.fillStyle = HUD.orange; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill(); g.textAlign = 'center'; g.font = `900 ${rad * 1.2}px ${FONT}`; g.fillStyle = HUD.cream; g.fillText(`×${n}`, x, y); };
-  if (rolling !== 1 && it1 && ITEMS[it1].n) badge(bx + 82 * u, by + 108 * u, k.itemN, 14 * u);   // 남은 개수 배지 (불꽃 대시 ×3 · 줄줄이 함정 · 부메랑)
-  if (rolling !== 2 && it2 && ITEMS[it2].n) badge(bx + 138 * u, by + 110 * u, k.itemN2, 10 * u);
+  if (rolling !== 1 && it1 && ITEMS[it1].n) badge(bx + 82 * u, by + 108 * u, k.itemN, 17 * u);   // 남은 개수 배지 (불꽃 대시 ×3 · 줄줄이 함정 · 부메랑)
+  if (rolling !== 2 && it2 && ITEMS[it2].n) badge(bx + 138 * u, by + 110 * u, k.itemN2, 14 * u);
   g.textAlign = 'left'; hudLabel(g, k.roulT > 0 ? 'ITEM ROULETTE' : it2 ? `ITEM  ⇄ ${swapKey(p)}` : 'ITEM', bx + 160 * u, by + 65 * u, u);
-  g.font = `800 ${24 * u}px ${FONT}`; g.fillStyle = HUD.cream;
+  g.font = `800 ${26 * u}px ${FONT}`; g.fillStyle = HUD.cream;
   g.fillText(rolling === 1 ? '아이템 고르는 중' : it1 ? itemLabel(it1, k.itemN) : '상자를 지나 보세요', bx + 160 * u, by + 98 * u, 220 * u);
   // 바퀴와 시간: 동일한 카드 안에서 작은 라벨과 큰 숫자로 구분.
   const rw = 350 * u, rx = r.x + r.w - pad - rw;
@@ -5937,7 +5940,7 @@ function drawView(g, r, p, cs, two, t) {
   hudLabel(g, 'POSITION', sx + 196 * u, sy + 27 * u, u);
   g.font = `900 ${52 * u}px ${FONT}`; g.fillStyle = k.boostT > 0 ? '#ffab7e' : HUD.cream;
   g.fillText(Math.abs(k.v).toFixed(1), sx + 21 * u, sy + 76 * u);
-  g.font = `700 ${20 * u}px ${FONT}`; g.fillStyle = HUD.muted; g.fillText('m/s', sx + 133 * u, sy + 88 * u);
+  g.font = `700 ${24 * u}px ${FONT}`; g.fillStyle = HUD.muted; g.fillText('m/s', sx + 132 * u, sy + 87 * u, 46 * u);
   g.fillStyle = 'rgba(255,249,237,0.18)'; rr(g, sx + 24 * u, sy + 109 * u, 140 * u, 5 * u, 2.5 * u); g.fill();
   const speedW = 140 * u * clamp(Math.abs(k.v) / (KART.VMAX * KART.BOOST), 0, 1);
   if (speedW > 0) { g.fillStyle = HUD.orange; rr(g, sx + 24 * u, sy + 109 * u, speedW, 5 * u, 2.5 * u); g.fill(); }
@@ -5951,8 +5954,8 @@ function drawView(g, r, p, cs, two, t) {
   g.fillText(`${place}`, 0, 0);
   g.restore(); g.textAlign = 'left';
   if (pa >= 0 && pa < 1.2 && pf.dir) { g.font = `900 ${30 * u}px ${FONT}`; g.fillStyle = pf.dir > 0 ? '#7fe3a0' : '#ff8f7a'; g.fillText(pf.dir > 0 ? '▲' : '▼', sx + 251 * u, sy + 52 * u); }
-  g.font = `700 ${24 * u}px ${FONT}`; g.fillStyle = HUD.muted; g.fillText('등', sx + 251 * u, sy + 91 * u);
-  g.font = `700 ${17 * u}px ${FONT}`; g.fillText(`/ ${karts.length}`, sx + 285 * u, sy + 93 * u);
+  g.font = `700 ${27 * u}px ${FONT}`; g.fillStyle = HUD.muted; g.fillText('등', sx + 249 * u, sy + 90 * u);
+  g.font = `700 ${24 * u}px ${FONT}`; g.fillText(`/ ${karts.length}`, sx + 284 * u, sy + 92 * u);
   // 드리프트 충전: 불꽃 색 세 칸(파랑·주황·분홍)과 라벨로 단계를 함께 전달.
   if (k.drift) {
     const dy = by + ih + 12 * u, dc = k.drift.level ? DRIFT[k.drift.level].color : HUD.muted;
@@ -5967,7 +5970,7 @@ function drawView(g, r, p, cs, two, t) {
     const cw = 330 * u, cxr = r.x + r.w - pad - cw, cyr = by + ih + 12 * u;
     hudPanel(g, cxr, cyr, cw, 58 * u, u);
     drawItemIcon(g, 'cloud', cxr + 34 * u, cyr + 29 * u, 40 * u);
-    g.textAlign = 'left'; g.font = `900 ${23 * u}px ${FONT}`; g.fillStyle = k.cloudT < 3 && Math.floor(t * 6) % 2 ? '#fca5a5' : HUD.cream;
+    g.textAlign = 'left'; g.font = `900 ${26 * u}px ${FONT}`; g.fillStyle = k.cloudT < 3 && Math.floor(t * 6) % 2 ? '#fca5a5' : HUD.cream;
     g.fillText(`먹구름 ${Math.ceil(k.cloudT)}초 · 부딪혀 넘겨요!`, cxr + 64 * u, cyr + 30 * u, cw - 74 * u);
   }
   const pw = pows.find(q => q.targets.includes(k));
@@ -5995,15 +5998,15 @@ function drawView(g, r, p, cs, two, t) {
       const tw = Math.min(b.w - 20 * hu, 300 * hu), th2 = 40 * hu, tx = b.x + 10 * hu, ty = b.y + b.h - th2 - 10 * hu;
       g.fillStyle = 'rgba(30,42,43,0.85)'; rr(g, tx, ty, tw, th2, 12 * hu); g.fill();
       if (ITEMS[hc.why] || hc.why === 'star' || hc.why === 'trap') drawItemIcon(g, hc.why, tx + 22 * hu, ty + th2 / 2, 28 * hu);
-      g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `900 ${21 * hu}px ${FONT}`; g.fillStyle = '#ffd166';
-      g.fillText('맞혔다!', tx + 44 * hu, ty + th2 / 2 + hu);
-      g.font = `800 ${20 * hu}px ${FONT}`; g.fillStyle = HUD.cream; g.fillText(nameOf(hc.k), tx + 124 * hu, ty + th2 / 2 + hu, tw - 132 * hu);
+      g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `900 ${25 * hu}px ${FONT}`; g.fillStyle = '#ffd166';
+      g.fillText('맞혔다!', tx + 42 * hu, ty + th2 / 2 + hu);
+      g.font = `800 ${25 * hu}px ${FONT}`; g.fillStyle = HUD.cream; g.fillText(nameOf(hc.k), tx + 136 * hu, ty + th2 / 2 + hu, tw - 144 * hu);
     }
     g.restore();
   }
   if (game.state === 'countdown' || t - game.goT < 1) {   // 위쪽 가운데 일시정지 버튼 아래
     startLights(g, r.x + r.w / 2, by + 46 * u, u, t);
-    if (gp.on || game.randomRace) { if (two) gpBanner(g, r.x + r.w / 2 - 277 * u, by + 49 * u, u, t); else gpBanner(g, r.x + r.w / 2, by + 128 * u, u, t); }   // 나눈 화면은 낮아서 신호등 왼쪽에 (아래에 두면 큰 숫자가 가림)
+    if (gp.on || game.randomRace) { if (two) gpBanner(g, r.x + r.w / 2 - 308 * u, by + 46 * u, u, t); else gpBanner(g, r.x + r.w / 2, by + 128 * u, u, t); }   // 나눈 화면은 낮아서 신호등 왼쪽에 (아래에 두면 큰 숫자가 가림)
   }
   if (game.cutoffAt && !k.finished && game.state === 'race') {   // 시간 제한 마지막 10초
     const left = Math.ceil(game.cutoffAt - t);
@@ -6055,13 +6058,13 @@ function drawMinimap(g, W, Hh, two) {   // 둘이 달릴 때는 구분선에 걸
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
   stamp(g, `map ${COURSE.en} ${tag}`, px, py, pw, ph, PANEL_M(u), (q, a, b) => paintMap(q, a, b, pw, ph, mw, mh, u, two, tag));
   for (const k of karts.slice().sort((a, b) => (a.human >= 0) - (b.human >= 0))) {
-    const hu = k.human >= 0, rad = (hu ? two ? 10 : 8 : 5) * u, o = hu && two ? humanKart(1 - k.human) : null;
-    let dx = o ? X(k.x) - X(o.x) : 0; const dy = o ? Y(k.z) - Y(o.z) : 0, push = o ? Math.max(0, 16 * u - Math.hypot(dx, dy)) / 2 * (dx > 0.01 || Math.abs(dx) <= 0.01 && k.human ? 1 : -1) : 0;   // 둘이 겹치면 옆으로 조금씩 벌림
+    const hu = k.human >= 0, rad = (hu ? two ? 12 : 9 : 5) * u, o = hu && two ? humanKart(1 - k.human) : null;
+    let dx = o ? X(k.x) - X(o.x) : 0; const dy = o ? Y(k.z) - Y(o.z) : 0, push = o ? Math.max(0, 19 * u - Math.hypot(dx, dy)) / 2 * (dx > 0.01 || Math.abs(dx) <= 0.01 && k.human ? 1 : -1) : 0;   // 둘이 겹치면 옆으로 조금씩 벌림
     const mx = X(k.x) + push, my = Y(k.z);
     g.beginPath(); g.arc(mx, my, rad, 0, Math.PI * 2);
     g.fillStyle = hu ? COLORS[k.human] : HUD.muted; g.fill();
     g.lineWidth = (hu ? 3 : 2) * u; g.strokeStyle = hu ? HUD.cream : HUD.ink; g.stroke();
-    if (o) { g.fillStyle = '#ffffff'; g.font = `800 ${15 * u}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k.human + 1), mx, my + u); }
+    if (o) { g.fillStyle = '#ffffff'; g.font = `800 ${19 * u}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k.human + 1), mx, my + u); }
   }
   g.restore();
 }
@@ -6069,7 +6072,7 @@ function paintMap(g, px, py, pw, ph, mw, mh, u, two, tag) {   // 지도에서 �
   const x0 = px + 22 * u, y0 = py + 43 * u;
   g.save(); g.textAlign = 'left'; g.textBaseline = 'middle';
   paintPanel(g, px, py, pw, ph, u);
-  g.font = `800 ${(two ? 17 : 19) * u}px ${FONT}`;
+  g.font = `800 ${(two ? 20 : 22) * u}px ${FONT}`;
   let titleW = mw;
   if (tag) {   // 그랑프리: 오른쪽 끝에 몇 번째 코스인지 (코스 이름은 남은 너비에 맞춤)
     const tw = g.measureText(tag).width;
@@ -6107,34 +6110,6 @@ function drawToast(g, W, Hh) {
 }
 
 // ============================================================
-// 메뉴 그림: 카트 탄 친구들 (2D, 그림 파일 없이 그려서 넣음)
-// ============================================================
-function drawKartArt() {
-  const img = $('kartArt'); if (!img || typeof document.createElement !== 'function') return;
-  const c = document.createElement('canvas'); c.width = 960; c.height = 640;
-  const g = c.getContext && c.getContext('2d'); if (!g || !g.ellipse) return;
-  // 앞(왼쪽 아래, 크게) → 뒤(오른쪽 위, 작게)로 줄지어 달리는 네 친구. 뒤에서부터 그림
-  const picks = [[0, 250, 488, 1.5], [5, 500, 410, 1.28], [3, 700, 330, 1.08], [4, 846, 252, 0.9]];
-  g.strokeStyle = 'rgba(129,118,219,0.2)'; g.lineCap = 'round';
-  for (const [, x, y, s] of picks) for (let i = 0; i < 3; i++) {   // 속도선
-    g.lineWidth = (5 + i * 3) * s; g.beginPath(); g.moveTo(x - 330 * s + i * 40, y - (60 - i * 40) * s); g.lineTo(x - 150 * s, y - (60 - i * 40) * s); g.stroke();
-  }
-  picks.slice().reverse().forEach(([ci, x, y, s]) => {
-    const n = picks.findIndex(p => p[0] === ci), ch = CHARS[ci];
-    g.save(); g.translate(x, y); g.scale(s, s);
-    g.fillStyle = 'rgba(80,60,110,0.16)'; g.beginPath(); g.ellipse(0, 70, 150, 22, 0, 0, Math.PI * 2); g.fill();
-    NC.drawMonster2D(g, ch, 0, -150, 210, true);
-    const col = n === 0 ? COLORS[0] : n === 1 ? COLORS[1] : ch.body;
-    g.lineWidth = 6; g.strokeStyle = '#4b3b5c';
-    g.fillStyle = col; rr(g, -120, -10, 240, 74, 30); g.fill(); g.stroke();
-    g.fillStyle = 'rgba(255,255,255,0.35)'; rr(g, -100, -2, 200, 18, 9); g.fill();
-    for (const wx of [-86, 86]) { g.fillStyle = '#3a3346'; g.beginPath(); g.arc(wx, 66, 30, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff4dc'; g.beginPath(); g.arc(wx, 66, 12, 0, Math.PI * 2); g.fill(); }
-    g.restore();
-  });
-  try { img.src = c.toDataURL('image/png'); } catch (e) { /* 무시 */ }
-}
-
-// ============================================================
 // 시작
 // ============================================================
 // 플레이 가이드의 아이템 도감: 27가지 그림(아이템 칸과 같은 그림) + 한 줄 설명
@@ -6142,7 +6117,13 @@ function buildItemGuide() {
   const box = document.getElementById('itemGuide');
   if (!box) return;
   box.innerHTML = ITEM_KEYS.map(it => `<div class="item-card"><canvas width="96" height="96" data-item="${it}" aria-hidden="true"></canvas><div><strong>${itemLabel(it, ITEMS[it].n || 1)}</strong><span>${ITEMS[it].desc}</span></div></div>`).join('');
-  for (const c of box.querySelectorAll ? box.querySelectorAll('canvas[data-item]') : []) { const g = c.getContext('2d'); if (g) drawItemIcon(g, c.dataset.item, 48, 48, 78); }
+}
+function drawItemGuide() {   // 그림은 가이드를 처음 열 때 (켤 때마다 27개를 그릴 까닭이 없음)
+  const box = document.getElementById('itemGuide');
+  for (const c of box && box.querySelectorAll ? box.querySelectorAll('canvas[data-item]') : []) {
+    if (c.dataset.drawn) continue;
+    c.dataset.drawn = '1'; const g = c.getContext('2d', { willReadFrequently: true }); if (g) drawItemIcon(g, c.dataset.item, 48, 48, 78);
+  }
 }
 function bindMenu() {
   buildItemGuide();
@@ -6218,7 +6199,6 @@ bindMenu();
 courseThumbs();
 if (settings.quality !== 'auto' && !Q[settings.quality]) gfx.note = '테니스의 2D 설정이라 카트는 가장 가벼운 3D로 달려요';
 applyQuality(levelFor(settings.quality));
-drawKartArt();
 syncMenu();
 if (!JC.supported) showWarn(PADS.noHidText());
 else if (location.protocol === 'file:') showWarn('파일로 열면 조이콘 연결이 막혀요. 키보드 테스트는 OK — 조이콘은 인터넷 주소나 start-game.bat으로 열어주세요.');
@@ -6228,7 +6208,7 @@ setupRace(true); game.goT = T();
 requestAnimationFrame(frame);
 
 // 테스트용 훅
-window.__KT = { game, gpMid, karts, settings, T, update, render: renderFrame, startRace, toMenu, openSelect, selMove, selReady, selSet, toggleHelp, updateSelectHints, sel, pause, resume, resultWait, pauseWait, selBack,
+window.__KT = { drawItemGuide, game, gpMid, karts, settings, T, update, render: renderFrame, startRace, toMenu, openSelect, selMove, selReady, selSet, toggleHelp, updateSelectHints, sel, pause, resume, resultWait, pauseWait, selBack,
   TRACK, boxes, shots, traps, KART, trackPoint, locate, groundAt, elevAt, elevCurv, sdiff, useItem, spinOut, joySteer, tilt, readInputs, keys, inCreek,
   gfx, G3, Q, applyQuality, autoStep, parts, CHARS, joycon: JC, setDemoPaused, showResult, mergeGeoms, views, humanKart, levelFor,
   finishKart, lapUp, trophyOf, newTrophy, hasCrown, recordBoard, TROPHY_NAME,

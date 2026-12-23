@@ -101,7 +101,7 @@
   records.addEventListener('close', () => { if (recordsByMouse) $('btnRecords').blur(); });
   $('btnRecordClose').addEventListener('click', () => records.close());
   records.addEventListener('click', event => {
-    if (event.target === records) { const r = records.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) records.close(); return; }
+    if (event.target === records) { const r = window.Nolja.screen.rect(records); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) records.close(); return; }
     const pick = event.target.closest && event.target.closest('[data-course], [data-gp]');
     if (!pick) return;
     const target = courseRow.querySelector(pick.dataset.gp ? `button[data-gp="${pick.dataset.gp}"]` : `button[data-course="${pick.dataset.course}"]`);
@@ -154,10 +154,10 @@
   });
   // Opened with the mouse: drop focus on close so Enter starts the game instead of reopening the guide.
   let guideByMouse = false;
-  $('btnGuide').addEventListener('click', event => { guideByMouse = event.detail > 0; guide.showModal(); });
+  $('btnGuide').addEventListener('click', event => { guideByMouse = event.detail > 0; game.drawItemGuide(); guide.showModal(); });
   guide.addEventListener('close', () => { if (guideByMouse) $('btnGuide').blur(); });
   $('btnGuideClose').addEventListener('click', () => guide.close());
-  guide.addEventListener('click', event => { if (event.target === guide) { const r = guide.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) guide.close(); } });
+  guide.addEventListener('click', event => { if (event.target === guide) { const r = window.Nolja.screen.rect(guide); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) guide.close(); } });
   // Let native controls keep only the keys they actually use; everything else (Enter to start, F, driving keys) reaches the game.
   window.addEventListener('keydown', event => {
     if (guide.open || records.open) { event.stopImmediatePropagation(); return; }
@@ -222,7 +222,7 @@
   const couch = window.Nolja.couch, audio = window.Nolja.audio, shown = id => () => !$(id).classList.contains('hidden');
   couch.attach({
     wheel: true, audio, tick: () => audio.tick(), skip: pads.tv ? '#btnConnect' : '#btnConnect, #btnFull', lost: () => game.pause('lost'),
-    playing,
+    playing, toastAt: () => 'bottom',
     leave: () => {   // TV 리모컨·브라우저의 뒤로 가기: 캐릭터 고르기면 메뉴로, 경기 중이면 일시정지
       if (!$('select').classList.contains('hidden')) { game.toMenu(); return true; }
       if (game.game.demo) return false;

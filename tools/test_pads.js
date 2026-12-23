@@ -1,4 +1,4 @@
-// 게임패드 테스트: 상표마다 다른 버튼 자리·합쳐진 조이콘·표준이 아닌 패드·P1/P2 자리·끊김·버튼 맞추기 (shared/joycon.js + shared/pads.js)
+// 게임패드 테스트: 상표마다 다른 버튼 자리·합쳐진 조이콘·표준이 아닌 패드·P1/P2 자리·끊김·버튼 맞추기 (shared/screen.js + joycon.js + pads.js)
 //  실행: node tools/test_pads.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..');
@@ -13,12 +13,13 @@ const mk = (index, id, { mapping = 'standard', nb = 17, na = 4 } = {}) => ({ ind
 // 브라우저 하나 흉내: hid = WebHID가 있나, ua = 브라우저 이름표
 function env({ hid = false, ua = 'Chrome', saved = {} } = {}) {
   const E = { slots: [null, null, null, null], store: { ...saved }, events: [] };
-  const sb = { console, Math, performance: { now: () => 1000 }, setTimeout: () => 0, setInterval: () => 0,
+  const sb = { console, Math, performance: { now: () => 1000 }, setTimeout: () => 0, setInterval: () => 0, addEventListener() {},
+    document: { documentElement: { classList: { toggle() {} }, style: { removeProperty() {} } }, addEventListener() {} },
     navigator: { userAgent: ua, getGamepads: () => E.slots.slice(), ...(hid ? { hid: {} } : {}) } };
   sb.window = sb; sb.globalThis = sb;
   sb.Nolja = { store: { get: (k, d) => (k in E.store ? JSON.parse(JSON.stringify(E.store[k])) : d), set: (k, v) => { E.store[k] = JSON.parse(JSON.stringify(v)); } } };
   vm.createContext(sb);
-  for (const f of ['shared/joycon.js', 'shared/pads.js']) vm.runInContext(code(f), sb);
+  for (const f of ['shared/screen.js', 'shared/joycon.js', 'shared/pads.js']) vm.runInContext(code(f), sb);
   E.P = sb.Nolja.pads; E.P.people = () => E.people || (sb.Nolja.joycon.single ? 1 : 2); E.J = sb.Nolja.joycon;
   E.plug = (i, id, o) => { const g = mk(i, id, o); g.vibrationActuator.owner = g; E.slots[i] = g; E.P.live(); return g; };   // 붙자마자 한 번 읽힘 (손을 뗀 채)
   E.unplug = i => { E.slots[i] = null; };

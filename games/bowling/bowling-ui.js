@@ -61,7 +61,7 @@
   $('btnGuide').addEventListener('click', event => { guideByMouse = event.detail > 0; guide.showModal(); });
   guide.addEventListener('close', () => { if (guideByMouse) $('btnGuide').blur(); });
   $('btnGuideClose').addEventListener('click', () => guide.close());
-  guide.addEventListener('click', event => { if (event.target === guide) { const r = guide.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) guide.close(); } });
+  guide.addEventListener('click', event => { if (event.target === guide) { const r = window.Nolja.screen.rect(guide); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) guide.close(); } });
   // Let native controls keep only the keys they actually use; everything else (Enter to start, F, game keys) reaches the game.
   window.addEventListener('keydown', event => {
     if (guide.open) { event.stopImmediatePropagation(); return; }
@@ -122,7 +122,7 @@
   const couch = window.Nolja.couch, audio = window.Nolja.audio, shown = id => () => !$(id).classList.contains('hidden');
   couch.attach({
     audio, tick: () => audio.tick(), skip: pads.tv ? '#btnConnect' : '#btnConnect, #btnFull', lost: () => { game.devLost(); game.pause('lost'); },
-    playing,
+    playing, toastAt: () => game.underBoard(),
     leave: () => {   // TV 리모컨·브라우저의 뒤로 가기: 캐릭터 고르기면 메뉴로, 경기 중이면 일시정지
       if (!$('select').classList.contains('hidden')) { game.toMenu(); return true; }
       if (game.game.demo) return false;

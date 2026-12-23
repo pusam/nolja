@@ -600,7 +600,7 @@ function showResult() {
   $('resHint').textContent = `${PADS.goText()} = 다시 하기`;
   $('resRecord').textContent = record;
   $('resRecord').classList.toggle('hidden', !record);
-  $('resBody').innerHTML = `<ol class="bw-rank">${rows.map((r, k) => `<li${k === 0 && !game.tie ? ' class="win"' : ''}><span class="badge" style="background:${r.p.color}">${labelOf(r.p)}</span><b>${nameOf(r.p)}</b><strong>${r.score}점</strong><span>스트라이크 ${r.p.strikes} · 스페어 ${r.p.spares}</span></li>`).join('')}</ol>`;
+  $('resBody').innerHTML = `<ol class="bw-rank${rows.length > 2 ? ' pair' : ''}">${rows.map((r, k) => `<li${k === 0 && !game.tie ? ' class="win"' : ''}><span class="badge" style="background:${r.p.color}">${labelOf(r.p)}</span><b>${nameOf(r.p)}</b><strong>${r.score}점</strong><span>스트라이크 ${r.p.strikes} · 스페어 ${r.p.spares}</span></li>`).join('')}</ol>`;
   $('result').classList.remove('hidden');
 }
 function showMsg(text, color = '#fff', sub = '', big = false) { game.msg = { text, color, sub, big, t: T() }; }
@@ -1292,6 +1292,7 @@ const VW = 1920, VH = 1080;   // HUD 가상 화면
 const hud = $('hud'), hctx = hud.getContext('2d');
 const view = { k: 1, ox: 0, oy: 0 };
 const levelFor = q => q === 'auto' ? gfx.autoLevel : Q[q] ? q : 'lowest';   // 테니스의 '2D'는 볼링에선 '최저'
+const boxOf = el => N.screen ? N.screen.rect(el) : el.getBoundingClientRect();   // 화면에서의 진짜 자리 (큰 글자로 키운 칸도)
 function resize() {
   const lv = Q[gfx.level] || Q.mid;
   const stage = $('laneStage');
@@ -1302,21 +1303,23 @@ function resize() {
   if (selectScreen && !selectScreen.classList.contains('hidden') && selectScreen.querySelector) {
     const top = selectScreen.querySelector('.selection-top'), bottom = selectScreen.querySelector('.selbottom');
     if (top && bottom && top.getBoundingClientRect && bottom.getBoundingClientRect) {
-      const a = top.getBoundingClientRect().bottom + 12, b = bottom.getBoundingClientRect().top - 14;
+      const a = boxOf(top).bottom + 12, b = boxOf(bottom).top - 14;
       if (b - a > 60) G3.selectFraming = { height: (b - a) / cssH, center: (a + b) / (2 * cssH) };
     }
   }
-  const panel = resultScreen && resultScreen.querySelector && resultScreen.querySelector('.result-panel');
-  if (panel && !resultScreen.classList.contains('hidden') && panel.getBoundingClientRect) {
-    const top = panel.getBoundingClientRect().top - 8;
-    if (top > 100) G3.resultFraming = { height: top / cssH, center: top / (2 * cssH) };
-  }
-  const grown = stage && stage.getBoundingClientRect && stage.clientWidth ? stage.getBoundingClientRect().width / stage.clientWidth : 1;   // TV에서 메뉴를 키웠으면 미리 보기도 그만큼 또렷하게
+  const grown = stage && stage.getBoundingClientRect && stage.clientWidth ? boxOf(stage).width / stage.clientWidth : 1;   // TV에서 메뉴를 키웠으면 미리 보기도 그만큼 또렷하게
   const dpr = (window.devicePixelRatio || 1) * clamp(grown || 1, 1, 2);
   const pr = Math.max(0.25, Math.min(dpr, lv.maxW / cssW));   // 4K 화면이어도 렌더 해상도는 상한까지만
   hud.width = Math.max(1, Math.round(cssW * pr)); hud.height = Math.max(1, Math.round(cssH * pr));
   view.k = Math.min(hud.width / VW, hud.height / VH);
   view.ox = (hud.width - VW * view.k) / 2; view.oy = (hud.height - VH * view.k) / 2;
+  const panel = resultScreen && resultScreen.querySelector && resultScreen.querySelector('.result-panel');
+  G3.hideBoard = false;
+  if (panel && !resultScreen.classList.contains('hidden') && panel.getBoundingClientRect) {   // 점수판과 결과 창 사이에 설 자리가 좁으면 점수판을 치움 (점수는 결과 창에도 있음)
+    const top = boxOf(panel).top - 8, under = underBoard() - 14; G3.hideBoard = top - under < 0.17 * cssH;
+    const a = G3.hideBoard ? 0 : under;
+    if (top - a > 100) G3.resultFraming = { height: (top - a) / cssH, center: (top + a) / (2 * cssH) };
+  }
   G3.cssW = cssW; G3.cssH = cssH;
   if (G3.camera) { G3.camera.aspect = cssW / cssH; G3.camera.updateProjectionMatrix(); G3.camSnap = true; }
   if (G3.renderer) { G3.renderer.setPixelRatio(pr); G3.renderer.setSize(cssW, cssH, false); }
@@ -1381,7 +1384,7 @@ function autoStep(fps) {
 // 3D — three.js. 볼링장: 가운데가 우리 레인, 양옆에 레인 둘씩 (핀만 세워 둠)
 // ============================================================
 const G3 = { available: typeof THREE !== 'undefined', built: false, renderer: null, aa: null, lost: false, cssW: 1, cssH: 1,
-  scene: null, camera: null, mons: [], pinMeshes: [], ballMats: {}, camSnap: true, lastT: 0, holdPos: null, relPos: null, info: { calls: 0, tris: 0 } };
+  scene: null, camera: null, mons: [], pinMeshes: [], ballMats: {}, camSnap: true, rise: 0, lastT: 0, holdPos: null, relPos: null, info: { calls: 0, tris: 0 } };
 let K3 = null;   // three.js 임시 객체 (THREE가 있을 때만 생성)
 function k3() {
   if (K3) return K3;
@@ -1391,9 +1394,10 @@ function k3() {
 }
 const lam = (color, extra) => new THREE.MeshLambertMaterial(Object.assign({ color }, extra || {}));
 const basic = (color, extra) => new THREE.MeshBasicMaterial(Object.assign({ color }, extra || {}));
+// 한 번만 그리는 그림은 보통 메모리에 (willReadFrequently): 그래픽 장치에 맡기면 처음 켤 때 그 준비를 기다리느라 1초쯤 늦게 켜짐
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  draw(c.getContext('2d', { willReadFrequently: true }), w, h);
   return new THREE.CanvasTexture(c);
 }
 function initRenderer(aa) {
@@ -1860,14 +1864,14 @@ function syncGuide(t) {
 // 카메라: 조준은 선수 뒤에서 레인 끝까지 · 굴러가면 공을 따라가다 핀 앞에서 멈춤 · 고르기·끝은 앞에서
 function camGoal(t) {
   const K = K3, st = game.state, p = cur();
-  let fov = 40;
+  let fov = 40; K.rise = 0;
   if (st === 'select' || st === 'end') {   // 줄 선 몬스터들(키 약 1.45m)을 앞에서. 메뉴 사이 빈 곳이 있으면 그 가운데로
     fov = 42;
     const fr = st === 'select' ? G3.selectFraming : resultOpen() ? G3.resultFraming : null;
     const tan = Math.tan(fov * Math.PI / 360), aspect = G3.cssW / G3.cssH, width = Math.max(1, game.players.length) * 0.78 + 0.6;
     const dist = clamp(Math.max(2.6, width / (2 * tan * aspect), fr ? 1.45 / (2 * tan * fr.height) : 0), 2.6, 9);
-    const lookY = 0.62 + (fr ? (fr.center - 0.5) * 2 * dist * tan : 0);
-    K.goalPos.set(0, lookY + 0.2, 1.1 - dist); K.goalLook.set(0, lookY, 1.1);
+    K.goalPos.set(0, 0.62 + 0.09 * dist, 1.1 - dist); K.goalLook.set(0, 0.62, 1.1);
+    K.rise = fr ? 0.5 - fr.center : 0;   // 빈 곳이 화면 위쪽이면 그림만 올림. 카메라를 내리면 레인 밑으로 들어가서 도랑이 몬스터를 가림
   }
   else if (st === 'roll' && ball.st === 'lane' && ball.z <= 3.2) aimCam(p);   // 처음 3m는 선수 뒤에서 그대로 (팔로스루가 보이게)
   else if (st === 'roll' && ball.st !== 'pit' && ball.z < 15.6) {
@@ -1883,6 +1887,7 @@ function syncCamera(t, dt) {
   const fast = game.state === 'roll' ? 9 : 4.5, k = G3.camSnap ? 1 : 1 - Math.exp(-dt * fast);
   G3.camPos.lerp(K.goalPos, k); G3.camLook.lerp(K.goalLook, k);
   if (Math.abs(cam.fov - fov) > 0.01 || G3.camSnap) { cam.fov = G3.camSnap ? fov : lerp(cam.fov, fov, k); cam.updateProjectionMatrix(); }
+  if (Math.abs(G3.rise - K.rise) > 1e-4 || G3.camSnap) { G3.rise = G3.camSnap ? K.rise : lerp(G3.rise, K.rise, k); cam.setViewOffset(G3.cssW, G3.cssH, 0, G3.rise * G3.cssH, G3.cssW, G3.cssH); }
   G3.camSnap = false;
   cam.position.copy(G3.camPos); cam.lookAt(G3.camLook);
 }
@@ -1898,60 +1903,62 @@ function sync3D() {
 // ============================================================
 function outlined(g, text, x, y, fill, lw = 8) { g.lineJoin = 'round'; g.lineWidth = lw; g.strokeStyle = 'rgba(25,16,52,0.85)'; g.strokeText(text, x, y); g.fillStyle = fill; g.fillText(text, x, y); }
 const PLAYING = ['turn', 'aim', 'throw', 'oops', 'roll', 'result', 'sweep'];
+const BOARD_ROW = 58, boardH = n => 40 + BOARD_ROW * n;   // 점수판: 한 사람 줄 · 전체 높이
 function drawBoard(g) {
   const F = game.F, ps = game.players, n = ps.length;
-  if (!n) return;
-  const cellW = F === 10 ? 78 : F === 5 ? 112 : 140, nameW = 230, totW = 104, rowH = 50, W = nameW + F * cellW + totW, X = (VW - W) / 2, Y = 14;
+  if (!n || G3.hideBoard && resultOpen()) return;
+  const cellW = F === 10 ? 80 : F === 5 ? 116 : 146, nameW = 262, totW = 112, rowH = BOARD_ROW, W = nameW + F * cellW + totW, X = (VW - W) / 2, Y = 14;
   g.save();
   g.globalAlpha = game.state === 'roll' ? 0.6 : 0.96;
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(24,18,52,0.82)'; rr(g, X - 10, Y - 4, W + 20, 30 + rowH * n + 6, 18); g.fill();
-  g.font = `700 15px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.65)';
-  for (let f = 0; f < F; f++) g.fillText(String(f + 1), X + nameW + f * cellW + cellW / 2, Y + 11);
-  g.fillText('합계', X + nameW + F * cellW + totW / 2, Y + 11);
+  g.fillStyle = 'rgba(24,18,52,0.82)'; rr(g, X - 10, Y - 4, W + 20, boardH(n), 18); g.fill();
+  g.font = `700 21px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.78)';
+  for (let f = 0; f < F; f++) g.fillText(String(f + 1), X + nameW + f * cellW + cellW / 2, Y + 13);
+  g.fillText('합계', X + nameW + F * cellW + totW / 2, Y + 13);
   ps.forEach((p, i) => {
-    const y = Y + 26 + i * rowH, now = i === game.cur && PLAYING.includes(game.state);
+    const y = Y + 30 + i * rowH, now = i === game.cur && PLAYING.includes(game.state);
     g.fillStyle = now ? 'rgba(255,255,255,0.97)' : 'rgba(255,255,255,0.8)'; rr(g, X, y, W, rowH - 6, 10); g.fill();
     if (now) { g.strokeStyle = p.color; g.lineWidth = 4; rr(g, X, y, W, rowH - 6, 10); g.stroke(); }
-    g.fillStyle = p.color; rr(g, X + 8, y + 9, 56, 26, 8); g.fill();
-    g.fillStyle = '#ffffff'; g.font = `800 15px ${FONT}`; g.fillText(labelOf(p), X + 36, y + 22);
-    g.textAlign = 'left'; g.fillStyle = '#3c3156'; g.font = `800 19px ${FONT}`;
-    g.fillText(nameOf(p), X + 72, y + 22);
-    if (p.bumper) { const w = g.measureText(nameOf(p)).width; g.fillStyle = '#25b37f'; rr(g, X + 78 + w, y + 12, 44, 20, 7); g.fill(); g.fillStyle = '#fff'; g.font = `800 12px ${FONT}`; g.fillText('범퍼', X + 86 + w, y + 22); }
+    g.fillStyle = p.color; rr(g, X + 8, y + 10, 62, 32, 9); g.fill();
+    g.fillStyle = '#ffffff'; g.font = `800 21px ${FONT}`; g.fillText(labelOf(p), X + 39, y + 27);
+    g.textAlign = 'left'; g.fillStyle = '#3c3156'; g.font = `800 25px ${FONT}`;
+    g.fillText(nameOf(p), X + 80, y + 27);
+    if (p.bumper) { const w = g.measureText(nameOf(p)).width; g.fillStyle = '#1f9d6e'; rr(g, X + 87 + w, y + 13, 52, 27, 8); g.fill(); g.fillStyle = '#fff'; g.font = `800 19px ${FONT}`; g.fillText('범퍼', X + 94 + w, y + 27); }
     g.textAlign = 'center';
     const tots = frameTotals(p.frames, F);
     for (let f = 0; f < F; f++) {
       const cx = X + nameW + f * cellW, last = f === F - 1, fr = p.frames[f] || [];
       g.strokeStyle = 'rgba(60,49,86,0.22)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx, y + 4); g.lineTo(cx, y + rowH - 10); g.stroke();
       if (now && f === game.frame) { g.fillStyle = 'rgba(255,216,77,0.38)'; g.fillRect(cx + 2, y + 2, cellW - 4, rowH - 10); }
-      const marks = frameMarks(fr, last), boxes = last ? 3 : 2, bw = Math.min(26, (cellW - 8) / boxes);
+      const marks = frameMarks(fr, last), boxes = last ? 3 : 2, bw = Math.min(30, (cellW - 8) / boxes);
       for (let k = 0; k < boxes; k++) {
         const bx = cx + cellW - (boxes - k) * bw - 3;
-        g.strokeStyle = 'rgba(60,49,86,0.28)'; g.lineWidth = 1; g.strokeRect(bx, y + 4, bw, 20);
+        g.strokeStyle = 'rgba(60,49,86,0.28)'; g.lineWidth = 1; g.strokeRect(bx, y + 4, bw, 23);
         const mk = marks[k]; if (!mk) continue;
         g.fillStyle = mk === 'X' ? '#e0457b' : mk === '/' ? '#2f8fd8' : '#3c3156';
-        g.font = `900 16px ${FONT}`; g.fillText(mk, bx + bw / 2, y + 15);
+        g.font = `900 21px ${FONT}`; g.fillText(mk, bx + bw / 2, y + 16);
       }
-      if (tots[f] != null) { g.fillStyle = '#3c3156'; g.font = `800 18px ${FONT}`; g.fillText(String(tots[f]), cx + cellW / 2 - 2, y + 34); }
+      if (tots[f] != null) { g.fillStyle = '#3c3156'; g.font = `800 22px ${FONT}`; g.fillText(String(tots[f]), cx + cellW / 2 - 2, y + 40); }
     }
-    g.fillStyle = '#3c3156'; g.font = `900 25px ${FONT}`; g.fillText(String(totalOf(p)), X + nameW + F * cellW + totW / 2, y + 22);
+    g.fillStyle = '#3c3156'; g.font = `900 32px ${FONT}`; g.fillText(String(totalOf(p)), X + nameW + F * cellW + totW / 2, y + 27);
   });
   g.restore();
 }
+const underBoard = () => (view.oy + (boardH(game.players.length) + 24) * view.k) * window.innerHeight / hud.height;   // 점수판 바로 아래 (화면 위에서 몇 px): 경기 중 알림 자리
 function drawPinMap(g) {   // 오른쪽 위: 서 있는 핀 (1번 핀이 아래)
   if (!PLAYING.includes(game.state)) return;
-  const cx = 1800, cy = 175 + game.players.length * 50, upN = pins.filter(q => q.st === 'up').length;
+  const cx = 1796, cy = 180 + game.players.length * 50, upN = pins.filter(q => q.st === 'up').length;
   g.save();
-  g.fillStyle = 'rgba(24,18,52,0.78)'; rr(g, cx - 92, cy - 96, 184, 196, 18); g.fill();
+  g.fillStyle = 'rgba(24,18,52,0.78)'; rr(g, cx - 98, cy - 100, 196, 210, 18); g.fill();
   for (let i = 0; i < 10; i++) {
     const s = SPOTS[i], x = cx + s.x / 0.1524 * 24, y = cy + 40 - (s.z - LANE.len) / 0.2639 * 38, up = pins[i].st === 'up';
     g.globalAlpha = up ? 1 : 0.35;
-    g.fillStyle = up ? '#fffdf6' : 'rgba(255,255,255,0.15)'; circ(g, x, y, 15);
-    g.lineWidth = 3; g.strokeStyle = up ? '#e03a3a' : 'rgba(255,255,255,0.45)'; g.beginPath(); g.arc(x, y, 15, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = up ? '#3c3156' : 'rgba(255,255,255,0.6)'; g.font = `800 13px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), x, y + 1);
+    g.fillStyle = up ? '#fffdf6' : 'rgba(255,255,255,0.15)'; circ(g, x, y, 18);
+    g.lineWidth = 3; g.strokeStyle = up ? '#e03a3a' : 'rgba(255,255,255,0.45)'; g.beginPath(); g.arc(x, y, 18, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = up ? '#3c3156' : 'rgba(255,255,255,0.6)'; g.font = `800 19px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), x, y + 1);
   }
-  g.globalAlpha = 1; g.fillStyle = '#ffffff'; g.font = `800 17px ${FONT}`; g.textAlign = 'center';
-  g.fillText(`서 있는 핀 ${upN}개`, cx, cy + 82);
+  g.globalAlpha = 1; g.fillStyle = '#ffffff'; g.font = `800 23px ${FONT}`; g.textAlign = 'center';
+  g.fillText(`서 있는 핀 ${upN}개`, cx, cy + 87);
   g.restore();
 }
 const posText = x => Math.abs(x) < 0.015 ? '가운데' : `${x < 0 ? '왼쪽' : '오른쪽'} ${Math.round(Math.abs(x) * 100)}cm`;
@@ -1970,18 +1977,18 @@ function hintText() {
 function drawAimPanel(g, t) {
   if (game.state !== 'aim' && game.state !== 'turn') return;
   const p = cur(); if (!p) return;
-  const cpu = isCPU(p), W = 840, H = 158, X = (VW - W) / 2, Y = VH - H - 24;
+  const cpu = isCPU(p), W = 1090, H = 166, X = (VW - W) / 2, Y = VH - H - 22;
   g.save();
   g.fillStyle = 'rgba(24,18,52,0.8)'; rr(g, X, Y, W, H, 22); g.fill();
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const vals = [posText(p.x), angText(p.ang), spinText(p.spin)];
   for (let k = 0; k < 3; k++) {
-    const bx = X + 18 + k * 270, by = Y + 14, bw = 264, bh = 92, on = k === game.step;
+    const bx = X + 18 + k * 353, by = Y + 14, bw = 348, bh = 96, on = k === game.step;
     g.fillStyle = on ? 'rgba(255,255,255,0.97)' : 'rgba(255,255,255,0.14)'; rr(g, bx, by, bw, bh, 14); g.fill();
     if (on) { g.strokeStyle = p.color; g.lineWidth = 4; rr(g, bx, by, bw, bh, 14); g.stroke(); }
-    g.fillStyle = on ? p.color : 'rgba(255,255,255,0.75)'; g.font = `900 22px ${FONT}`; g.fillText(`${k + 1} ${AIM[k].name}`, bx + 50, by + 24);
-    g.fillStyle = on ? '#3c3156' : '#ffffff'; g.font = `800 20px ${FONT}`; g.fillText(vals[k], bx + bw / 2 + 36, by + 24);
-    const gx = bx + 24, gw = bw - 48, gy = by + 62;   // 작은 눈금: 가운데가 0
+    g.fillStyle = on ? p.color : 'rgba(255,255,255,0.75)'; g.font = `900 27px ${FONT}`; g.textAlign = 'left'; g.fillText(`${k + 1} ${AIM[k].name}`, bx + 20, by + 28);
+    g.fillStyle = on ? '#3c3156' : '#ffffff'; g.font = `800 26px ${FONT}`; g.textAlign = 'right'; g.fillText(vals[k], bx + bw - 20, by + 28); g.textAlign = 'center';
+    const gx = bx + 24, gw = bw - 48, gy = by + 68;   // 작은 눈금: 가운데가 0
     g.fillStyle = on ? 'rgba(60,49,86,0.15)' : 'rgba(255,255,255,0.18)'; rr(g, gx, gy - 6, gw, 12, 6); g.fill();
     g.fillStyle = on ? 'rgba(60,49,86,0.35)' : 'rgba(255,255,255,0.35)'; g.fillRect(gx + gw / 2 - 1, gy - 10, 2, 20);
     const a = AIM[k], u = (p[a.key] - a.lo) / (a.hi - a.lo);
@@ -1989,16 +1996,16 @@ function drawAimPanel(g, t) {
     g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.beginPath(); g.arc(gx + gw * u, gy, 11, 0, Math.PI * 2); g.stroke();
   }
   const hint = cpu ? `${labelOf(p)} ${nameOf(p)}가 조준하는 중…` : hintText();
-  let fs = 19;   // 칸보다 길면 글자를 줄여서 맞춤
+  let fs = 25;   // 칸보다 길면 글자를 줄여서 맞춤
   g.font = `700 ${fs}px ${FONT}`;
   while (fs > 13 && g.measureText(hint).width > W - 36) g.font = `700 ${--fs}px ${FONT}`;
-  g.fillStyle = '#ffffff'; g.fillText(hint, X + W / 2, Y + 132);
+  g.fillStyle = '#ffffff'; g.fillText(hint, X + W / 2, Y + 138);
   if (game.charge) {   // 힘 막대
     const v = chargePow(), mx = X + W + 18, my = Y, mh = H;
     g.fillStyle = 'rgba(24,18,52,0.8)'; rr(g, mx, my, 46, mh, 14); g.fill();
     const grd = g.createLinearGradient(0, my + mh, 0, my); grd.addColorStop(0, '#7ee0ff'); grd.addColorStop(0.6, '#ffd84d'); grd.addColorStop(1, '#ff5f7a');
     g.fillStyle = grd; rr(g, mx + 8, my + 8 + (mh - 16) * (1 - v), 30, (mh - 16) * v, 8); g.fill();
-    g.fillStyle = '#ffffff'; g.font = `800 15px ${FONT}`; g.fillText('힘', mx + 23, my - 14);
+    g.fillStyle = '#ffffff'; g.font = `800 24px ${FONT}`; outlined(g, '힘', mx + 23, my - 18, '#ffffff', 6);
   }
   g.restore();
 }
@@ -2044,7 +2051,7 @@ function drawSpeed(g, t) {
 function drawToast(g) {
   const tt = gfx.toast; if (!tt) return;
   const age = realNow() - tt.t; if (age > 3.5) { gfx.toast = null; return; }
-  g.save(); g.globalAlpha = age > 3 ? (3.5 - age) / 0.5 : 1; g.font = `800 26px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.save(); g.globalAlpha = age > 3 ? (3.5 - age) / 0.5 : 1; g.font = `800 28px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
   const w = g.measureText(tt.text).width + 60;
   g.fillStyle = 'rgba(24,18,52,0.88)'; rr(g, VW / 2 - w / 2, 330, w, 56, 28); g.fill();
   g.fillStyle = '#ffffff'; g.fillText(tt.text, VW / 2, 358);
@@ -2114,7 +2121,7 @@ function drawPin2D(g, x, y, s) {   // x: 가운데, y: 바닥, s: 높이(px)
 function drawBowlArt() {
   const img = $('bowlArt'); if (!img || typeof document.createElement !== 'function') return;
   const c = document.createElement('canvas'); c.width = 960; c.height = 640;
-  const g = c.getContext && c.getContext('2d'); if (!g || !g.ellipse) return;
+  const g = c.getContext && c.getContext('2d', { willReadFrequently: true }); if (!g || !g.ellipse) return;
   // 오른쪽 뒤에 핀 열 개 (뒷줄부터)
   for (let r = 3; r >= 0; r--) for (let k = 0; k <= r; k++) {
     const x = 760 + (k - r / 2) * 58 + r * 14, y = 330 - r * 34, s = 150 - r * 12;
@@ -2211,6 +2218,6 @@ requestAnimationFrame(frame);
 window.__BW = { hintText, game, settings, pins, ball, sim, sel, LANE, PIN, SPOTS, BALL_R, AIM, CHARS, T, update, render: renderFrame,
   startMatch, toMenu, openSelect, renderSelect, startDemo, selMove, selReady, selUnready, selBumper, selPick, startThrow, release, finishBall,
   physicsStep, simulate, resetRack, predictPath, solveAngle, planCPU, speedOf, laneStep, frameTotals, frameMarks, totalOf, frameDone, needRack, isSplit,
-  pinsSettled, onSwing, onSwingStart, onJoyButtons, nudge, stepBy, chargeStart, chargeEnd, chargePow, toggleBumperNow, pause, resume, resultWait, pauseWait, isCPU, cur, devLost,
+  pinsSettled, onSwing, onSwingStart, onJoyButtons, nudge, stepBy, chargeStart, chargeEnd, chargePow, toggleBumperNow, pause, resume, resultWait, pauseWait, isCPU, cur, devLost, underBoard,
   gfx, G3, Q, applyQuality, autoStep, joycon: JC, setDemoPaused, setClock: f => { realNow = f; }, MO, armState, motionJoy, bowlerPose };
 })();

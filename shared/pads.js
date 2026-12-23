@@ -14,20 +14,20 @@
  *  holding(선수) · btn(패드, 번호) · okText(패드) · okWord() · goText() · padHint(패드) · helpKey(선수, 글자) · keyHint(글) · withKeys(목록, 키보드) · pickText(평소 글)   쥔 것에 맞는 안내 글 · tvHelp(게임 조작) TV에 패드 붙이는 법
  *  labels(선수)    화면에 보일 이름들 · pressText(선수) 지금 누르는 버튼 ('A' '→' 등) · status(조이콘 글, 없을 때 글) 연결 카드 글
  *  watch()         패드가 붙고 빠지는 것 살피기 (couch.js가 부름) → on('change') · on('lost', pad) · on('found', pad)
- *  tv              TV 브라우저인가 (삼성 · LG 등)
+ *  tv              TV 브라우저인가 (삼성 · LG 등: shared/screen.js가 정함)
  *  startTune() · stepTune()   버튼 맞추기 (화면은 shared/padtune.js)
  * ============================================================ */
 (function () {
   'use strict';
   const N = window.Nolja = window.Nolja || {};
-  const nav = typeof navigator !== 'undefined' ? navigator : {}, UA = nav.userAgent || '';
+  const nav = typeof navigator !== 'undefined' ? navigator : {};
   const S = N.store || { get: (k, d) => d, set() {} };
   const J = () => N.joycon || { list: [], supported: false, swapped: false, single: false };
   const num = v => (Number.isFinite(v) ? v : 0);
   const off = () => ({ pressed: false, value: 0 });
 
   const P = N.pads = {
-    tv: /SMART-?TV|Tizen|Web0S|webOS|HbbTV|BRAVIA|GoogleTV|Android TV|\bAFT[A-Z]/i.test(UA),
+    tv: !!(N.screen && N.screen.tv),
     people: () => (J().single ? 1 : 2),
     handlers: { change: null, lost: null, found: null },
   };

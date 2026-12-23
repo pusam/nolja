@@ -21,7 +21,6 @@ input[type=range], input[type=checkbox] { accent-color: var(--kart-orange-dark);
 #gl, #hud { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; }
 #hud { pointer-events: none; }
 .court-preview #kartStage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
-.kart-art[hidden] { display: none; }
 
 /* One main stage and a compact race-entry panel. */
 .lobby.overlay { background: var(--cream); }
@@ -606,3 +605,10 @@ input[type=range], input[type=checkbox] { accent-color: var(--kart-orange-dark);
   .lobby .course-options button { grid-template-columns: minmax(0, 1fr); }
   .lobby .course-options .course-thumb, .lobby .course-options .gp-course .icon { display: none; }
 }
+
+/* 큰 글자 (거실 TV · shared/far.css): 고를 것이 많아서, 모드 칸은 그림과 이름을 한 줄에 두고 설명을 덜어 코스가 바로 보이게 */
+.far .lobby .match-setup .setup-heading .eyebrow, .far .lobby .match-setup #lvRow + .field-hint { display: none; }
+.far .lobby .match-setup .mode-options button { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 4px 9px; align-content: start; padding: 12px 14px; }
+.far .lobby .match-setup .mode-options strong { grid-row: 1; grid-column: 2; align-self: center; margin: 0; }
+.far .lobby .match-setup .mode-options button > span { grid-row: 2; grid-column: 1 / -1; }
+.far .lobby .match-setup .choice-dot { top: 15px; }

@@ -25,7 +25,7 @@ function layerEl(kids) {
 const rootClass = classes(); rootClass.toggle = (k, on) => (on ? rootClass.add(k) : rootClass.remove(k));
 const doc = { activeElement: null, hidden: false, documentElement: { classList: rootClass }, body: { appendChild: n => { doc.kids.push(n); } }, kids: [],
   getElementById: id => doc.kids.find(k => k.id === id) || null,
-  createElement: () => { const n = { kids: [], classList: classes(), setAttribute() {}, appendChild(c) { n.kids.push(c); n.children = n.kids; c.remove = () => { n.kids.splice(n.kids.indexOf(c), 1); }; }, children: [] }; return n; },
+  createElement: () => { const n = { kids: [], style: {}, classList: classes(), setAttribute() {}, appendChild(c) { n.kids.push(c); n.children = n.kids; c.remove = () => { n.kids.splice(n.kids.indexOf(c), 1); }; }, children: [] }; return n; },
   addEventListener: (t, f) => { (docEvents[t] = docEvents[t] || []).push(f); } };
 // 가짜 방문 기록: 사람이 누른 적 없이(손 안 댄 채) 넣은 기록은 진짜 브라우저처럼 뒤로 가기가 건너뜀
 let gamepads = [], wakes = [], hist = [{ state: null, touched: true }], at = 0, left = 0, touched = false, everTouched = false;
@@ -122,7 +122,7 @@ const resultKids = [mkEl('#again', box(100, 300)), mkEl('#back', box(300, 300))]
 const dlgClose = mkEl('#close', box(800, 10)), dlg = layerEl([dlgClose]);
 const state = { menu: true, pause: false, result: false, wait: false }, seen = [], lost = [];
 J.on('buttons', (pi, m) => seen.push(m));
-C.attach({ skip: '#btnFull', playing: () => !!state.play, leave: () => { if (!state.play) return false; state.left = (state.left || 0) + 1; return true; }, tick: () => { state.ticks = (state.ticks || 0) + 1; }, lost: jc => lost.push(jc),
+C.attach({ skip: '#btnFull', playing: () => !!state.play, toastAt: () => state.at, leave: () => { if (!state.play) return false; state.left = (state.left || 0) + 1; return true; }, tick: () => { state.ticks = (state.ticks || 0) + 1; }, lost: jc => lost.push(jc),
   layers: [{ el: dlg, on: () => !!dlg.open, dialog: true, auto: true }, { el: pause, on: () => state.pause, first: '#resume', back: '#resume', auto: true }, { el: result, on: () => state.result, first: '#again', back: '#back', auto: true, wait: () => state.wait }, { el: menu, on: () => state.menu, first: '#btnStart' }] });
 const jc = newJc('R');
 J.list.push(jc);
@@ -344,6 +344,11 @@ console.log('\n[8] 배터리 · 끊김 알림');
   const n2 = toasts().length;
   handlers.lost(jc); handlers.lost(jc);
   assert(toasts().length === n2 + 1 || toasts().filter(t => t.includes('P1 조이콘 (R) 연결이')).length === 1, '같은 글은 겹쳐 안 띄움');
+  const at = () => { tick(); const s = doc.getElementById('couchToasts').style; return `${s.top || ''}/${s.bottom || ''}`; }, was = { ...state };
+  Object.assign(state, { menu: false, play: true, pause: false, result: false });
+  state.at = 'bottom'; assert(at() === 'auto/16px', '경기 중 알림은 게임이 정한 자리에: 맨 아래');
+  state.at = 180.4; assert(at() === '180px/', '또는 점수판 바로 밑');
+  state.pause = true; assert(at() === '/', '일시정지하면 도로 맨 위'); Object.assign(state, was); tick();
 }
 
 console.log('\n[9] 소식이 끊긴 조이콘 (브라우저가 끊김을 안 알려 줄 때)');

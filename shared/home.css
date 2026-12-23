@@ -23,6 +23,11 @@ a:focus-visible { outline: 3px solid var(--purple); outline-offset: 5px; }
 .club-status i { width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
 .how-link { display: inline-flex; align-items: center; gap: 14px; min-height: 44px; font-size: 14px; font-weight: 700; }
 .how-link:hover { color: var(--purple); }
+.far-toggle { min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.far-toggle::after { content: ' 끔'; }
+.far-toggle.on { border-color: #b9a9dc; background: var(--lavender); color: #4b3f70; }
+.far-toggle.on::after { content: ' 켬'; }
+.far-toggle:hover { border-color: #a899cc; }
 .how-link .icon { width: 18px; }
 .intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding: 34px 0 26px; }
 .eyebrow { font: 700 11px/1.5 Arial, sans-serif; letter-spacing: 1.8px; color: var(--muted); margin: 0 0 10px; }

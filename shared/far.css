@@ -1,0 +1,235 @@
+/* 놀자 큰 글자 (html.far · shared/screen.js): 거실 TV처럼 3m쯤 떨어져서 볼 때. 맨 마지막에 읽음
+   --far(1080p에서 1.3)로 통째로 키우고, 그 안에서 잔글씨를 더 키움. 읽어야 하는 글은 17px × 1.3 = 22px부터, 영어 장식 글은 조금만
+   숫자는 모두 가로 1477 · 세로 831칸 화면 기준. min()·clamp()·inset·dvh는 2023년까지의 TV 브라우저가 몰라서 안 씀 */
+
+@media (max-width: 959px), (max-height: 499px) { .far-toggle, .far-row { display: none; } }   /* 작은 창에선 켜도 쉬니까 단추도 숨김 */
+
+/* ---------- 홈: 게임 셋과 조작 안내가 한 화면에 ---------- */
+.far .home { zoom: var(--far); width: auto; max-width: 1477px; padding: 0 60px; }
+.far .site-header { min-height: 68px; }
+.far .club-status { font-size: 16px; }
+.far .how-link { font-size: 17px; }
+.far .far-toggle { min-height: 42px; font-size: 16px; }
+.far .intro { padding: 10px 0 14px; }
+.far .intro .eyebrow { margin-bottom: 2px; font-size: 12px; }
+.far .intro h1 { font-size: 38px; }
+.far .intro-note { font-size: 18px; line-height: 1.6; }
+.far .hero-copy { padding: 30px 0 30px 34px; }
+.far .hero-kicker { font-size: 13px; }
+.far .hero h2 { font-size: 58px; }
+.far .hero-desc { font-size: 20px; line-height: 1.65; }
+.far .game-tags { font-size: 17px; }
+.far .play-button { min-height: 58px; font-size: 20px; }
+.far .play-button .icon { width: 22px; height: 22px; }
+.far .game-card { min-height: 262px; }
+.far .game-copy { padding: 20px 0 20px 26px; }
+.far .game-index { margin-bottom: 6px; font-size: 12px; }
+.far .game-card h2 { margin-bottom: 6px; font-size: 34px; }
+.far .game-card p { font-size: 18px; line-height: 1.55; }
+.far .card-tags { margin-top: 10px; }
+.far .card-tags span { font-size: 16px; }
+.far .card-cta { margin-top: 13px; font-size: 19px; }
+.far .card-cta .icon { width: 21px; height: 21px; }
+.far #games { display: flex; flex-direction: column; }
+.far .keyboard-hint { margin: 16px 0 14px; font-size: 18px; }
+.far .keyboard-hint kbd { min-width: 30px; }
+.far .upcoming { order: 1; margin: 0 0 24px; }
+.far .upcoming h2 { font-size: 18px; }
+.far .upcoming p { font-size: 17px; }
+.far .soon-label { font-size: 13px; }
+.far .lounge-copy h2 { font-size: 30px; }
+.far .lounge-copy > p:not(.eyebrow), .far .play-steps li, .far .controller-note { font-size: 17px; }
+.far .play-steps b { width: 30px; height: 30px; font-size: 14px; }
+.far .site-footer p { font-size: 17px; }
+
+/* ---------- 게임 메뉴: 시작 버튼은 늘 보이고 옵션만 굴러감 ---------- */
+.far .lobby > .club-header, .far .lobby > .lobby-main { zoom: var(--far); }
+.far .club-header { height: 62px; }
+.far .club-nav { font-size: 17px; }
+.far .lobby .header-button { padding: 7px 14px; font-size: 17px; }
+.far .lobby .header-button .icon { width: 20px; height: 20px; }
+.far .lobby-main { padding-top: 14px; }
+.far .page-heading { margin-bottom: 14px; }
+.far .page-heading .eyebrow { font-size: 12px; }
+.far .page-heading h1 { margin-top: 2px; font-size: 30px; }
+.far .page-heading .text-button { font-size: 18px; }
+.far .record-chip { font-size: 15px; }
+.far .lobby-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 22px; }
+.far .sport-badge { font-size: 13px; }
+.far .feature-edition { font-size: 12px; }
+.far .lobby .feature-copy { min-height: 0; padding-top: 20px; padding-bottom: 16px; }
+.far .feature-topline { margin-bottom: 14px; }
+.far .feature-copy h2 { font-size: 52px; }
+.far .feature-copy h2 > span { font-size: 13px; }
+.far .lobby .feature-intro > p { font-size: 18px; line-height: 1.6; }
+.far .lobby .feature-note { font-size: 16px; }
+.far .preview-caption { font-size: 14px; }
+.far .court-watermark { font-size: 11px; }
+.far .lobby .court-preview { flex: 1 1 auto; height: auto; min-height: 190px; }
+.far .circuit-strip { padding: 11px 22px; }
+.far .circuit-strip strong { font-size: 19px; }
+.far .circuit-strip > div > span { font-size: 12px; }
+.far .circuit-fact { font-size: 17px; }
+.far .lobby .feature-perks { padding: 13px 22px; font-size: 16px; }
+.far .feature-perks .icon { width: 20px; height: 20px; }
+
+.far .lobby .match-setup { max-height: calc(100vh / var(--far) - 172px); min-height: 0; padding: 22px 24px 20px; }
+.far .lobby .setup-heading { flex-shrink: 0; margin-bottom: 14px; }
+.far .lobby .setup-heading .eyebrow { font-size: 12px; }
+.far .lobby .setup-heading h2 { margin-top: 2px; font-size: 30px; }
+.far .setup-ball-wrap { width: 48px; height: 48px; }
+.far .lobby .setup-fields { flex: 1 1 auto; min-height: 0; margin: 0 -8px; padding: 4px 8px 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c5bed4 transparent; scroll-padding-block: 12px; }
+.far .lobby .setup-fields .setup-group { flex-shrink: 0; }
+.far .lobby .setup-group legend { margin-bottom: 10px; font-size: 19px; }
+.far .lobby .step-number { width: 30px; height: 30px; font-size: 15px; }
+.far .lobby .mode-options button { min-height: 0; padding: 14px 14px 13px; gap: 5px; }
+.far .lobby .mode-options button > .icon { width: 26px; height: 26px; }
+.far .lobby .mode-options strong { font-size: 21px; }
+.far .lobby .mode-options button > span { font-size: 17px; line-height: 1.4; }
+.far .choice-dot { width: 18px; height: 18px; }
+.far .lobby .level-options { margin-top: 10px; }
+.far .lobby .level-options > span { font-size: 17px; }
+.far .lobby .level-options button { min-height: 46px; padding: 7px 15px; font-size: 17px; }
+.far .lobby .win-group { margin-top: 14px; padding-top: 14px; }
+.far .lobby .win-options button { min-height: 54px; font-size: 25px; }
+.far .lobby .win-options button span { font-size: 17px; }
+.far .lobby .field-hint { margin-top: 8px; font-size: 17px; line-height: 1.5; }
+.far .lobby .start-area { flex: 0 0 auto; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.far .lobby .setup-summary { margin-bottom: 8px; font-size: 17px; line-height: 1.5; }
+.far .lobby .start-button.primary { min-height: 62px; font-size: 22px; }
+.far .start-button .icon { width: 25px; height: 25px; }
+.far .lobby .start-hint { margin-top: 10px; font-size: 17px; line-height: 1.5; }
+.far .start-hint kbd { font-size: 15px; }
+/* 카트 코스 */
+.far .course-filters button { font-size: 18px; }
+.far .course-browser-hint { margin: 8px 0 12px; font-size: 17px; line-height: 1.5; }
+.far .course-current { font-size: 18px; }
+.far .course-current > span { font-size: 16px; }
+.far .lobby .course-options button { min-height: 66px; font-size: 18px; }
+.far .lobby .course-options button strong { font-size: 19px; }
+.far .lobby .course-options button span { font-size: 16px; line-height: 1.4; }
+.far .lobby .course-options .course-thumb { width: 44px; }
+.far .course-options .course-sub { font-size: 17px; }
+.far .course-options .course-sub span { font-size: 16px; }
+.far .course-options .challenge-tag { top: -9px; font-size: 14px; }
+
+.far .lobby .connection-copy h2 { font-size: 20px; }
+.far .lobby .connection-copy p { font-size: 17px; line-height: 1.55; }
+.far .lobby .connection-actions .text-button, .far .lobby .connect-button { font-size: 17px; }
+.far .lobby .club-details summary { min-height: 60px; font-size: 18px; }
+.far .club-details summary .icon { width: 22px; height: 22px; }
+.far .lobby .details-content .small, .far .lobby .gfx-info, .far .lobby .details-content .warn { font-size: 17px; line-height: 1.6; }
+.far .lobby .details-content .slot, .far .details-content .slot > div > div:first-child { font-size: 18px !important; }
+.far .lobby .slot .row > .small { font-size: 16px; }
+.far .lobby .setting-title, .far .lobby label.set { font-size: 18px; }
+.far .lobby label.set span { width: 58px; font-size: 17px; }
+.far .lobby input[type=checkbox] { width: 26px; height: 26px; }
+.far .lobby .seg button, .far .lobby .pad-tune-row button { font-size: 17px; }
+.far .badge { padding: 5px 9px; font-size: 16px; }
+.far .club-footer { font-size: 16px; }
+.far .club-footer .text-button { font-size: 18px; }
+.far .footer-signoff { font-size: 11px; }
+
+/* ---------- 안내 · 기록판 · 버튼 맞추기 창 ---------- */
+.far .guide-dialog { zoom: var(--far); width: 1180px; max-width: calc(100vw / var(--far) - 60px); max-height: calc(100vh / var(--far) - 36px); }
+.far .dialog-heading .eyebrow { font-size: 12px; }
+.far .dialog-heading h2 { margin: 4px 0; font-size: 32px; }
+.far .close-button { min-width: 54px; min-height: 54px; font-size: 32px; }
+.far .guide-dialog > .sub { font-size: 18px; line-height: 1.65; }
+.far .guide-steps { gap: 26px; margin: 20px 0; }
+.far .guide-steps > div > span { font-size: 16px; }
+.far .guide-dialog .guide-steps h3, .far .guide-dialog .keyboard-guide h3, .far .item-guide h3 { font-size: 21px; }
+.far .guide-dialog .guide-steps p, .far .guide-dialog .keyboard-guide > p, .far .guide-dialog .joy-map { font-size: 17px; line-height: 1.65; }
+.far .guide-dialog .keyboard-players { font-size: 17px; line-height: 2; }
+.far .guide-dialog kbd { font-size: 16px; }
+.far .item-guide h3 span { font-size: 17px; }
+.far .item-guide-grid { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+.far .item-card canvas { width: 54px; height: 54px; }
+.far .item-card strong { font-size: 18px; }
+.far .item-card span { font-size: 17px; line-height: 1.45; }
+.far .record-total strong { font-size: 50px; }
+.far .record-total span, .far .record-medals, .far .record-rule { font-size: 17px; }
+.far .record-bar { height: 11px; }
+.far .record-next { min-height: 58px; font-size: 20px; }
+.far .record-group h3 { font-size: 20px; }
+.far .record-grid { grid-template-columns: 1fr 1fr; }
+.far .record-text strong { font-size: 19px; }
+.far .record-text span { font-size: 17px; }
+.far .pad-tune { width: 760px; }
+.far .tune-who, .far .tune-step span, .far .pad-tune button { font-size: 19px; }
+.far .tune-step strong { font-size: 38px; }
+
+/* ---------- 캐릭터 고르기: 통째로 키우지 않고 크기마다 곱함 (게임이 빈자리를 재서 그 사이에 캐릭터를 세움) ----------
+   html.snug = 큰 글자를 켰거나, 꺼져 있어도 창이 낮거나 좁을 때(노트북). 두 줄로 16명이 스크롤 없이 다 보임 */
+.snug .overlay.sel { padding: calc(12px * var(--far)) 4vw calc(18px * var(--far)); }
+.snug .selection-top, .snug .selbottom { zoom: 1; }   /* couch.css의 4K용 확대와 겹치지 않게 */
+.snug .selection-top { max-width: calc(1200px * var(--far)); }
+.snug .selection-top > .eyebrow, .snug .roster-scroll-hint { display: none; }
+.snug .seltitle { margin: 0; font-size: calc(30px * var(--far)); line-height: 1.3; }
+.snug .selection-subtitle { margin: 0 0 calc(4px * var(--far)); font-size: calc(18px * var(--far)); line-height: 1.5; }
+.snug .roster { grid-template-columns: repeat(8, minmax(0, 1fr)); max-width: calc(1080px * var(--far)); max-height: none; gap: calc(8px * var(--far)); padding: calc(9px * var(--far)); overflow: visible; }
+.snug .roster .tile { min-height: 0; padding: calc(4px * var(--far)) 4px calc(7px * var(--far)); }
+.snug .roster .tile canvas { width: calc(58px * var(--far)); height: calc(58px * var(--far)); }
+.snug .roster .tile .tn { margin-top: calc(2px * var(--far)); font-size: calc(18px * var(--far)); line-height: 1.25; }
+.snug .roster .tile .character-type { margin-top: calc(1px * var(--far)); font-size: calc(15px * var(--far)); line-height: 1.25; }
+.snug .tg { top: calc(-10px * var(--far)); padding: 2px calc(8px * var(--far)); font-size: calc(15px * var(--far)); }
+.snug .selection-hint { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(6px * var(--far)); margin-top: calc(4px * var(--far)); }
+.snug .selection-hint .hint { margin: 0; padding: calc(4px * var(--far)) calc(14px * var(--far)); font-size: calc(16px * var(--far)); line-height: 1.5; }
+.snug .selection-hint .help-hint { display: block; }
+.snug .selbottom { max-width: calc(1160px * var(--far)); gap: calc(20px * var(--far)); }
+.snug .sel.solo .selbottom { grid-template-columns: minmax(0, calc(470px * var(--far))) calc(220px * var(--far)); max-width: calc(710px * var(--far)); }
+.snug .selcard { padding: calc(12px * var(--far)) calc(18px * var(--far)); }
+.snug .selcard .nm { font-size: calc(27px * var(--far)); }
+.snug .selcard .st { font-size: calc(17px * var(--far)); }
+.snug .selcard .badge { font-size: calc(16px * var(--far)); }
+.snug .selcard .row > button { min-width: calc(50px * var(--far)); min-height: calc(46px * var(--far)); font-size: calc(18px * var(--far)); }
+.snug .selcard .row > button:last-child { padding: calc(6px * var(--far)) calc(24px * var(--far)); font-size: calc(20px * var(--far)); }
+.snug .selcard .small { margin-top: calc(7px * var(--far)); font-size: calc(16.5px * var(--far)); line-height: 1.45; }
+.snug .selmsg { max-width: calc(210px * var(--far)); font-size: calc(21px * var(--far)); }
+.snug .selmid > button { min-height: calc(44px * var(--far)); font-size: calc(17px * var(--far)); }
+.snug .bw-cards { grid-template-columns: repeat(auto-fit, minmax(calc(205px * var(--far)), 1fr)); }
+.snug .bw-card { padding: calc(10px * var(--far)) calc(14px * var(--far)); }
+.snug .bw-card .nm { font-size: calc(23px * var(--far)); }
+.snug #select .bw-card .row { gap: calc(5px * var(--far)); }
+.snug .bw-card .row > button { min-width: calc(44px * var(--far)); padding: calc(5px * var(--far)) calc(9px * var(--far)); font-size: calc(17px * var(--far)); }
+.snug .bw-card .row > button:last-child { padding: calc(5px * var(--far)) calc(14px * var(--far)); font-size: calc(18px * var(--far)); }
+.snug .tile .bw-dots i { width: calc(13px * var(--far)); height: calc(13px * var(--far)); }
+
+@media (min-height: 1000px) and (min-width: 701px) and (max-width: 959px) { .roster { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 810px; max-height: none; } .roster-scroll-hint { display: none; } }   /* 세워 든 태블릿: 자리가 넉넉하니 스크롤 없이 */
+
+/* ---------- 경기 중 단추 · 일시정지 · 결과 · 알림 ---------- */
+.far .game-toolbar { top: calc(11px * var(--far)); }
+.far .game-toolbar button { min-height: calc(38px * var(--far)); padding: calc(5px * var(--far)) calc(13px * var(--far)); font-size: calc(16px * var(--far)); }
+.far .pause-panel { zoom: var(--far); width: 660px; padding: 30px 32px; }
+.far .pause-panel .eyebrow, .far .result-panel .eyebrow { font-size: 12px; }
+.far .pause-panel .big { margin: 10px 0; font-size: 38px; }
+.far .pause-panel .sub { font-size: 19px; }
+.far .modal-actions button { min-height: 54px; padding: 10px 18px; font-size: 19px; }
+.far .modal-actions .primary { padding: 12px 24px; font-size: 20px; }
+.far .help-row .help-toggle { min-height: 50px; padding: 9px 16px; font-size: 18px; }
+.far .pause-panel > .small { margin-top: 20px; font-size: 16px; }
+.far .result-panel { zoom: var(--far); width: 760px; max-height: calc(100vh / var(--far) - 26px); padding: 24px 30px 18px; }
+.far .result-panel .big { margin: 6px 0 12px; font-size: 36px; }
+.far .result-panel .sub { font-size: 20px; line-height: 1.6; }
+.far .result-panel .modal-actions { margin-top: 16px; }
+.far .result-hint { margin-top: 12px; font-size: 17px; line-height: 1.5; }
+.far .result-trophy { margin: -4px 0 10px; }
+.far .result-trophy span { font-size: 18px; }
+.far .result-trophy .icon { width: 22px; height: 22px; }
+.far .result-record { margin: -4px 0 10px; font-size: 18px; }
+.far .result-list { max-width: 640px; }
+.far .result-list li { grid-template-columns: 58px minmax(0, 1fr) auto 92px; padding: 5px 14px; font-size: 19px; }
+.far .result-list b, .far .result-list .time { font-size: 18px; }
+.far .result-list .tag { font-size: 15px; }
+.far .gp-list li { grid-template-columns: 54px minmax(0, 1fr) auto auto 104px; }
+.far .gp-list .races i { width: 27px; height: 27px; font-size: 16px; }
+.far .gp-list .pts { font-size: 21px; }
+.far .gp-list .pts small { min-width: 34px; font-size: 16px; }
+.far .bw-record { font-size: 19px; }
+.far .bw-rank { max-width: 620px; margin-top: 10px; }
+.far .bw-rank li { padding: 9px 16px; }
+.far .bw-rank li b { font-size: 20px; }
+.far .bw-rank li strong { font-size: 24px; }
+.far .bw-rank li > span:last-child { font-size: 17px; line-height: 1.45; }
+.far .couch-toasts { width: calc(1000px * var(--far)); max-width: 92vw; }
+.far .couch-toast { padding: calc(11px * var(--far)) calc(22px * var(--far)); font-size: calc(21px * var(--far)); }

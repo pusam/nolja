@@ -1054,22 +1054,29 @@ const VW = 1920, VH = 1080;                    // HUD 가상 화면
 const hud = $('hud'), hctx = hud.getContext('2d');
 const view = { k: 1, ox: 0, oy: 0 };
 
+const boxOf = el => N.screen ? N.screen.rect(el) : el.getBoundingClientRect();   // 화면에서의 진짜 자리 (큰 글자로 키운 칸도)
 function resize() {
   const lv = Q[gfx.level] || Q.mid;
   const stage = $('courtStage');
   const cssW = Math.max(1, stage && stage.clientWidth || window.innerWidth), cssH = Math.max(1, stage && stage.clientHeight || window.innerHeight);
   // Frame the partners inside the gap between the roster and player controls.
   // Reading only on resize keeps layout work out of the animation loop.
-  G3.selectFraming = null;
-  const selectScreen = $('select');
+  G3.selectFraming = null; G3.resultFraming = null;
+  const selectScreen = $('select'), resultScreen = $('result');
   if (selectScreen && !selectScreen.classList.contains('hidden') && selectScreen.querySelector) {
     const top = selectScreen.querySelector('.selection-top'), bottom = selectScreen.querySelector('.selbottom');
     if (top && bottom && top.getBoundingClientRect && bottom.getBoundingClientRect) {
-      const a = top.getBoundingClientRect().bottom + 12, b = bottom.getBoundingClientRect().top - 14;
+      const a = boxOf(top).bottom + 12, b = boxOf(bottom).top - 14;
       if (b - a > 60) G3.selectFraming = { height: (b - a) / cssH, center: (a + b) / (2 * cssH) };
     }
   }
-  const grown = stage && stage.getBoundingClientRect && stage.clientWidth ? stage.getBoundingClientRect().width / stage.clientWidth : 1;   // TV에서 메뉴를 키웠으면 미리 보기도 그만큼 또렷하게
+  const panel = resultScreen && !resultScreen.classList.contains('hidden') && resultScreen.querySelector && resultScreen.querySelector('.result-panel');
+  if (panel && panel.getBoundingClientRect) {   // 결과: 결과 창 위 빈 곳에
+    const top = boxOf(panel).top - 10;
+    if (top > 100) G3.resultFraming = { height: top / cssH, center: top / (2 * cssH) };
+  }
+  G3.cssW = cssW; G3.cssH = cssH;
+  const grown = stage && stage.getBoundingClientRect && stage.clientWidth ? boxOf(stage).width / stage.clientWidth : 1;   // TV에서 메뉴를 키웠으면 미리 보기도 그만큼 또렷하게
   const dpr = (window.devicePixelRatio || 1) * clamp(grown || 1, 1, 2);
   const pr = Math.max(0.25, Math.min(dpr, lv.maxW / cssW));   // 4K 화면이어도 렌더 해상도는 상한까지만
   hud.width = Math.max(1, Math.round(cssW * pr)); hud.height = Math.max(1, Math.round(cssH * pr));
@@ -1164,57 +1171,57 @@ function pill(g, text, x, y, color, alpha) {
   g.globalAlpha = 1;
 }
 function drawScoreboard(g) {
-  const W = 920, H = 108, X = (VW - W) / 2, Y = 22;
+  const W = 1010, H = 108, X = (VW - W) / 2, Y = 22;   // 3m 떨어진 TV에서도 읽히게 글은 22px부터 (영어 장식 글만 작게)
   g.fillStyle = 'rgba(22,54,43,0.12)'; rr(g, X, Y + 6, W, H, 24); g.fill();
   g.fillStyle = 'rgba(255,251,237,0.97)'; rr(g, X, Y, W, H, 24); g.fill();
   g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 2; g.stroke();
   g.strokeStyle = 'rgba(32,76,59,0.14)'; g.lineWidth = 1;
-  for (const sx of [X + 310, X + W - 310]) { g.beginPath(); g.moveTo(sx, Y + 22); g.lineTo(sx, Y + H - 22); g.stroke(); }
+  for (const sx of [X + 346, X + W - 346]) { g.beginPath(); g.moveTo(sx, Y + 22); g.lineTo(sx, Y + H - 22); g.stroke(); }
   g.textBaseline = 'middle';
   for (const pi of [0, 1]) {
     const left = pi === 0, ex = left ? X + 30 : X + W - 30, tx = ex + (left ? 24 : -24);
     g.fillStyle = COLORS[pi]; circ(g, ex, Y + 40, 7);
-    g.font = `800 31px ${FONT}`; g.textAlign = left ? 'left' : 'right'; g.fillStyle = '#173e30';
-    g.fillText(nameOf(pi), tx, Y + 40);
-    g.font = `700 18px ${FONT}`; g.fillStyle = '#6f8072';
-    g.fillText(`${slotLabel(pi)}  ·  ${game.games[pi]} 게임${helped(pi) ? '  ·  아이 도움' : ''}`, tx, Y + 78);
+    g.font = `800 34px ${FONT}`; g.textAlign = left ? 'left' : 'right'; g.fillStyle = '#173e30';
+    g.fillText(nameOf(pi), tx, Y + 39);
+    g.font = `700 23px ${FONT}`; g.fillStyle = '#5f7163';
+    g.fillText(`${slotLabel(pi)}  ·  ${game.games[pi]} 게임${helped(pi) ? '  ·  아이 도움' : ''}`, tx, Y + 79, 282);
     if (game.server === pi) {
-      const bx = left ? X + 276 : X + W - 276;
+      const bx = left ? X + 312 : X + W - 312;
       g.fillStyle = '#d2df62'; circ(g, bx, Y + 40, 9);
       g.strokeStyle = '#8e9a35'; g.lineWidth = 1.5; g.beginPath(); g.arc(bx - 3, Y + 40, 7, -1.1, 1.1); g.stroke();
     }
   }
   const pt = pointText();
   const rl = game.state === 'rally' && game.rally >= 3;
-  g.textAlign = 'center'; g.fillStyle = !rl ? '#7e8b77' : game.rally >= 8 ? '#c8602f' : '#2f6b50'; g.font = `800 ${rl ? 22 : 14}px ${FONT}`;
+  g.textAlign = 'center'; g.fillStyle = !rl ? '#7e8b77' : game.rally >= 8 ? '#c8602f' : '#2f6b50'; g.font = `800 ${rl ? 26 : 17}px ${FONT}`;
   g.fillText(rl ? `랠리 ${game.rally}` : 'NOLJA MONSTER RALLY', VW / 2, Y + 26);
   g.fillStyle = '#173e30';
-  if (pt.mid) { g.font = `900 26px ${FONT}`; g.fillText(pt.mid, VW / 2, Y + 69); }
-  else { g.font = `900 49px ${FONT}`; g.fillText(`${pt.l}   ${pt.r}`, VW / 2, Y + 71); }
+  if (pt.mid) { g.font = `900 34px ${FONT}`; g.fillText(pt.mid, VW / 2, Y + 71, 300); }
+  else { g.font = `900 56px ${FONT}`; g.fillText(`${pt.l}   ${pt.r}`, VW / 2, Y + 73); }
 }
 function drawCards(g) {
   for (const pi of [0, 1]) {
-    const W = 400, H = 84, X = pi === 0 ? 28 : VW - 28 - W, Y = VH - H - 24, p = players[pi];
+    const W = 460, H = 92, X = pi === 0 ? 28 : VW - 28 - W, Y = VH - H - 22, p = players[pi], sAge = T() - p.lastSpeedT;
     g.fillStyle = 'rgba(255,251,237,0.95)'; rr(g, X, Y, W, H, 18); g.fill();
     g.strokeStyle = 'rgba(24,66,48,0.1)'; g.lineWidth = 1; g.stroke();
-    g.fillStyle = COLORS[pi]; rr(g, X + 14, Y + 13, 60, 30, 8); g.fill();
-    g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `800 20px ${FONT}`;
-    g.fillText(slotLabel(pi), X + 44, Y + 28);
-    g.textAlign = 'left'; g.font = `700 19px ${FONT}`; g.fillStyle = '#315542';
-    g.fillText(`${nameOf(pi)} · ${inputLabel(pi)}`, X + 86, Y + 28);
-    const bx = X + 14, by = Y + 56, bw = W - 180, age = T() - p.lastPowT, sAge = T() - p.lastSpeedT;
+    g.fillStyle = COLORS[pi]; rr(g, X + 14, Y + 13, 62, 34, 9); g.fill();
+    g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `800 23px ${FONT}`;
+    g.fillText(slotLabel(pi), X + 45, Y + 31);
+    g.textAlign = 'left'; g.font = `700 22px ${FONT}`; g.fillStyle = '#315542';
+    g.fillText(`${nameOf(pi)} · ${inputLabel(pi)}`, X + 87, Y + 31, W - 87 - (sAge < 2.5 ? 130 : 14));   // 속도가 나오는 동안은 그 왼쪽까지만
+    const bx = X + 14, by = Y + 62, bw = W - 200, age = T() - p.lastPowT;
     g.fillStyle = '#e5e8d7'; rr(g, bx, by, bw, 12, 6); g.fill();
     if (age < 2.5) {
       g.globalAlpha = age < 1.5 ? 1 : clamp(2.5 - age, 0, 1);
       g.fillStyle = p.lastPow < 0.25 ? '#9880b5' : p.lastPow > 0.7 ? '#da8257' : '#6c9770';
       rr(g, bx, by, Math.max(12, bw * p.lastPow), 12, 6); g.fill();
-      g.fillStyle = '#315542'; g.font = `700 17px ${FONT}`; g.fillText(`${powLabel(p.lastPow)} · ${spinLabel(p.lastSpin)}`, bx + bw + 14, by + 6);
+      g.fillStyle = '#315542'; g.font = `700 22px ${FONT}`; g.fillText(`${powLabel(p.lastPow)} · ${spinLabel(p.lastSpin)}`, bx + bw + 14, by + 6, 162);
       g.globalAlpha = 1;
     }
     if (sAge < 2.5) {   // 방금 친 공의 속도 (중계 화면처럼)
       g.globalAlpha = sAge < 1.5 ? 1 : clamp(2.5 - sAge, 0, 1);
-      g.textAlign = 'right'; g.font = `800 19px ${FONT}`; g.fillStyle = '#6f8072';
-      g.fillText(`${Math.round(p.lastSpeed)} km/h`, X + W - 16, Y + 28);
+      g.textAlign = 'right'; g.font = `800 23px ${FONT}`; g.fillStyle = '#5f7163';
+      g.fillText(`${Math.round(p.lastSpeed)} km/h`, X + W - 16, Y + 31);
       g.globalAlpha = 1;
     }
   }
@@ -1232,7 +1239,7 @@ function drawMsg(g) {
 function drawToast(g) {
   const tt = gfx.toast; if (!tt) return;
   const age = realNow() - tt.t; if (age > 4) { gfx.toast = null; return; }
-  g.font = `700 24px ${FONT}`;
+  g.font = `700 28px ${FONT}`;
   pill(g, tt.text, VW / 2, VH - 160, '#fde68a', age > 3.4 ? clamp((4 - age) / 0.6, 0, 1) : 1);
 }
 function drawHUD(g) {
@@ -1254,8 +1261,8 @@ function drawTag(g, p, tag, t) {
   if (game.demo) return;
   const label = game.state === 'select' ? slotLabel(p.i) : whoOf(p.i);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `800 ${Math.round(clamp(0.2 * tag.s, 15, 30))}px ${FONT}`;
-  const tw = g.measureText(label).width + 26, th = clamp(0.28 * tag.s, 26, 40);
+  g.font = `800 ${Math.round(clamp(0.2 * tag.s, 22, 30))}px ${FONT}`;
+  const tw = g.measureText(label).width + 26, th = clamp(0.28 * tag.s, 33, 40);
   g.fillStyle = 'rgba(255,251,237,0.94)'; rr(g, tag.x - tw / 2, tag.y - th / 2, tw, th, th / 2); g.fill();
   g.fillStyle = '#214c38'; g.fillText(label, tag.x, tag.y + 1);
   g.lineWidth = 4; g.strokeStyle = 'rgba(22,54,43,0.75)';
@@ -1294,7 +1301,7 @@ function drawSideCue(g, gi, pt) {
   if (!pt) return;
   const name = gi.high ? '스매시' : gi.side === 'bh' ? '백핸드' : '포핸드';
   const left = !gi.high && (gi.side === 'bh') === (gi.pi === 0);
-  g.font = `800 22px ${FONT}`;
+  g.font = `800 26px ${FONT}`;
   const tx = gi.high ? name : left ? `← ${name}` : `${name} →`, dir = gi.high ? (gi.pi === 0 ? 1 : -1) : left ? -1 : 1;
   pill(g, tx, pt.x + dir * (g.measureText(tx).width / 2 + 24 + clamp(0.45 * pt.s, 26, 60)), pt.y - clamp(0.2 * pt.s, 0, 20), '#fff9e8', gi.inWin ? 1 : 0.85);
 }
@@ -1539,7 +1546,7 @@ function render2D() {
 //  - 렌더 해상도 상한 1080p, 실시간 그림자는 '높음'에서만
 // ============================================================
 const G3 = { available: typeof THREE !== 'undefined', built: false, renderer: null, aa: null, lost: false,
-  scene: null, camera: null, sun: null, stands: null, players: [], info: { calls: 0, tris: 0 }, focal: 1000, sway: 0, lastT: 0, camSnap: true };
+  scene: null, camera: null, sun: null, stands: null, players: [], info: { calls: 0, tris: 0 }, focal: 1000, sway: 0, rise: 0, cssW: 1, cssH: 1, lastT: 0, camSnap: true };
 let K3 = null;   // three.js 임시 객체 (THREE가 있을 때만 생성)
 function k3() {
   if (K3) return K3;
@@ -1550,9 +1557,10 @@ function k3() {
 }
 const lam = (color, extra) => new THREE.MeshLambertMaterial(Object.assign({ color }, extra || {}));
 const basic = (color, extra) => new THREE.MeshBasicMaterial(Object.assign({ color }, extra || {}));
+// 한 번만 그리는 그림은 보통 메모리에 (willReadFrequently): 그래픽 장치에 맡기면 처음 켤 때 그 준비를 기다리느라 1초쯤 늦게 켜짐
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  draw(c.getContext('2d', { willReadFrequently: true }), w, h);
   return new THREE.CanvasTexture(c);
 }
 
@@ -2000,6 +2008,7 @@ function sync3D() {
   const bp = currentBall(t);
   G3.sway = lerp(G3.sway, bp ? clamp(bp.x, -4, 4) * 0.14 : 0, 1 - Math.exp(-dt * 2.5));
   const portraitDistance = clamp(1.2 / cam.aspect, 1, 2.6);
+  let rise = 0;   // 그림을 위로 올리는 양 (화면 높이의 몇 배)
   if (game.state === 'select') {
     const framing = G3.selectFraming;
     if (framing) {
@@ -2009,10 +2018,16 @@ function sync3D() {
       K.tgtPos.set(0, lookY + 0.45, -2.2 + distance); K.tgtLook.set(0, lookY, -2.2);
     } else { K.tgtPos.set(0, 1.5, -2.2 + 4.9 * portraitDistance); K.tgtLook.set(0, 1.0, -2.2); }
   }
-  else if (game.state === 'matchEnd') { K.tgtPos.set(0, 1.7, -2.3 + 6.7 * portraitDistance); K.tgtLook.set(0, 1.3, -2.3); }
+  else if (game.state === 'matchEnd') {   // 시상: 이름표부터 발끝까지 결과 창 위에. 카메라를 내리면 바닥에 붙어 보여서 그림만 올림
+    const fr = G3.resultFraming, tan = Math.tan(cam.fov * Math.PI / 360);
+    const distance = fr ? Math.max(5.6, 3 / (2 * tan * fr.height), 2.4 / (tan * cam.aspect)) : 6.7 * portraitDistance, lookY = fr ? 1.36 : 1.3;
+    K.tgtPos.set(0, lookY + 0.06 * distance, -2.3 + distance); K.tgtLook.set(0, lookY, -2.3); if (fr) rise = 0.5 - fr.center;
+  }
   else if (game.demo) { K.tgtPos.set(2.6 + G3.sway * 0.45, 13.5, 15.8); K.tgtLook.set(0, 0, -10.5); }
   else { K.tgtPos.set(G3.sway, 8, 12); K.tgtLook.set(G3.sway * 1.2, 0, -7.1); }
-  const f = G3.camSnap ? 1 : 1 - Math.exp(-dt * 4.5); G3.camSnap = false;
+  const f = G3.camSnap ? 1 : 1 - Math.exp(-dt * 4.5);
+  if (G3.camSnap || Math.abs(G3.rise - rise) > 1e-4) { G3.rise = lerp(G3.rise, rise, f); cam.setViewOffset(G3.cssW, G3.cssH, 0, G3.rise * G3.cssH, G3.cssW, G3.cssH); }
+  G3.camSnap = false;
   K.camPos.lerp(K.tgtPos, f); K.camLook.lerp(K.tgtLook, f);
   cam.position.copy(K.camPos);
   const sh = game.shake;

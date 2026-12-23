@@ -1,9 +1,9 @@
-// TV 테스트: 삼성 TV는 패드를 리모컨처럼도 받음 → 한 번 누른 것이 패드로도, 키 · 커서 클릭 · 뒤로 가기로도 올 때 (shared/pads.js + couch.js)
+// TV 테스트: 삼성 TV는 패드를 리모컨처럼도 받음 → 한 번 누른 것이 패드로도, 키 · 커서 클릭 · 뒤로 가기로도 올 때 (shared/screen.js + pads.js + couch.js)
 //  실행: node tools/test_tv.js
 //  가짜 TV의 뒤로 가기는 진짜 크로미엄에서 확인한 규칙 그대로: 아무도 안 누른 페이지의 표시는 통째로 건너뛰고, 누가 한 번 누르면 미리 넣어 둔 것까지 살아남
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f), 'utf8');
-const SRC = ['shared/joycon.js', 'shared/pads.js', 'shared/couch.js'].map(read);
+const SRC = ['shared/screen.js', 'shared/joycon.js', 'shared/pads.js', 'shared/couch.js'].map(read);
 let pass = 0, fail = 0;
 function assert(ok, msg) { if (ok) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg); } }
 const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02fd)', PRO = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', PAIR = 'Joy-Con L+R (STANDARD GAMEPAD Vendor: 057e Product: 200e)';
@@ -35,8 +35,8 @@ function TV({ home = false, alone = false, words = null, ua = 'Mozilla/5.0 (SMAR
   E.resume = el('#resume', 100, 100); E.quit = el('#quit', 100, 200);
   E.a.onclick = () => { if (!home) { E.state.menu = false; E.state.play = true; } };
   E.resume.onclick = () => { E.state.pause = false; };
-  E.doc = { activeElement: null, hidden: false, querySelectorAll: s => (words || {})[s] || [], documentElement: { classList: classes() }, body: Object.assign(el('body', 0, 0), { matches: () => false, appendChild: n => { E.box = n; } }), getElementById: id => (E.box && E.box.id === id ? E.box : null),
-    createElement: () => { const n = { classList: classes(), setAttribute() {}, children: [], appendChild(k) { n.children.push(k); k.remove = () => { n.children = n.children.filter(q => q !== k); }; } }; return n; }, addEventListener: (t, f) => { (docL[t] = docL[t] || []).push(f); } };
+  E.doc = { activeElement: null, hidden: false, querySelectorAll: s => (words || {})[s] || [], documentElement: { classList: classes(), style: { setProperty() {}, removeProperty() {} } }, body: Object.assign(el('body', 0, 0), { matches: () => false, appendChild: n => { E.box = n; } }), getElementById: id => (E.box && E.box.id === id ? E.box : null),
+    createElement: () => { const n = { style: {}, classList: classes(), setAttribute() {}, children: [], appendChild(k) { n.children.push(k); k.remove = () => { n.children = n.children.filter(q => q !== k); }; } }; return n; }, addEventListener: (t, f) => { (docL[t] = docL[t] || []).push(f); } };
   const box = { console, Math, performance: { now: () => E.now * 1000 }, document: E.doc, Event: Ev, KeyboardEvent: Ev, MouseEvent: Ev, history, getComputedStyle: () => ({ overflowY: 'visible' }),
     navigator: { userAgent: ua, userActivation: { get hasBeenActive() { return !!E.ever; } }, getGamepads: () => E.pads.filter(p => p && p.shown) },
     setTimeout: (f, ms = 0) => { timers.push({ at: E.now + ms / 1000, f }); return timers.length; }, setInterval: f => { E.poll = f; return 0; }, addEventListener: (t, f) => { (win[t] = win[t] || []).push(f); } };

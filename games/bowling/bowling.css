@@ -19,7 +19,7 @@
 .bw-card .bw-bump { font-size: 12px; }
 .bw-card .bw-bump.on { background: #25b37f; border-color: #25b37f; color: white; }
 .bw-card.bw-now { border-color: #8176db; box-shadow: 0 0 0 3px #8176db38, 0 8px 35px #49345f24; }
-#select .selmid { display: flex; align-items: center; justify-content: center; gap: 16px; }
+#select .selmid { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 16px; }   /* 카드 아래 한 줄: 캐릭터가 설 자리를 넓게 */
 #select .selmsg { max-width: none; }
 .tile { position: relative; }
 .tile .bw-dots { position: absolute; top: 7px; left: 7px; display: flex; gap: 3px; }
@@ -30,6 +30,8 @@
 .bw-record.hidden { display: none; }
 .bw-rank { list-style: none; margin: 14px auto 0; padding: 0; max-width: 520px; text-align: left; }
 .bw-rank li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 10px; padding: 9px 14px; margin-bottom: 6px; border-radius: 14px; background: #f6f2fb; }
+.bw-rank.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; max-width: 640px; }   /* 셋 · 넷이면 두 줄로 (창이 낮아야 위에 몬스터들이 섬) */
+.bw-rank.pair li { margin: 0; }
 .bw-rank li.win { background: #fff4d6; box-shadow: 0 0 0 2px #ffd84d inset; }
 .bw-rank li b { font-size: 15px; color: #514764; }
 .bw-rank li strong { font-size: 20px; color: #514764; }
@@ -48,5 +50,6 @@
   .feature-copy h2 br { display: none; }
   .bowl-art { grid-column: 1; grid-row: 3; width: calc(100% + 12px); height: 185px; min-height: 0; margin: -20px -6px 0; object-fit: cover; object-position: center bottom; }
   .bw-cards { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
+  .bw-rank.pair { grid-template-columns: 1fr; }
   #select .selmid { flex-wrap: wrap; }
 }

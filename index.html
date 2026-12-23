@@ -16,9 +16,11 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="shared/home.css?v=20261223a">
-<link rel="stylesheet" href="shared/brand.css?v=20261223a">
-<link rel="stylesheet" href="shared/couch.css?v=20261223a">
+<script src="shared/screen.js?v=20261224a"></script>
+<link rel="stylesheet" href="shared/home.css?v=20261224a">
+<link rel="stylesheet" href="shared/brand.css?v=20261224a">
+<link rel="stylesheet" href="shared/couch.css?v=20261224a">
+<link rel="stylesheet" href="shared/far.css?v=20261224a">
 </head>
 <body>
 <a class="skip-link" href="#games">게임 고르기로 바로 가기</a>
@@ -30,7 +32,7 @@
 <div class="home">
   <header class="site-header">
     <a class="brand nolja-brand" href="index.html" aria-label="놀자 홈"><span class="brand-symbol"><svg aria-hidden="true"><use href="#i-controller"/></svg></span><span class="brand-word">nolja<span class="brand-dot">.</span></span><span class="brand-tag">PLAY<br>TOGETHER</span></a>
-    <nav class="header-nav" aria-label="홈 메뉴"><span class="club-status"><i></i> 우리 집 게임 클럽</span><a class="how-link" href="#how-to-play">플레이 방법 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></nav>
+    <nav class="header-nav" aria-label="홈 메뉴"><span class="club-status"><i></i> 우리 집 게임 클럽</span><button type="button" class="far-toggle" data-far title="거실 TV처럼 멀리서 볼 때">큰 글자</button><a class="how-link" href="#how-to-play">플레이 방법 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></nav>
   </header>
   <main>
     <section id="games" aria-labelledby="page-title">
@@ -105,11 +107,11 @@
   </main>
   <footer class="site-footer"><span>NOLJA CLUB</span><p>좋은 시간은, 함께 플레이할 때.</p><span>MADE FOR TOGETHER.</span></footer>
 </div>
-<script src="shared/store.js?v=20261223a"></script>
-<script src="shared/joycon.js?v=20261223a"></script>
-<script src="shared/pads.js?v=20261223a"></script>
-<script src="shared/couch.js?v=20261223a"></script>
-<script src="shared/characters.js?v=20261223a"></script>
+<script src="shared/store.js?v=20261224a"></script>
+<script src="shared/joycon.js?v=20261224a"></script>
+<script src="shared/pads.js?v=20261224a"></script>
+<script src="shared/couch.js?v=20261224a"></script>
+<script src="shared/characters.js?v=20261224a"></script>
 <script>
 (() => {
   'use strict';
@@ -133,11 +135,18 @@
     e.preventDefault(); location.href = tiles[choice].href;
   });
   // 소파에서 조이콘·게임패드·방향키(TV 리모컨)로 고르기 (예전에 허락한 조이콘은 저절로 붙음)
-  const { joycon, couch, pads } = window.Nolja, padHint = document.getElementById('padHint');
+  const { joycon, couch, pads, store, screen: view } = window.Nolja, padHint = document.getElementById('padHint');
   const showPadHint = () => { padHint.hidden = !joycon.list.some(j => j.ok) && !pads.live().length; };
   if (pads.tv) document.querySelector('.intro-note').innerHTML = `TV에 연결한 ${pads.wakeText}.<br>스틱이나 리모컨 방향키로 게임을 골라요.`;
   joycon.on('change', showPadHint); pads.on('change', showPadHint);
-  couch.attach({ pads: true, layers: [{ el: document.getElementById('channels'), on: () => true, first: 'a.ch', auto: true }] });
+  // PC를 TV에 연결해 쓰는 집: 컨트롤러가 처음 잡히면 '큰 글자'가 있다고 딱 한 번 알려 줌 (TV 브라우저에선 저절로 켜져 있음)
+  const tipFar = () => {
+    if (view.on() || store.get('farTip', false) || !document.querySelector('.far-toggle').offsetWidth || !(pads.live().length || joycon.list.some(j => j.ok))) return;
+    store.set('farTip', true); couch.toast('TV로 보고 있나요? 위쪽 ‘큰 글자’를 누르면 글자가 커져요', 10000);
+  };
+  joycon.on('change', tipFar); pads.on('change', tipFar);
+  // 위로 올라가면 '큰 글자'도 고를 수 있음 (로고와 '플레이 방법'은 건너뜀. 아래로 내리면 페이지가 굴러가서 읽을 수 있음)
+  couch.attach({ pads: true, skip: '.brand, .how-link', layers: [{ el: document.querySelector('.home'), on: () => true, first: 'a.ch', auto: true }] });
   joycon.start();
 })();
 </script>

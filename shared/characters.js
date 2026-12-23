@@ -214,7 +214,7 @@
     g.restore();
   }
   function portrait(canvas, ch) {
-    const g = canvas.getContext('2d'); if (!g) return;
+    const g = canvas.getContext('2d', { willReadFrequently: true }); if (!g) return;   // 작은 그림 16장: 그래픽 장치에 안 맡기는 쪽이 빨리 켜짐
     const S = canvas.width; g.clearRect(0, 0, S, canvas.height);
     g.save(); g.scale(1, canvas.height / S);
     const glow = g.createRadialGradient(S * 0.5, S * 0.5, 0, S * 0.5, S * 0.5, S * 0.48);
