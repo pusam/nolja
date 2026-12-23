@@ -489,6 +489,7 @@ function enterAim(t) {
 }
 function startThrow(pow, t = T(), known = true) {
   if (game.state !== 'aim' || game.paused) return false;
+  notKey();   // 키보드였으면 byKey가 도로 정함
   game.state = 'throw'; game.stateT = t; game.throwT = t;
   game.pow = clamp(pow, 0, 1); game.powKnown = known; game.charge = null;
   sfx.whoosh(0.25 + 0.35 * game.pow);
@@ -858,6 +859,7 @@ function onConfirm() {
 
 // ---------- 키보드 ----------
 // 키보드로 굴려 본 사람은 키보드가 자기 것 (설명도 키보드로, 기다리는 사람 조이콘이 그 공을 굴리지 않게)
+const notKey = () => { const p = cur(); if (p && p.dev === 'key') p.dev = null; };   // 키보드로 굴렸던 사람이 이번엔 패드·조이콘으로 굴림 (설명도 다시 그걸로)
 const byKey = f => { const was = game.state, p = cur(); f(); if (was === 'aim' && game.state === 'throw' && !p.dev) p.dev = 'key'; };
 function aimKeyDown(code) {
   if (game.state !== 'aim' || isCPU(cur())) return;
@@ -1165,11 +1167,12 @@ function stepMotion(t) {
   MO.prev = MO.th; MO.th = s.th; MO.lo = Math.min(MO.lo, s.th); MO.hi = Math.max(MO.hi, s.th);
   if (!MO.shape && !MO.firstMove && A.z < -0.7) MO.shape = shapeOf(jc, Math.cos(s.th) * jc.bwH.x, Math.cos(s.th) * jc.bwH.y, Math.sin(s.th));   // 손목을 비틀기 전, 팔이 아래쪽에 있을 때
   MO.still = Math.hypot(MV.W.x, MV.W.y, MV.W.z) < 0.8 ? MO.still || t : 0;
-  const rest = MO.still ? t - MO.still : 0, stick = t - (jc.bwStickT === undefined ? -9 : jc.bwStickT) < 0.2;
+  const rest = MO.still ? t - MO.still : 0, stick = MO.mode === 'auto' && t - (jc.bwStickT === undefined ? -9 : jc.bwStickT) < 0.2;   // R을 쥔 채라면 스틱에 얹은 엄지일 뿐
   if (rest > (stick ? 0.15 : 0.4)) {   // 휘두르지 않고 멈춰 있음
     const flat = Math.hypot(A.x, A.y), up = MO.trust < 2 && s.th < 0 && (A.z > UP75 || (stick && flat > 0.55)), sd = MO.trust >= 1 ? -1 : sideOf(jc, A.x, A.y, t);
     if (up) {   // 뒤로 뺀 줄 알았는데 높이 든 채 가만히 있거나 스틱을 만짐 → 앞으로 든 것
-      setFront(jc, A.x, A.y); jc.bwAt = t; MO.trust = 2; MO.hist.length = 0; MO.shape = null;
+      setFront(jc, A.x, A.y); if (MO.mode === 'auto') jc.bwAt = t;
+      MO.trust = MO.mode === 'auto' ? 2 : 1; MO.hist.length = 0; MO.shape = null;   // R을 쥔 채면 정말 뒤로 들고 쉬는 것일 수도 있음 → 확실하다고 하지 않고, 놓을 때 한 번 더 따짐
       s = armState(jc); MO.th = MO.prev = MO.lo = MO.hi = s.th;
     }
     if (MO.mode === 'auto' && (up || stick || sd > 0 || s.th > -0.4 || (!sd && rest > 1))) { endMotion(t, ''); return; }   // 조준하려고 들었거나 도로 내린 것 (예전엔 2.5초 동안 스틱이 안 먹고, 내리면 굴러가 버림). 앞뒤를 정말 모르면 1초까지는 기다려 줌
@@ -1204,6 +1207,7 @@ function releaseMotion(t, s, win) {
   const pow = clamp((dps - 100) / 400, 0, 1);                                                       // 초당 100° → 가장 느림, 500° → 가장 빠름
   const spin = Math.abs(twist) < 1.2 ? 0 : clamp((twist - Math.sign(twist) * 1.2) / 4.8, -1, 1);    // 초당 70° 안쪽은 그냥 흔들림, 340°면 가장 많이 휨
   const dirDeg = s.th < 1.3 ? s.dir * 180 / Math.PI : 0, dAng = Math.abs(dirDeg) < 3 ? 0 : clamp((dirDeg - Math.sign(dirDeg) * 3) * 0.12, -1.5, 1.5);
+  notKey();
   game.pow = pow; game.powKnown = true;
   MO.last = { pow, spin, dAng, dps, th: s.th }; MO.mode = ''; MO.relT = t; if (MO.trust) MO.jc.bwAt = t;   // 짐작뿐이었으면 팔로스루가 높이 올라가야 믿음 (motionStep)
   release(t, { spin, dAng });
@@ -2195,7 +2199,7 @@ syncMenu();
 requestAnimationFrame(frame);
 
 // 테스트용 훅
-window.__BW = { game, settings, pins, ball, sim, sel, LANE, PIN, SPOTS, BALL_R, AIM, CHARS, T, update, render: renderFrame,
+window.__BW = { hintText, game, settings, pins, ball, sim, sel, LANE, PIN, SPOTS, BALL_R, AIM, CHARS, T, update, render: renderFrame,
   startMatch, toMenu, openSelect, renderSelect, startDemo, selMove, selReady, selUnready, selBumper, selPick, startThrow, release, finishBall,
   physicsStep, simulate, resetRack, predictPath, solveAngle, planCPU, speedOf, laneStep, frameTotals, frameMarks, totalOf, frameDone, needRack, isSplit,
   pinsSettled, onSwing, onSwingStart, onJoyButtons, nudge, stepBy, chargeStart, chargeEnd, chargePow, toggleBumperNow, pause, resume, resultWait, pauseWait, isCPU, cur, devLost,

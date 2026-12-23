@@ -771,6 +771,7 @@ function update() {
   const dt = clamp(t - lastT, 0, 0.1); lastT = t;   // 느린 컴퓨터(10fps)에서도 이동 속도가 실제 시간과 같게
   pollGamepads(); pollJoySelect();
   syncSound();
+  for (const jc of JC.list) if (jc.ok && jc.q) trackFront(jc, dt);
   for (const p of players) updateLive(p, dt, t);   // 일시정지 중에도 라켓은 손을 따라감
   if (game.paused || demoPauseAt !== null) return;
   followMotion(t);
@@ -1089,7 +1090,7 @@ function applyQuality(level) {
   gfx.level = level;
   gfx.mode3d = level !== '2d';
   if (gfx.mode3d) applyShadows(!!Q[level].shadows);
-  if (gfx.mode3d && G3.renderer) G3.renderer.compile(G3.scene, G3.camera);   // 셰이더 미리 만들기 (랠리 중에 처음 나오는 효과에서 멈칫하지 않게)
+  if (gfx.mode3d && G3.renderer && !G3.lost) G3.renderer.compile(G3.scene, G3.camera);   // 셰이더 미리 만들기 (랠리 중에 처음 나오는 효과에서 멈칫하지 않게)
   const glc = $('gl'); if (glc) glc.style.display = gfx.mode3d ? 'block' : 'none';
   gfx.ignoreUntil = realNow() + 2.5; gfx.acc = 0; gfx.frames = 0;
   resize();
@@ -1809,22 +1810,26 @@ function prepFor(p, t) {
 }
 // ---------- 조이콘을 든 사람: 라켓이 조이콘을 그대로 따라감 (닌텐도 위처럼) ----------
 //  라켓 방향 = 조이콘의 어깨→손 방향(jc.arm, 보통은 어깨 버튼 쪽 끝). 앞 = 조이콘이 조용할 때 가리키는 가로 방향 (천천히 따라감)
+//  앞은 조이콘마다 늘 기억해 둠: 한 사람이 둘(L·R)을 연결해 두고 다른 쪽으로 치기 시작해도, 휘두르는 도중의 방향을 앞으로 알지 않게
 //  팔은 라켓 쪽으로 뻗되 조금 아래로, 서브 토스·스매시를 기다릴 땐 머리 위로. 상체는 라켓이 옆으로 갈수록 그쪽으로 틂
 //  왼손잡이와, 카메라를 보고 선 화면(캐릭터 고르기·결과)은 거울처럼 좌우를 바꿈
 const LV = { A: { x: 0, y: 0, z: 0 }, W: { x: 0, y: 0, z: 0 } };
 const liveJoy = p => { if (isCPU(p.i)) return null; const mine = JC.list.filter(j => j.ok && j.q && j.player === p.i); return mine.includes(p.motionJc) ? p.motionJc : mine[0] || null; };
+function trackFront(jc, dt) {
+  const A = JC.armWorld(jc, LV.A), W = JC.rateWorld(jc, LV.W), flat = Math.hypot(A.x, A.y), yaw = Math.atan2(A.y, A.x);
+  if (jc.tnYaw === undefined) { jc.tnYaw = flat > 0.2 ? yaw : 0; return; }
+  if (flat <= 0.35 || Math.hypot(W.x, W.y, W.z) >= 1.5) return;
+  let d = yaw - jc.tnYaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+  const near = Math.abs(d) < 0.9, shown = players.some(p => p.live && p.live.jc === jc);
+  jc.tnYaw += d * Math.min(1, dt / (shown ? (near ? 1.6 : 6) : near ? 0.4 : 1.2));   // 옆을 오래 가리키면 아주 천천히만 (몸을 돌려 섰을 때). 화면에 안 나오는 조이콘은 금방 (내려놓았다가 집어 들었을 때)
+}
 function updateLive(p, dt, t) {
   const jc = liveJoy(p);
   if (!jc) { p.live = null; return; }
   if (p.live && p.live.jc !== jc) p.live = null;
-  const L = p.live || (p.live = { jc, yaw: null, ov: 0, speed: 0, pose: null, root: null });
-  const A = JC.armWorld(jc, LV.A), W = JC.rateWorld(jc, LV.W), wn = Math.hypot(W.x, W.y, W.z), flat = Math.hypot(A.x, A.y), yaw = Math.atan2(A.y, A.x);
-  if (L.yaw === null) L.yaw = flat > 0.2 ? yaw : 0;
-  else if (flat > 0.35 && wn < 1.5) {
-    let d = yaw - L.yaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
-    L.yaw += d * Math.min(1, dt / (Math.abs(d) < 0.9 ? 1.6 : 6));   // 옆을 오래 가리키면 아주 천천히만 (몸을 돌려 섰을 때)
-  }
-  const c = Math.cos(L.yaw), s = Math.sin(L.yaw), mirror = settings.lefty[p.i] !== (game.state === 'select' || game.state === 'matchEnd');
+  const L = p.live || (p.live = { jc, ov: 0, speed: 0, pose: null, root: null });
+  const A = JC.armWorld(jc, LV.A), W = JC.rateWorld(jc, LV.W), wn = Math.hypot(W.x, W.y, W.z);
+  const c = Math.cos(jc.tnYaw), s = Math.sin(jc.tnYaw), mirror = settings.lefty[p.i] !== (game.state === 'select' || game.state === 'matchEnd');
   const rx = (A.x * s - A.y * c) * (mirror ? -1 : 1), ry = A.z, rz = -(A.x * c + A.y * s);   // 몸 기준: x 오른쪽 · y 위 · z 뒤
   const serving = game.state === 'serve' && game.server === p.i && game.serveStage === 'toss', prep = prepFor(p, t);
   L.ov += ((serving || (prep && prep.anim === 'smash') ? 1 : 0) - L.ov) * Math.min(1, dt * 6);

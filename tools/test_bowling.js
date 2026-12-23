@@ -531,12 +531,13 @@ console.log('\n[7b] 조이콘 몸짓 (가짜 IMU)');
       forward: s => [[s, 0], [s + 0.45, 105], [s + 1.4, 0]], normal: s => [[s, 0], [s + 0.45, -70], [s + 0.9, 100], [s + 1.8, 0]],
       auto: s => [[s, 0], [s + 0.45, -70], [s + 0.9, 100], [s + 1.8, 0]], pause: s => [[s, 0], [s + 0.45, -70], [s + 1.05, -70], [s + 1.5, 100], [s + 2.4, 0]],
       raise: s => [[s, 0], [s + 0.4, 65], [s + 1.4, 65], [s + 1.75, -20], [s + 2.2, 0]],
+      high: s => [[s, 0], [s + 0.5, -80], [s + 1.1, -80], [s + 1.55, 100], [s + 2.4, 0]],   // R을 쥔 채 뒤로 높이 들고 0.6초 쉼
     };
-    const go = (kind, move, aim, twist = 0) => {
+    const go = (kind, move, aim, twist = 0, thumb = false) => {
       JC.list.length = 0; const jc = mk(kind); JC.list.push(jc); waitAim();
-      const s = aim ? 3.3 : 1.1, K = [...(aim ? up : [[0, 0]]), ...moves[move](s)], th = kf(K), n0 = G.stats.throws, zr = move === 'forward' ? s + 0.26 : move === 'normal' ? s + 0.69 : 0, e = []; let dead = 0;
+      const s = aim ? 3.3 : 1.1, K = [...(aim ? up : [[0, 0]]), ...moves[move](s)], th = kf(K), n0 = G.stats.throws, zr = move === 'forward' ? s + 0.26 : move === 'normal' ? s + 0.69 : move === 'high' ? s + 1.34 : 0, e = []; let dead = 0;
       drive(jc, SIM.bowl(th, { twist: () => twist, zr: t => t > s - 0.3 && t < zr }), K[K.length - 1][0] + 0.2, t => {
-        if ((aim && t > 1.4 && t < 2) || (move === 'raise' && t > s + 0.5 && t < s + 1.35)) jc.bwStickT = BW.T();   // 스틱을 만지는 중
+        if (thumb || (aim && t > 1.4 && t < 2) || (move === 'raise' && t > s + 0.5 && t < s + 1.35)) jc.bwStickT = BW.T();   // 스틱을 만지는 중
         if (G.state === 'throw' && t > s) e.push(Math.abs(th(t) - BW.MO.th * 180 / Math.PI)); if (move === 'raise' && t > s + 0.4 && t < s + 1.4 && G.state !== 'aim') dead += 1 / 60; });
       return { thrown: G.stats.throws > n0, off: e.sort((a, b) => a - b)[Math.floor(e.length * 0.8)] || 0, dead };
     };
@@ -548,6 +549,9 @@ console.log('\n[7b] 조이콘 몸짓 (가짜 IMU)');
     }
     const odd = [-90, 40, 180].map(tw => { startGame([{ cpu: -1 }], 10); return ['forward', 'normal', 'auto', 'pause'].map(m => go('R', m, true, tw)); });
     assert(odd.every(r => r.every(x => x.thrown && x.off < 15)), '손목을 돌려 쥐거나 조이콘을 뒤집어 쥐어도 한 번 조준하면 똑같이 따라감');
+    // 예전엔 뒤로 높이 든 채 쉬면 '앞으로 든 것'으로 알고, 제대로 굴려도 "공을 떨어뜨렸어요" (엄지가 스틱에 얹혀 있으면 덜 들어도)
+    const high = ['R', 'L'].flatMap(k => [false, true].map(thumb => { startGame([{ cpu: -1 }], 10); return go(k, 'high', false, 0, thumb).thrown; }));
+    assert(high.every(Boolean), 'R을 쥔 채 뒤로 높이 들고 쉬었다가 굴려도 굴러감 (왼쪽·오른쪽 · 엄지를 스틱에 얹어도)');
     JC.list.length = 0; JC.list.push(...old); startGame([{ cpu: -1 }], 10); waitAim();
   }
   {   // R을 누른 채 조이콘이 끊기면 바로 다시 조준 (예전엔 10초 동안 아무것도 안 됨)
@@ -648,6 +652,11 @@ console.log('\n[8-1] 각자 자기 컨트롤러로');
   press(0, 5); press(0, 0, 0.2); assert(G.state === 'aim' && BW.cur().slot === 1, '키보드 쓰는 사람 차례엔 남의 패드가 안 먹힘');
   tap('KeyS'); assert(G.state === 'throw', '키보드는 됨');
   BW.toMenu(); BW.openSelect(); run(0.05, null, false); press(0, 0); press(1, 0); runUntil(() => G.state === 'aim', 5, false);
+  // 혼자 키보드로 한 번 굴리고 패드로 바꾸면 설명도 패드로 (예전엔 끝까지 키보드 설명)
+  pads = [two[0]]; startGame([{ cpu: -1 }], 5); runUntil(() => G.state === 'aim', 5, false);
+  const say = [BW.hintText()]; for (const f of [() => tap('KeyS'), () => press(0, 5)]) { f(); run(0.1, null, false); runUntil(() => G.state === 'aim', 20, false); say.push(BW.hintText()); }
+  assert(say[0] === say[2] && /A 버튼/.test(say[0]) && /Space/.test(say[1]), '굴린 것에 맞는 설명: 패드 → 키보드로 굴리면 키보드 → 패드로 굴리면 다시 패드');
+  pads = two; BW.toMenu(); BW.openSelect(); run(0.05, null, false); press(0, 0); press(1, 0); runUntil(() => G.state === 'aim', 5, false);
   // 똑같은 패드 둘이 모두 꺼지면 돌아왔을 때 누구 것인지 모름 → 아무거나 되게. 하나만 꺼지면 이름표로 알아봄
   const same = G.players.map(p => p.dev), keep = same.slice(); G.players[0].dev = 'padSame'; G.players[1].dev = 'padSame#2';
   BW.devLost(); assert(G.players.every(p => !p.dev), '똑같은 패드가 모두 꺼지면 주인을 잊음 (자기 차례에 못 치는 일이 없게)');

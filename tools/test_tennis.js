@@ -709,6 +709,19 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   ST.settings.lefty[0] = false;
   ST.applyQuality('2d'); drive(toward(0, 10, 0.4), 0.5); ST.applyQuality('mid'); ST.render();
   assert(draw.nan === 0 && !ST.players[1].live, '2D 그래픽에서도 조이콘 라켓을 그림 · 조이콘 없는 P2는 원래 스윙 그대로');
+  {   // 둘(L·R)을 연결해 두고 나중에 이은 쪽으로 쳐도, 처음 휘두른 뒤부터 바로 그 손을 따라감 (예전엔 휘두르는 도중의 방향을 앞으로 알아 10초쯤 옆으로 돌아가 있었음)
+    const idle = { ...jc, name: '조이콘 (L)', kind: 'L', q: null, arm: undefined, tnYaw: undefined, motion: null }, still = SIM.reports(() => ({ top: [0.6, 0.8, 0], face: [0, 0, 1], p: [0, 0, 0] }), 0.015, { kind: 'L' })[0];
+    J.list.unshift(idle); p1.motionJc = null;
+    const both = () => J.report(idle, { reportId: 0x30, data: still }), off = [];
+    drive(toward(0, 20, 0.3), 1.5, both);
+    const was = p1.live.jc === idle;
+    for (let i = 0; i < 3; i++) {
+      drive(toward(-100, 5, 0.35), 0.45, both); drive(toward(60, 30, 0.22), 0.4, both); drive(toward(0, 20, 0.5), 1.3, both);
+      off.push(Math.abs(Math.atan2(live().r.x, -live().r.z)) / R);
+    }
+    assert(was && p1.live.jc === jc && off.every(d => d < 12), `조이콘 둘 중 나중에 이은 것으로 쳐도 라켓이 옆으로 안 돌아가 있음 (앞을 가리킬 때 어긋난 각도 ${off.map(d => d.toFixed(0) + '°').join(' ')})`);
+    J.list.splice(J.list.indexOf(idle), 1); p1.motionJc = null;
+  }
   J.list.splice(J.list.indexOf(jc), 1); step(0.1);
   assert(!p1.live, '조이콘이 빠지면 원래 스윙 동작으로');
   ST.toMenu();

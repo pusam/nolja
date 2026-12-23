@@ -665,6 +665,9 @@ console.log('\n[15] 그랑프리 (몬스터 컵)');
   skipCountdown(); run(2);
   KT.pause();
   assert(txt('btnQuit') === '그랑프리 그만두기' && txt('pauseSub').includes('그랑프리'), '그랑프리 중 일시정지: 나가면 끝난다고 알려 줌');
+  KT.resume(); GP.race = 3; for (const k of karts) KT.finishKart(k);
+  run(20, () => { if (G.state === 'result') return false; }); run(1.6); const last = GP.on && !els.result.classList.contains('hidden');
+  press('Escape'); release('Escape'); KT.render(); assert(last && !els.menu.classList.contains('hidden') && !GP.on, '마지막 결과에서는 Esc로 메뉴에 (그랑프리가 끝났으니까)');
   KT.toMenu();
   assert(!GP.on && !G3.trophy.visible, '메뉴로 나가면 그랑프리 끝');
   // 도전 컵: 도전 코스 넷 (용암 성부터), 화면 글씨도 도전 컵

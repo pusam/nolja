@@ -2274,7 +2274,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Escape') {
-    if (game.paused) resume(); else if (resultOpen()) { if (!resultWait() && !gp.on) toMenu(); } else if (!game.demo) pause();   // 그랑프리 중간 결과에선 안 나감 (나가면 그랑프리가 끝남 · 버튼으로만)
+    if (game.paused) resume(); else if (resultOpen()) { if (!resultWait() && !gpMid()) toMenu(); } else if (!game.demo) pause();   // 그랑프리 중간 결과에선 안 나감 (나가면 그랑프리가 끝남 · 버튼으로만)
     return;
   }
   if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); onConfirm(); return; }
@@ -2321,7 +2321,7 @@ const selectOpen = () => !$('select').classList.contains('hidden');
 const GP_POINTS = [10, 8, 6, 4, 2, 1];   // 1~6등 점수 (꼴찌도 1점)
 const gp = { on: false, cup: 0, race: 0, roster: null, pts: [], places: [], scored: -1 };
 const gpCup = () => CUPS[gp.cup] || CUPS[0], gpCourses = () => gpCup().courses;
-const gpLast = () => gp.on && gp.race >= gpCourses().length - 1;
+const gpLast = () => gp.on && gp.race >= gpCourses().length - 1, gpMid = () => gp.on && !gpLast();   // 마지막 코스 · 아직 코스가 남음
 function startGP() {
   Object.assign(gp, { on: true, cup: Math.max(0, settings.gp - 1), race: 0, roster: null, pts: [0, 0, 0, 0, 0, 0], places: [[], [], [], [], [], []], scored: -1 });
   startRace();
@@ -2335,7 +2335,7 @@ function gpStandings() {   // 종합 순위: 점수가 높은 순, 같으면 방
   return karts.slice().sort((a, b) => gp.pts[b.slot] - gp.pts[a.slot] || gp.places[a.slot][gp.race] - gp.places[b.slot][gp.race]);
 }
 function resultNext() {   // 결과 화면 첫 버튼 · Enter · 조이콘 버튼: 그랑프리 다음 코스 / 그랑프리 다시 / 한 판 더
-  if (gp.on && !gpLast()) { gp.race++; startRace(); }
+  if (gpMid()) { gp.race++; startRace(); }
   else if (gp.on) startGP();
   else startRace();
 }
@@ -2455,7 +2455,7 @@ function showResult() {
   $('resTitle').textContent = title;
   $('resBody').innerHTML = body;
   // 첫 버튼: 그랑프리 중이면 다음 코스, 끝났으면 그랑프리 다시, 아니면 한 판 더. 그랑프리 중엔 레이서를 못 바꿈
-  const mid = gp.on && !gpLast(), next = mid ? COURSES[gpCourses()[gp.race + 1]] : null;
+  const mid = gpMid(), next = mid ? COURSES[gpCourses()[gp.race + 1]] : null;
   $('btnAgain').innerHTML = mid ? `다음 코스 · ${next.name} <span aria-hidden="true">→</span>` : `${gp.on ? '그랑프리 다시!' : '한 판 더!'} <span aria-hidden="true">↗</span>`;
   $('btnReselect').classList.toggle('hidden', mid);
   $('btnMenu').textContent = mid ? '그랑프리 그만두기' : '레이스 설정';
@@ -6224,7 +6224,7 @@ setupRace(true); game.goT = T();
 requestAnimationFrame(frame);
 
 // 테스트용 훅
-window.__KT = { game, karts, settings, T, update, render: renderFrame, startRace, toMenu, openSelect, selMove, selReady, selSet, toggleHelp, sel, pause, resume, resultWait, pauseWait, selBack,
+window.__KT = { game, gpMid, karts, settings, T, update, render: renderFrame, startRace, toMenu, openSelect, selMove, selReady, selSet, toggleHelp, sel, pause, resume, resultWait, pauseWait, selBack,
   TRACK, boxes, shots, traps, KART, trackPoint, locate, groundAt, elevAt, elevCurv, sdiff, useItem, spinOut, joySteer, tilt, readInputs, keys, inCreek,
   gfx, G3, Q, applyQuality, autoStep, parts, CHARS, joycon: JC, setDemoPaused, showResult, mergeGeoms, views, humanKart, levelFor,
   finishKart, lapUp, trophyOf, newTrophy, hasCrown, recordBoard, TROPHY_NAME,
