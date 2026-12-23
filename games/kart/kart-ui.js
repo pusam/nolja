@@ -234,7 +234,7 @@
       { el: guide, on: () => guide.open, dialog: true, auto: true },
       { el: $('pause'), on: shown('pause'), first: '#btnResume', back: '#btnResume', auto: true, wait: () => game.pauseWait() },
       { el: $('result'), on: shown('result'), first: '#btnAgain', back: () => game.gpMid() ? null : '#btnMenu', auto: true, wait: () => game.resultWait() },   // 그랑프리 중엔 브레이크 자리를 연타해도 안 나가짐
-      { el: menu, on: shown('menu'), first: '#btnStart' },
+      { el: menu, on: shown('menu'), first: '#btnStart', home: '#btnHome' },
     ],
   });
   showWarning();   // kart.js may have shown the "no Joy-Con here" warning before this observer existed

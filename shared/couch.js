@@ -9,7 +9,8 @@
  *
  *  - attach({ layers, skip, lost, leave, playing, tick, audio, wheel, pads })  페이지마다 한 번
  *      layers  위에서부터 먼저 맞는 화면 하나: { el, on() 지금 열렸나, first 처음 고를 칸(선택자), back 뒤로 버튼(선택자, 함수면 그때그때),
- *                dialog <dialog>면 true, auto 컨트롤러가 있으면 칸을 바로 보여 줌, wait() true면 잠깐 입력을 안 받음 }
+ *                dialog <dialog>면 true, auto 컨트롤러가 있으면 칸을 바로 보여 줌, wait() true면 잠깐 입력을 안 받음,
+ *                home 맨 앞 메뉴의 '놀자 라운지' 단추(선택자): 뒤로 버튼을 두 번 누르면 누름 }
  *      skip    고르지 않을 칸 (브라우저가 사람이 직접 누른 것만 허락하는 전체화면·조이콘 연결 버튼)
  *      lost    조이콘·패드가 끊겼을 때 부름 (경기 일시정지)
  *      leave   뒤로 가기를 눌렀는데 열린 화면(layers)이 없을 때: 경기 중이면 일시정지, 캐릭터 고르기면 메뉴로. true면 여기 남음
@@ -132,27 +133,41 @@
   function press() {
     const el = cur;
     if (!el || el.matches('input[type=range]')) return;
-    if (!TV || !el.matches('a[href], #btnHome, #btnFull')) { el.click(); return; }
+    if (el.matches('a[href], #btnHome, #btnFull')) leaveBy(el); else el.click();
+  }
+  function leaveBy(el) {
+    if (!TV) { el.click(); return; }
     if (opening) return;   // TV에서 다른 페이지로 가는 칸 · 전체화면: 패드의 '뒤로'가 겹쳐 오면 취소돼서, 버튼을 놓고 잠잠해진 뒤에 누름
     opening = true; calm(() => { opening = false; el.click(); });
   }
-  function back(L) {
+  let backT = -9, homeT = -9, been = false;   // been: 이 페이지에서 한 번이라도 메뉴를 떠나 봤나 (캐릭터 고르기 · 경기)
+  const backName = p => (p.joy ? '아래' : p.known && !PADS.tuned(p) ? PADS.btn(p, 1) : '같은');   // 배치를 모르거나 직접 맞춘 패드는 글자를 모름
+  function backBtn() { const t = clock(), fast = t - backT < 0.8; backT = t; return fast; }   // '뒤로' 버튼을 누를 때마다. true면 연타
+  function back(L, name, fast) {   // name: 누른 '뒤로' 버튼의 이름 (컨트롤러일 때만)
     if (L.dialog) { L.el.close(); return true; }
     const sel = typeof L.back === 'function' ? L.back() : L.back, b = sel && L.el.querySelector(sel);
     if (b) { b.click(); return true; }
-    if (cur) { setCur(null); return true; }
-    return false;   // 고른 칸도 뒤로 갈 곳도 없으면 게임으로 (아무 버튼이나 눌러도 시작)
+    const had = !!cur; if (had) setCur(null);
+    return (!!name && askHome(L, name, fast)) || had;   // false = 고른 칸도 뒤로 갈 곳도 없으면 게임으로 (아무 버튼이나 눌러도 시작)
+  }
+  // 맨 앞 메뉴에서 '뒤로' 두 번 = 놀자 라운지로: 한 판 하고 다른 게임을 하러 갈 때, 스틱으로 맨 아래 단추까지 안 내려가도 되게
+  //  연타한 것은 안 셈 (준비를 취소하던 아이가 홈까지 나가 버리지 않게)
+  function askHome(L, name, fast) {
+    const el = L.home && L.el.querySelector(L.home), t = clock();
+    if (!el) return false;
+    if (fast || opening) return true;
+    if (t - homeT < 5) { homeT = -9; leaveBy(el); } else { homeT = t; C.toast(`${name} 버튼을 한 번 더 누르면 놀자 라운지로 가요`, 4500); }
+    return true;
   }
 
   // ---------- 조이콘 ----------
   function joyButtons(pi, m, jc) {
     C.used();
-    const L = active();
+    const L = active(), f = J.faceOf(jc, m), fast = f.back && backBtn();
     if (!L) return false;
     mouse = false;
     if (L.wait && L.wait()) return true;
-    const f = J.faceOf(jc, m);
-    if (f.back) return back(L);
+    if (f.back) return back(L, been ? '아래' : '', fast);   // 막 열었을 땐 조이콘은 아무 버튼이나 시작
     if (!f.ok) return false;
     if (cur) { press(); return true; }
     if (L.dialog) { L.el.close(); return true; }
@@ -174,14 +189,14 @@
     const s = pads[gp.index] || (pads[gp.index] = { dir: '', next: Infinity, b: [] });
     const now = gp.buttons.map(b => b.pressed || b.value > 0.5), rise = i => !!now[i] && !s.b[i], t = clock();
     const x = now[15] ? 1 : now[14] ? -1 : gp.axes[0], y = now[12] ? 1 : now[13] ? -1 : -gp.axes[1];
-    const L = active(), d = C.tickDir(s, x, y, t, !!L), a = rise(0), b = rise(1);
+    const L = active(), d = C.tickDir(s, x, y, t, !!L), a = rise(0), b = rise(1), fast = b && backBtn();
     s.b = now;
     if (s.dir || now.includes(true)) C.used();
     if (!L) return false;
     if (d || a || b) mouse = false;
     if (L.wait && L.wait()) return true;
     if (d) { go(L, d); return true; }
-    if (b) return back(L);
+    if (b) return back(L, backName(gp), fast);
     if (a && cur) { press(); return true; }
     if (a && L.dialog) { L.el.close(); return true; }
     return false;
@@ -387,7 +402,7 @@
   C.poll = function () {
     const L = active(), t = clock();
     if (cur && (!L || L !== lastLayer || !alive(L, cur))) setCur(null);
-    lastLayer = L;
+    lastLayer = L; if (!L) been = true;
     const list = PADS ? PADS.watch() : [];
     if (L && L.auto && !cur && !mouse && (J && J.list.some(j => j.ok && !j.quiet) || list.length)) setCur(firstOf(L));
     if (J) pollSticks(L, t);
@@ -430,5 +445,7 @@
       for (const h of document.querySelectorAll('.selection-hint .hint:not(.help-hint)')) h.textContent = '리모컨으로는 아래 화살표와 준비 버튼을 눌러요';
     }
     setInterval(C.poll, 40);
+    // 게임 루프가 없는 홈 화면: 그릴 때마다도 읽음 (0.04초 사이에 톡 눌렀다 떼면 못 봐서 게임이 안 열렸음)
+    if (opts.pads && PADS && typeof requestAnimationFrame === 'function') { const look = () => { for (const p of PADS.live()) if (pads[p.index]) C.pad(p); requestAnimationFrame(look); }; requestAnimationFrame(look); }
   };
 })();

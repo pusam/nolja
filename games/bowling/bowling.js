@@ -1038,7 +1038,7 @@ JC.on('change', () => renderSlots());
 // ============================================================
 // 조이콘 몸짓 — 닌텐도 위 볼링처럼 화면 속 팔이 내 팔을 그대로 따라감
 //  · R·ZR(왼쪽 조이콘은 L·ZL)을 누른 채 뒤로 → 앞으로 휘두르다 버튼을 놓으면 그 순간 공이 나감
-//  · 버튼 없이 휘둘러도: 뒤로 크게 뺐다가 앞으로 맨 아래를 지날 때 저절로 나감
+//  · 버튼 없이 휘둘러도: 뒤로 크게 뺐다가 앞으로 맨 아래를 지날 때 저절로 나감 (쥔 방법을 몰라 놓쳤으면 다 휘두른 바로 뒤에: lateThrow)
 //  · 놓는 순간 팔이 도는 빠르기 = 공 빠르기 · 손목 비틀기 = 휘기(조준한 휘기에 더함) · 휘두른 쪽 = 방향(조금)
 //  · 뒤로 빼는 중에 놓으면 공이 뒤로 툭 떨어지고 다시 (점수엔 안 들어감)
 //  팔 각도 th: 어깨→손(jc.arm)이 아래에서 앞쪽으로 돈 각도 (0 아래 · + 앞 · - 뒤, 라디안)
@@ -1159,10 +1159,41 @@ function motionStep(t, dt) {
       startMotion(jc, 'auto', t); break;
     }
   } else if (st === 'throw' && MO.mode) stepMotion(t);
+  if (game.state === 'aim' || (game.state === 'throw' && MO.mode === 'auto')) { for (const jc of JC.list) if (motionJoy(jc) && mine(joyDev(jc)) && lateThrow(jc, t)) break; }
   else if (game.motionThrow && (st === 'roll' || st === 'result') && t - MO.relT < 0.9 && motionJoy(MO.jc)) {   // 팔로스루도 그대로
     MO.th = armState(MO.jc).th;
     if (MO.th > 1.45) { MO.jc.bwAt = t; if (MO.shape) { MO.jc.bwN = MO.shape; MO.jc.bwNaim = false; } }   // 이만큼 올라가면 틀림없이 앞: 앞과 쥔 모양을 기억
   }
+}
+// 버튼 없이 휘두른 것을 놓쳤으면 휘두르고 난 바로 뒤에 되짚어 보고 굴림. 처음 쥔 조이콘은 손목을 얼마나 꺾어 쥐었는지(리모컨처럼 쥐면 20~50°, 망치 쥐듯 쥐면 90°)
+//  한 번 크게 휘둘러 봐야 알아서(jc.grip.to) 첫 공이 안 나가기 일쑤였음. 뒤로 40° 넘게 뺐다가 앞으로 40° 넘게 올라갔을 때만
+const knowsGrip = (jc, t) => t - (jc.bwKnow === undefined ? t : jc.bwKnow) > 1.5;   // 쥔 방법(팔이 뻗은 쪽)을 이번에 휘두르기 전부터 알고 있었나
+function lateThrow(jc, t) {
+  const H = jc.bwSeen || (jc.bwSeen = []), to = jc.grip && jc.grip.to, sp = Math.hypot(jc.w.x, jc.w.y, jc.w.z);
+  if (to && jc.bwKnow === undefined) jc.bwKnow = t;
+  if (H.length && t - H[H.length - 1].t > 0.3) H.length = 0;   // 조준이 아니었던 동안은 끊김
+  H.push({ t, q: [...jc.q], w: { ...jc.w }, sp });
+  while (t - H[0].t > 2) H.shift();
+  if (!to || sp > 2 || !(jc.bwFast > 4)) { jc.bwFast = Math.max(jc.bwFast || 0, sp); return false; }   // 빠르게 돌다가 잦아든 때에만
+  jc.bwFast = 0;
+  const P = H.map(o => { const A = JC.toWorld(o, to), W = JC.toWorld(o, o.w); return { o, A, W, x: W.y * A.z - W.z * A.y, y: W.z * A.x - W.x * A.z }; });
+  let k = P.length - 1; while (k >= 0 && P[k].A.z > -0.85) k--;   // 팔이 마지막으로 아래를 지난 때
+  for (let i = k; i >= 0 && P[i].A.z <= -0.85; i--) if (Math.hypot(P[i].x, P[i].y) > Math.hypot(P[k].x, P[k].y)) k = i;
+  const n = k < 0 ? 0 : Math.hypot(P[k].x, P[k].y); if (n < 2) return false;
+  const h = { x: P[k].x / n, y: P[k].y / n }, th = P.map(p => Math.atan2(p.A.x * h.x + p.A.y * h.y, -p.A.z));   // 그때 손이 나간 쪽이 앞
+  if (!(Math.min(...th.slice(0, k + 1)) < -0.7 && Math.max(...th.slice(k)) > 0.7)) return false;
+  const keep = [jc.q, jc.arm]; jc.q = P[k].o.q; jc.arm = to; const sd = sideOf(jc, h.x, h.y, t); [jc.q, jc.arm] = keep;
+  if (sd < 0 || (!sd && P.some((p, i) => i < k && i > 20 && th[i] < -0.7 && P[i - 20].o.sp < 0.8 && p.o.sp < 0.8))) return false;   // 앞으로 들고 있던 팔을 뒤로 내린 것
+  const c = Math.max(k, th.findIndex((v, i) => i >= k && v >= 0.17)), f = sd === 2 && knowsGrip(jc, t) ? jc.bwH : h, p = P[c];
+  jc.arm = { ...to }; if (f === h) setFront(jc, h.x, h.y);
+  const R = (q, i) => ({ t: t - (p.o.t - q.o.t), rate: q.W.x * f.y - q.W.y * f.x, twist: q.W.x * q.A.x + q.W.y * q.A.y + q.W.z * q.A.z, th: th[i] });
+  Object.assign(MO, { jc, mode: 'auto', t0: t, lo: -0.7, hi: 0.7, hist: P.slice(0, c + 1).map(R).filter(o => t - o.t <= 0.4), last: null, trust: Math.max(1, Math.abs(sd)), firstMove: false, still: 0 });
+  jc.q = P[k].o.q; MO.shape = shapeOf(jc, Math.cos(th[k]) * h.x, Math.cos(th[k]) * h.y, Math.sin(th[k])); jc.q = keep[0];
+  if (game.state === 'aim') game.throwT = t;
+  game.state = 'throw'; game.stateT = t; game.charge = null; game.powKnown = false; game.motionThrow = true;
+  releaseMotion(t, { ...R(p, c), dir: Math.atan2(p.x * f.y - p.y * f.x, p.x * f.x + p.y * f.y) });
+  MO.th = armState(jc).th;
+  return true;
 }
 function stepMotion(t) {
   const jc = MO.jc, A = MV.A;
@@ -1214,8 +1245,9 @@ function releaseMotion(t, s, win) {
   const twist = recent.reduce((a, h) => a + h.twist, s.twist) / (recent.length + 1);
   const dps = recentRate(t, s, win) * 180 / Math.PI * settings.sensitivity;
   const pow = clamp((dps - 100) / 400, 0, 1);                                                       // 초당 100° → 가장 느림, 500° → 가장 빠름
-  const spin = Math.abs(twist) < 1.2 ? 0 : clamp((twist - Math.sign(twist) * 1.2) / 4.8, -1, 1);    // 초당 70° 안쪽은 그냥 흔들림, 340°면 가장 많이 휨
-  const dirDeg = s.th < 1.3 ? s.dir * 180 / Math.PI : 0, dAng = Math.abs(dirDeg) < 3 ? 0 : clamp((dirDeg - Math.sign(dirDeg) * 3) * 0.12, -1.5, 1.5);
+  const knows = knowsGrip(MO.jc, t);   // 처음 쥔 조이콘은 손목이 꺾인 만큼 방향·휘기가 엉뚱하게 재어짐(옆으로 1.5° = 도랑) → 첫 공은 조준한 대로 똑바로
+  const spin = !knows || Math.abs(twist) < 1.2 ? 0 : clamp((twist - Math.sign(twist) * 1.2) / 4.8, -1, 1);    // 초당 70° 안쪽은 그냥 흔들림, 340°면 가장 많이 휨
+  const dirDeg = knows && s.th < 1.3 ? s.dir * 180 / Math.PI : 0, dAng = Math.abs(dirDeg) < 3 ? 0 : clamp((dirDeg - Math.sign(dirDeg) * 3) * 0.12, -1.5, 1.5);
   rolledBy(joyDev(MO.jc));
   game.pow = pow; game.powKnown = true;
   MO.last = { pow, spin, dAng, dps, th: s.th }; MO.mode = ''; MO.relT = t; if (MO.trust) MO.jc.bwAt = t;   // 짐작뿐이었으면 팔로스루가 높이 올라가야 믿음 (motionStep)

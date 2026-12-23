@@ -132,7 +132,7 @@
       { el: guide, on: () => guide.open, dialog: true, auto: true },
       { el: $('pause'), on: shown('pause'), first: '#btnResume', back: '#btnResume', auto: true, wait: () => game.pauseWait() },
       { el: $('result'), on: shown('result'), first: '#btnAgain', back: '#btnMenu', auto: true, wait: () => game.resultWait() },
-      { el: menu, on: shown('menu'), first: '#btnStart' },
+      { el: menu, on: shown('menu'), first: '#btnStart', home: '#btnHome' },
     ],
   });
   showWarning();   // bowling.js may have shown the "no Joy-Con here" warning before this observer existed

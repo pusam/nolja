@@ -8,7 +8,7 @@ let pass = 0, fail = 0;
 function assert(ok, msg) { if (ok) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg); } }
 const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02fd)', PRO = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', PAIR = 'Joy-Con L+R (STANDARD GAMEPAD Vendor: 057e Product: 200e)';
 
-function TV({ home = false, alone = false, step = 0.016, words = null, ua = 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 9.0) TV Safari/537.36' } = {}) {
+function TV({ home = false, exit = '', alone = false, step = 0.016, words = null, ua = 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 9.0) TV Safari/537.36' } = {}) {
   const win = {}, docL = {}, timers = [], frames = { poll: 0, game: 0 }, E = { now: 1, left: 0, pads: [], paused: 0, keys: [], state: { menu: !home, play: false, pause: false } };
   const fire = (map, type, e) => { for (const f of map[type] || []) { if (e.stopped) return; f(e); } };
   const act = () => { E.ever = E.fresh = true; H.skip = false; };   // 사람이 누름 (브라우저가 앎)
@@ -39,13 +39,13 @@ function TV({ home = false, alone = false, step = 0.016, words = null, ua = 'Moz
     createElement: () => { const n = { style: {}, classList: classes(), setAttribute() {}, children: [], appendChild(k) { n.children.push(k); k.remove = () => { n.children = n.children.filter(q => q !== k); }; } }; return n; }, addEventListener: (t, f) => { (docL[t] = docL[t] || []).push(f); } };
   const box = { console, Math, performance: { now: () => E.now * 1000 }, document: E.doc, Event: Ev, KeyboardEvent: Ev, MouseEvent: Ev, history, getComputedStyle: () => ({ overflowY: 'visible' }),
     navigator: { userAgent: ua, userActivation: { get hasBeenActive() { return !!E.ever; } }, getGamepads: () => E.pads.filter(p => p && p.shown) },
-    setTimeout: (f, ms = 0) => { timers.push({ at: E.now + ms / 1000, f }); return timers.length; }, setInterval: f => { E.poll = f; return 0; }, addEventListener: (t, f) => { (win[t] = win[t] || []).push(f); } };
+    setTimeout: (f, ms = 0) => { timers.push({ at: E.now + ms / 1000, f }); return timers.length; }, setInterval: f => { E.poll = f; return 0; }, requestAnimationFrame: f => { E.draw = f; return 0; }, addEventListener: (t, f) => { (win[t] = win[t] || []).push(f); } };
   box.window = box; box.globalThis = box; vm.createContext(box);
   for (const s of SRC) vm.runInContext(s, box);
   E.P = box.Nolja.pads; E.C = box.Nolja.couch;
   E.C.attach(home ? { pads: true, layers: [{ el: layer([E.a, E.b, E.c]), on: () => true, first: '#tennis', auto: true }] }
     : { leave: () => { if (!E.state.play) return false; E.state.pause = true; E.paused++; return true; }, playing: () => E.state.play,
-      layers: [{ el: layer([E.resume, E.quit]), on: () => E.state.pause, first: '#resume', back: '#resume', auto: true }, { el: layer([E.a, E.b, E.c]), on: () => E.state.menu, first: '#btnStart' }] });
+      layers: [{ el: layer([E.resume, E.quit]), on: () => E.state.pause, first: '#resume', back: '#resume', auto: true }, { el: layer([E.a, E.b, E.c]), on: () => E.state.menu, first: '#btnStart', home: exit }] });
   // 시간 흘리기: 4ms씩. 25Hz로 살피고, 게임 화면은 60Hz로 패드를 읽음
   E.wait = ms => {
     for (const end = E.now + ms / 1000; E.now < end - 1e-6;) {
@@ -53,6 +53,7 @@ function TV({ home = false, alone = false, step = 0.016, words = null, ua = 'Moz
       for (const p of E.pads) if (p && p.buttons.some(b => b.pressed)) { p.shown = true; act(); } else if (p && p.axes.some(v => Math.abs(v) > 0.5)) p.shown = true;   // 버튼이나 스틱을 움직여야 페이지에 보임. 버튼은 '사람이 누름'으로도 침
       for (let i = 0; i < timers.length; i++) if (timers[i].at <= E.now) { const [t] = timers.splice(i--, 1); t.f(); }
       if (E.now >= frames.poll) { frames.poll = E.now + 0.04; E.poll(); }
+      if (E.draw && E.now >= (frames.draw || 0)) { const f = E.draw; frames.draw = E.now + step; E.draw = null; f(E.now * 1000); }
       if (!home && E.now >= frames.game) { frames.game = E.now + step; const seen = E.P.frame(); for (const p of seen) if (!E.C.pad(p)) p.buttons.forEach((b, i) => { if (b.pressed && !(p.raw.was || [])[i] && E.state.play && !E.state.pause) E.hits = (E.hits || 0) + 1; }); for (const p of E.pads) if (p) p.was = seen.filter(q => q.raw === p).flatMap(q => q.buttons.map(b => b.pressed)); }
     }
   };
@@ -138,6 +139,8 @@ console.log('\n[4] 홈 화면');
     const [E, p] = ready(id); E.press(p, 13, { lead }); let openAt = 0, upAt = 0; E.b.onclick = () => { openAt = E.now; };
     E.press(p, n, { lead, hold: 200 }); upAt = E.now - 0.5; E.wait(600); return E.b.clicks === 1 && !E.left && E.level() === 4 && openAt >= upAt;
   }), `${name}로 게임 열기: 한 번만, 버튼을 놓은 뒤에 (넘어가기가 취소되지 않게)`);
+  { let got = 0; for (let i = 0; i < 12; i++) { const [E, p] = ready(XBOX); E.wait(i * 7); p.buttons[0].pressed = true; E.wait(24); p.buttons[0].pressed = false; E.wait(700); got += E.a.clicks; } assert(got === 12, `홈에는 게임 루프가 없어도 아주 짧게(0.024초) 누른 것까지 먹음 (${got}/12)`); }
+  ok(each(lead => { const E = TV({ home: true }), p = E.plug(0, XBOX); E.wait(320); E.press(p, 0, { lead }); const first = E.a.clicks, seen = E.C.current() === E.a; E.press(p, 0, { lead }); return !first && seen && E.a.clicks === 1 && !E.left; }), '패드를 깨운 첫 누름은 칸만 보여 주고, 그다음 누름에 열림');
   const E = TV({ home: true }); E.wait(100); E.remote('ArrowRight'); E.remote('Enter', 40); assert(E.a.clicks === 1, '리모컨 확인 = 바로 열림');
   E.uiBack(); E.wait(300); assert(E.left === 1, '홈에서 리모컨 뒤로 = 나감');
 }
@@ -173,6 +176,11 @@ console.log('\n[5] 특별한 경우');
     const E = TV(), p = E.plug(0, PRO); let at = 0; E.b.matches = (m => s => m(s) || s.split(',').some(x => x.trim() === sel))(E.b.matches); E.b.onclick = () => { at = E.now; };
     E.wake(p); E.press(p, 13); E.press(p, 13, { lead }); E.press(p, 1, { lead, hold: 200 }); const up = E.now - 0.5; E.wait(600); return E.b.clicks === 1 && at >= up && !E.left;
   }), `${sel === '#btnHome' ? '홈으로 가기' : '전체화면'}도 버튼을 놓은 뒤에 한 번`);
+  for (const [id, n, name] of [[XBOX, 1, '엑스박스 B'], [PRO, 0, '프로콘 B']]) ok(each(lead => {
+    const E = TV({ exit: '#mode' }), p = E.plug(0, id); let at = 0; E.b.onclick = () => { at = E.now; }; E.wake(p);
+    E.press(p, n, { lead }); const said = E.toasts().some(x => x.includes('놀자 라운지')), early = E.b.clicks || E.a.clicks; E.wait(600); E.press(p, n, { lead, hold: 200 }); const up = E.now - 0.5; E.wait(600);
+    return said && !early && E.b.clicks === 1 && !E.a.clicks && at >= up && !E.left;
+  }), `메뉴에서 ${name} 두 번 = 놀자 라운지로 한 번 (TV가 뒤로·확인으로 또 보내도), 버튼을 놓은 뒤에`);
   // 패드를 깨운 첫 누름이 클릭으로도 옴 (홈에서 게임을 열고 막 넘어왔을 때)
   ok(each(lead => { const K = TV(), p = K.plug(0, XBOX); K.wait(300); K.press(p, 0, { lead, cursor: K.a }); return K.a.clicks === 0 && !K.state.play; }), '패드를 깨운 첫 누름이 커서 클릭으로도 와도 메뉴가 안 눌림');
   // 화면에 적힌 말: TV에는 키보드·마우스가 없으니 리모컨 말로

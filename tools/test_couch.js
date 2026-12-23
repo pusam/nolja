@@ -116,14 +116,14 @@ console.log('\n[3] 스틱 → 한 칸씩');
 console.log('\n[4] 메뉴 고르기 (조이콘)');
 const start = mkEl('#btnStart', box(300, 300)), other = mkEl('#btnOther', box(300, 200)), full = mkEl('#btnFull', box(300, 100)), slider = mkEl('#vol', box(300, 400), { range: true, min: '0', max: '100', step: '1', value: '50' });
 const off = mkEl('#off', box(300, 500), { disabled: true }), ghost = mkEl('#gone', box(300, 600, 0, 0));
-const menu = layerEl([full, other, start, slider, off, ghost]);
+const menu = layerEl([full, other, start, slider, off, ghost]), home = mkEl('#btnHome', box(300, 900)), inMenu = menu.querySelector; menu.querySelector = s => (s === '#btnHome' ? home : inMenu(s));
 const pauseKids = [mkEl('#resume', box(100, 300)), mkEl('#quit', box(300, 300))], pause = layerEl(pauseKids);
 const resultKids = [mkEl('#again', box(100, 300)), mkEl('#back', box(300, 300))], result = layerEl(resultKids);
 const dlgClose = mkEl('#close', box(800, 10)), dlg = layerEl([dlgClose]);
 const state = { menu: true, pause: false, result: false, wait: false }, seen = [], lost = [];
 J.on('buttons', (pi, m) => seen.push(m));
 C.attach({ skip: '#btnFull', playing: () => !!state.play, toastAt: () => state.at, leave: () => { if (!state.play) return false; state.left = (state.left || 0) + 1; return true; }, tick: () => { state.ticks = (state.ticks || 0) + 1; }, lost: jc => lost.push(jc),
-  layers: [{ el: dlg, on: () => !!dlg.open, dialog: true, auto: true }, { el: pause, on: () => state.pause, first: '#resume', back: '#resume', auto: true }, { el: result, on: () => state.result, first: '#again', back: '#back', auto: true, wait: () => state.wait }, { el: menu, on: () => state.menu, first: '#btnStart' }] });
+  layers: [{ el: dlg, on: () => !!dlg.open, dialog: true, auto: true }, { el: pause, on: () => state.pause, first: '#resume', back: '#resume', auto: true }, { el: result, on: () => state.result, first: '#again', back: '#back', auto: true, wait: () => state.wait }, { el: menu, on: () => state.menu, first: '#btnStart', home: '#btnHome' }] });
 const jc = newJc('R');
 J.list.push(jc);
 const tick = (n = 1) => { for (let i = 0; i < n; i++) { now += 0.04; ticks(); } };
@@ -157,7 +157,7 @@ const btn = m => { report(jc, { m, acc: UP }); report(jc, { acc: UP }); };
   btn(B.B);
   assert(!C.current() && !seen.length, '뒤로: 고른 칸을 치움');
   btn(B.B);
-  assert(seen.length === 1, '고른 칸도 뒤로 갈 곳도 없으면 게임으로');
+  assert(seen.length === 1 && !home.clicks, '막 열었을 땐 조이콘의 뒤로 버튼도 게임으로 (아무 버튼이나 시작)');
   seen.length = 0;
   // 체크 칸은 왼쪽 끝의 작은 네모지만 글자까지가 한 줄: 오른쪽 단추에서 아래로만 내려도 안 지나침
   const check = y => { const line = { getBoundingClientRect: () => box(0, y, 800, 30) }; return mkEl('#check' + y, box(4, y + 6, 18, 18), { type: 'checkbox', closest: s => (s === 'label' ? line : null) }); };
@@ -318,6 +318,22 @@ console.log('\n[7-2] 뒤로 가기');
   state.menu = false; state.play = true; state.left = 0; tick(); history.back(); assert(state.left === 1 && at === 1 && left === 1, '패드만 쓰다가 리모컨 뒤로 = 일시정지');
   state.play = false; state.menu = true; tick(); history.back(); left = 1; now += 3;
   fire(winEvents, 'pointerdown', {});
+}
+
+console.log('\n[7-4] 맨 앞 메뉴에서 뒤로 두 번 = 놀자 라운지');
+{
+  const box = () => doc.getElementById('couchToasts').kids, says = () => box().map(x => x.textContent).filter(s => s.includes('놀자 라운지')).join();
+  const pad = () => C.pad(sandbox.Nolja.pads.live()[0]), back = (wait = 1) => { now += wait; const b = gamepads[0].buttons[1]; b.pressed = true; const r = pad(); b.pressed = false; pad(); return r; }, fresh = () => { now += 9; box().length = 0; home.clicks = 0; tick(); };
+  fresh(); assert(back() === true && !home.clicks && says() === 'B 버튼을 한 번 더 누르면 놀자 라운지로 가요', '처음엔 알려만 줌 (버튼은 쥔 패드에 적힌 글자로)');
+  back(); assert(home.clicks === 1, '한 번 더 = 놀자 라운지로');
+  fresh(); for (let i = 0; i < 20; i++) back(0.3); assert(!home.clicks, '연타해서는 안 나감');
+  fresh(); back(); back(6); assert(!home.clicks && says(), '한참 뒤에 누르면 다시 알려만 줌');
+  fresh(); state.menu = false; state.result = true; tick(); const m = resultKids[1].clicks; back(); state.result = false; state.menu = true; for (let i = 0; i < 6; i++) back(0.2);
+  assert(resultKids[1].clicks === m + 1 && !home.clicks && !says(), '결과에서 뒤로를 연타해 메뉴로 와도 안 나감');
+  fresh(); push([2048, 3400]); const had = C.current(); back(); assert(had && !C.current() && says() && !home.clicks, '고른 칸이 있었으면 표시도 치우고 알려 줌');
+  fresh(); btn(B.B); const joy = says(); now += 1; btn(B.B); assert(joy.startsWith('아래 버튼을') && home.clicks === 1, '한 번 놀고 온 뒤엔 조이콘도 두 번이면 나감 (자리로 알려 줌)');
+  fresh(); gamepads[0].mapping = ''; back(); assert(says().startsWith('같은 버튼을'), '배치를 모르는 패드는 글자 대신'); gamepads[0].mapping = 'standard';
+  fresh(); seen.length = 0;
 }
 
 console.log('\n[8] 배터리 · 끊김 알림');

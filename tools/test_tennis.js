@@ -1033,6 +1033,52 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   ST.gfx.dispFps = 60; pads = []; Object.assign(S, keep); ST.applyQuality(S.quality === 'auto' ? 'mid' : S.quality); ST.toMenu(); step(0.4, { render: false });
 }
 
+// 15-6) 막 누르기: 키보드·패드 둘·조이콘 둘(버튼·스틱·휘두르기·끊김)·메뉴·설정·점수를 아무렇게나 섞어 1500번 → 예외·NaN·소리 값·화면 겹침·멈춘 상태가 없나
+{
+  const JC = ST.joycon, S = ST.settings, keep = JSON.parse(JSON.stringify(S)), BTNS = Object.values(JC.BTN).filter(v => typeof v === 'number'), vis = id => !el(id).classList.contains('hidden');
+  let fz = 0x51ed270b; const fr = () => { fz = (1103515245 * fz + 12345) >>> 0; return fz / 4294967296; }, pick = a => a[Math.floor(fr() * a.length)];
+  const KEYS = ['KeyA', 'KeyS', 'KeyD', 'KeyX', 'KeyJ', 'KeyK', 'KeyL', 'Comma', 'KeyW', 'KeyI', 'Escape', 'Enter', 'NumpadEnter', 'KeyF', 'Space', 'Tab', 'ArrowLeft', 'ArrowRight'];
+  const key = code => { for (const ev of ['keydown', 'keyup']) for (const f of windowEvents[ev] || []) f({ code, key: code, repeat: false, preventDefault: noop, target: null }); };
+  const jcs = ['R', 'L'].map((kind, player) => ({ ok: true, name: `조이콘 (${kind})`, player, kind, accel: { x: 0, y: 0, z: 1 }, hold: 0, gyro: 0, lastSwingT: -9, lastPow: 0, stick: { x: 2048, y: 2048 }, device: { opened: false } }));
+  const newPad = i => ({ ...pad([]), index: i, id: i ? 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)' : 'Xbox Wireless Controller' });
+  const wake = jc => { if (!JC.list.includes(jc)) JC.list.push(jc); return jc; }, playing = () => !G.demo && !G.paused && ['serve', 'rally'].includes(G.state), log = [], bad = [], seen = {};
+  const acts = [
+    [6, () => { const k = pick(KEYS); key(k); return '톡 ' + k; }],
+    [6, () => { const pi = fr() < 0.5 ? 0 : 1; if (fr() < 0.4) { ST.emitSwing(pi, fr(), now); return '휘두름 P' + (pi + 1); }
+      const jc = Object.assign(wake(jcs[pi]), { lastSpin: fr() * 2 - 1, lastSide: fr() < 0.5 ? -1 : 1, lastPow: fr(), lastSwingT: now, lastPath: fr() * 2 - 1 }); JC.handlers.swingstart(pi, now, jc); JC.handlers.swing(pi, fr(), now - fr() * 0.05, jc); return '조이콘 휘두름 P' + (pi + 1); }],
+    [5, () => { if (!playing()) return '-'; ST.emitSwing(G.state === 'serve' ? G.server : fr() < 0.5 ? 0 : 1, 0.3 + fr() * 0.6, now); return '치기'; }],
+    [3, () => { const jc = wake(pick(jcs)), m = pick(BTNS); JC.handlers.buttons(jc.player, m, jc); return `조이콘${jc.kind} ${m}`; }],
+    [2, () => { const jc = pick(jcs), a = fr() * 6.28; jc.stick = { x: 2048 + (fr() - 0.5) * 4000, y: 2048 + (fr() - 0.5) * 4000 }; jc.accel = { x: Math.sin(a), y: fr() - 0.5, z: Math.cos(a) }; return `조이콘${jc.kind} 스틱`; }],
+    [1, () => { const jc = pick(jcs), i = JC.list.indexOf(jc); if (i >= 0) JC.list.splice(i, 1); else JC.list.push(jc); return `조이콘${jc.kind} ${i >= 0 ? '끊김' : '연결'}`; }],
+    [4, () => { if (!pads.length || fr() < 0.08) { pads = pads.length ? pads.slice(1) : [newPad(0), newPad(1)]; return '패드 ' + pads.length; }
+      const p = pick(pads), b = Math.floor(fr() * 17); p.buttons[b] = btn(!p.buttons[b].pressed); p.axes[0] = fr() < 0.5 ? 0 : (fr() - 0.5) * 2; return `패드${p.index} ${b}`; }],
+    [2, () => { if (!vis('menu')) return '-'; ST.openSelect(); return '메뉴 → 고르기'; }],
+    [1, () => { if (!vis('pause') && !vis('result') && !vis('select')) return '-'; ST.toMenu(); return '→ 메뉴'; }],
+    [1, () => { ST.selSet(fr() < 0.5 ? 0 : 1, Math.floor(fr() * charCount)); return '캐릭터 누름'; }],
+    [1, () => { if (!vis('menu')) return '-'; Object.assign(S, pick([{ mode: '2p' }, { mode: 'cpu' }, { gamesToWin: 1 }, { gamesToWin: 3 }, { cpuLevel: Math.floor(fr() * 3) }, { sideCheck: fr() < 0.5 }, { lefty: [fr() < 0.5, fr() < 0.5] }, { help: [fr() < 0.5, fr() < 0.5] }, { latencyMs: Math.floor(fr() * 200) }])); return '설정'; }],
+    [2, () => { if (!playing()) return '-'; const i = fr() < 0.5 ? 0 : 1; G.points[i] = Math.min(3, G.points[i] + 1); return '점수 올림'; }],
+  ], total = acts.reduce((a, b) => a + b[0], 0);
+  let errN = errors.length, nanN = draw.nan, sndN = audioLog.bad.length, readyT = 0, simT = 0;
+  ST.toMenu();
+  for (let i = 0; i < 1500; i++) {
+    let w = fr() * total, act = acts[0][1]; for (const [n, f] of acts) if ((w -= n) < 0) { act = f; break; }
+    const dt = fr() < 0.9 ? 0.05 + fr() * 0.5 : 1 + fr() * 5, pr = []; simT += dt;
+    try { log.push(act()); step(dt, { render: fr() < 0.3 }); } catch (e) { errors.push('막 누르기: ' + e.message); }
+    const st = G.state, [m, s, r, p] = ['menu', 'select', 'result', 'pause'].map(vis), ov = `메뉴${+m} 고르기${+s} 결과${+r} 일시${+p}`, age = ST.T() - G.stateT;
+    if (errors.length > errN) pr.push('예외 ' + errors[errors.length - 1].slice(0, 120)); if (draw.nan > nanN) pr.push('HUD NaN ' + draw.nanAt); if (audioLog.bad.length > sndN) pr.push('소리 ' + audioLog.bad[audioLog.bad.length - 1]);
+    errN = errors.length; nanN = draw.nan; sndN = audioLog.bad.length;
+    if (!ST.players.every(q => [q.x, q.y, q.tx, q.ty].every(Number.isFinite)) || (G.shot && !Object.values(ST.ballPos(G.shot, ST.T())).every(v => typeof v !== 'number' || Number.isFinite(v)))) pr.push('위치 NaN');
+    if (+m + s + r + p > 1 || (st === 'select') !== s || (G.demo && !m) || (!G.demo && m) || G.paused !== p) pr.push(`화면 겹침 ${st} ${ov}`);
+    if (!G.demo && !G.paused && age > ({ pointEnd: 2.2, fault: 2.2, rally: 120 }[st] || Infinity)) pr.push(`${st} ${age.toFixed(1)}초째`);
+    if (st === 'select' && ST.sel[0].ready && ST.sel[1].ready) { readyT += dt; if (readyT > 8) pr.push('둘 다 준비인데 시작 안 함'); } else readyT = 0;
+    const k = (G.demo ? '시범 ' : '') + (r ? '결과' : st); seen[k] = (seen[k] || 0) + 1;
+    if (pr.length) bad.push(`${i}번째: ${pr.join(' · ')} ← ${log.slice(-5).join(' > ')}`);
+  }
+  pads = []; JC.list.length = 0; Object.assign(S, keep); ST.toMenu(); step(0.2, { render: false });
+  assert(!bad.length, `막 누르기 1500번 (게임 시간 ${(simT / 60).toFixed(0)}분): 예외·NaN·소리·화면 겹침·멈춤 없음${bad.length ? ` — ${bad.length}번: ${bad.slice(0, 2).join(' / ')}` : ''}`);
+  assert(['select', 'serve', 'rally', 'pointEnd', 'fault', '결과', '시범 rally'].every(k => seen[k] > 0) && sceneFinite().bad === 0, `막 누르기가 모든 화면을 거침 (${Object.entries(seen).map(([k, v]) => `${k} ${v}`).join(' · ')})`);
+}
+
 // 16) 조이콘 자리 (가짜 WebHID): 하나가 끊겨도 남은 조이콘 자리는 그대로 · 못 열면 오류를 알려주고 목록에서 빠짐
 const finishChecks = () => {
   assert(errors.length === 0, '전체 예외 없음' + (errors[0] ? ' — ' + errors[0] : ''));
