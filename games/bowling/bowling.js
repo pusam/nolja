@@ -1069,6 +1069,7 @@ function alignToBackswing(jc, s) {
   const n = Math.hypot(h.x, h.y) || 1; h.x /= n; h.y /= n;
 }
 const headSure = (jc, t) => t - (jc.bwAt === undefined ? -99 : jc.bwAt) < 60;   // 앞을 최근에 확인했나 (자이로가 조금씩 틀어져도 1분이면 20° 안쪽)
+const guessed = jc => jc.bwGuess !== undefined && jc.bwGuess === jc.bwAt;   // 버튼 없이 높이 들고 가만히 있는 것만 보고 짐작한 앞 (그 뒤로 확인되면 bwAt이 바뀜)
 const UP75 = -0.26;   // 팔이 아래에서 75° 넘게 올라간 높이. 가만히 이만큼 들고 있으면 틀림없이 앞 (뒤로는 그렇게 못 있음)
 const setFront = (jc, x, y, sign = 1) => { const k = (sign < 0 ? -1 : 1) / (Math.hypot(x, y) || 1); jc.bwH = { x: x * k, y: y * k }; };
 // 쥔 모양: 팔에 수직이면서 팔을 늘어뜨리면 앞을, 앞으로 들면 위를 보는 쪽을 조이콘 기준으로 (세상 방향 → 조이콘 기준: 거꾸로 돌림)
@@ -1084,9 +1085,17 @@ function gripFront(jc) {   // 쥔 모양으로 본 앞 (팔을 어느 높이로 
 }
 function sideOf(jc, x, y, t) {   // 가로 방향 (x, y)가 앞이면 +, 뒤면 −. 크기 = 믿는 정도 (2 · 1 · 0.5 · 0)
   const n = Math.hypot(x, y) || 1, cos = h => (h ? (x * h.x + y * h.y) / n : 0), a = headSure(jc, t) ? cos(jc.bwH) : 0;
-  if (Math.abs(a) > 0.5) return 2 * Math.sign(a);
+  if (Math.abs(a) > 0.5) return (guessed(jc) ? 1 : 2) * Math.sign(a);
   const b = cos(gripFront(jc));
   return Math.abs(b) > 0.5 ? (jc.bwN ? 1 : 0.5) * Math.sign(b) : 0;
+}
+const gripSays = (jc, v) => { const g = gripFront(jc); return g ? (v.x * g.x + v.y * g.y) / (Math.hypot(v.x, v.y) || 1) : 0; };   // 쥔 모양으로 보면 v가 앞(+)인가 뒤(−)인가
+function flipFront(jc) {   // 앞뒤를 거꾸로 알았음: 지금까지 잰 것도 뒤집음
+  setFront(jc, jc.bwH.x, jc.bwH.y, -1); jc.bwN = null; MO.trust = 0;
+  if (MO.shape) MO.shape = { x: -MO.shape.x, y: -MO.shape.y, z: -MO.shape.z };
+  for (const h of MO.hist) h.rate = -h.rate;
+  const s = armState(jc); MO.th = s.th;
+  return s;
 }
 function trackHeading(jc, dt, t, aiming) {   // 가만히 가리키고 있으면 그쪽을 앞으로 (뒤로 뺀 채 멈춘 거면 그 반대)
   const A = JC.armWorld(jc, MV.A), W = JC.rateWorld(jc, MV.W), flat = Math.hypot(A.x, A.y);
@@ -1117,7 +1126,7 @@ function learnFromOnset(jc, t) {
   if (!jc.bwStill || vh <= 2) return;
   jc.bwStill = false;
   const sd = sideOf(jc, s.vx, s.vy, t);
-  if (Math.abs(sd) < 2) { setFront(jc, s.vx, s.vy, Math.abs(sd) === 1 ? sd : -1); jc.bwAt = -99; }
+  if (Math.abs(sd) < 2) { setFront(jc, s.vx, s.vy, Math.abs(sd) === 1 ? sd : -1); if (!sd || !guessed(jc)) jc.bwAt = -99; }
 }
 function startMotion(jc, mode, t) {
   if (game.state !== 'aim' || game.paused) return;
@@ -1171,7 +1180,7 @@ function stepMotion(t) {
   if (rest > (stick ? 0.15 : 0.4)) {   // 휘두르지 않고 멈춰 있음
     const flat = Math.hypot(A.x, A.y), up = MO.trust < 2 && s.th < 0 && (A.z > UP75 || (stick && flat > 0.55)), sd = MO.trust >= 1 ? -1 : sideOf(jc, A.x, A.y, t);
     if (up) {   // 뒤로 뺀 줄 알았는데 높이 든 채 가만히 있거나 스틱을 만짐 → 앞으로 든 것
-      setFront(jc, A.x, A.y); if (MO.mode === 'auto') jc.bwAt = t;
+      setFront(jc, A.x, A.y); if (MO.mode === 'auto') jc.bwAt = jc.bwGuess = t;
       MO.trust = MO.mode === 'auto' ? 2 : 1; MO.hist.length = 0; MO.shape = null;   // R을 쥔 채면 정말 뒤로 들고 쉬는 것일 수도 있음 → 확실하다고 하지 않고, 놓을 때 한 번 더 따짐
       s = armState(jc); MO.th = MO.prev = MO.lo = MO.hi = s.th;
     }
@@ -1186,15 +1195,13 @@ function stepMotion(t) {
     if (MO.hi - MO.lo < 0.45) { endMotion(t, '공을 쥔 채 뒤로 휘둘렀다가, 앞으로 휘두르면서 놓아요'); return; }
     const late = () => (s.th > 0.35 ? 0.4 : 0.12);   // 앞으로 다 휘두른 뒤 조금 늦게 놓아도 휘두른 만큼 나감 (아이들은 손을 늦게 뗌)
     if (MO.trust < 2 && recentRate(t, s, late()) < 0.6 && (s.rate < -1.5 || MO.lo < -1.5)) {   // '뒤로' 세게 가다가 놓음 → 앞뒤를 거꾸로 안 것 (공은 앞으로 휘두르며 놓고, 팔은 뒤로 85°까지 안 올라감)
-      setFront(jc, jc.bwH.x, jc.bwH.y, -1); jc.bwN = null; MO.trust = 0;
-      if (MO.shape) MO.shape = { x: -MO.shape.x, y: -MO.shape.y, z: -MO.shape.z };
-      for (const h of MO.hist) h.rate = -h.rate;
-      s = armState(jc); MO.th = s.th;
+      s = flipFront(jc);
     }
     if (recentRate(t, s, late()) < 0.6) { dropBall(t, s.th < -0.3); return; }   // 앞으로 휘두른 적이 없으면 손에서 툭
     releaseMotion(t, s, late());
     return;
   }
+  if (guessed(jc) && s.rate < -1.2 && s.th < (gripSays(jc, A) > 0 ? -1.6 : -1.75)) { s = flipFront(jc); releaseMotion(t, s, 0.4); return; }   // 짐작한 앞이 거꾸로였음 (팔은 뒤로 이만큼 못 올라감) → 뒤집고 바로 굴림. 안 그러면 계속 거꾸로 알아 휘둘러도 안 굴러감
   const pass = MO.trust ? 0.17 : 0.6;   // 앞으로 맨 아래(+10°)를 지날 때. 앞인지 확실치 않으면 더 올라가야(+34°): 들었던 팔을 내리다 뒤로 조금 넘어간 것과 헷갈리지 않게
   if (MO.lo < -0.7 && MO.prev < pass && s.th >= pass && s.rate > 1.2) { releaseMotion(t, s); return; }
   if (t - MO.t0 > 2.5) endMotion(t, '');
