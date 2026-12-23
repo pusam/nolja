@@ -66,7 +66,7 @@ const game = {
   demo: true,          // 메뉴 뒤에서 도는 CPU 데모
   paused: false,
   server: 0, serveSide: 1, points: [0, 0], games: [0, 0],
-  rally: 0, longest: 0, nice: [0, 0],
+  rally: 0, longest: 0, nice: [0, 0], slip: [0, 0], told: false,   // slip: 한 점도 못 따고 박자를 놓쳐 잃은 점수 (아이 도움 알림)
   stateT: 0, shot: null, cpuSwing: null, cpuServeAt: 0,
   serveStage: 'ready', toss: null, faults: 0, cpuServePow: 0.6,   // 서브: ready → toss(공이 떠 있음) → hit, faults = 이번 포인트 폴트 수
   msg: null, shake: 0, gameWon: -1, winner: -1, crowdT: -9,
@@ -128,7 +128,7 @@ function makePlayer(i) {
 }
 const players = [makePlayer(0), makePlayer(1)];
 const isCPU = i => game.demo || (game.forceCPU ? !!game.forceCPU[i] : (settings.mode === 'cpu' && i === 1));
-// 아이 도움을 켠 사람: 공이 천천히 오고, 맞히는 박자를 넉넉하게 보고, 반대쪽으로 휘두르거나 서브 박자가 조금 어긋나도 제대로 맞음. CPU 쉬움과 할 땐 박자만 조금 넉넉하게
+// 아이 도움을 켠 사람: 공이 천천히 오고, 맞히는 박자를 넉넉하게 보고, 여러 번 휘두르거나 반대쪽으로 휘둘러도 맞고, 서브 박자도 봐줌. CPU 쉬움과 할 땐 박자만 조금 넉넉하게
 const HELP = { wide: 1.7, slow: 1.5, high: 1.4 }, EASY_WIDE = 1.3, helped = i => settings.help[i] && !isCPU(i);
 const flightTo = (i, sec) => helped(i) ? Math.max(sec, Math.min(sec * HELP.slow, 1.7)) : sec;   // 도움을 켠 사람에게 가는 공 (로브보다 높이 뜨지는 않게)
 const wideFor = i => helped(i) ? HELP.wide : settings.mode === 'cpu' && settings.cpuLevel === 0 && !isCPU(i) ? EASY_WIDE : 1;
@@ -478,7 +478,8 @@ function doSwing(pi, pow, tSwing, spin, side = null, jc = null) {
   if (Math.abs(d) <= s.W) { hitBall(pi, d / s.W, pow, spin, side, clamp(tSwing - settings.latencyMs / 1000, s.t0, t)); return; }
   if (d < -s.W) {
     if (jc && side && side !== s.side) { jc.cool = 0; return; }   // 공 쪽과 반대로 도는 이른 스윙 = 뒤로 빼는 동작: 곧이어 오는 진짜 스윙을 받음
-    s.miss = '빠름!'; p.flash = '빠름!'; p.flashT = t;
+    p.flash = '빠름!'; p.flashT = t;
+    if (!helped(pi)) s.miss = '빠름!';   // 아이 도움: 너무 일찍 휘둘러도 다시 휘두르면 됨 (버튼을 마구 눌러도 맞음)
   }
 }
 
@@ -550,6 +551,11 @@ function endPoint(winner, text, color, line = '') {
   game.longest = Math.max(game.longest, game.rally);
   game.log.push({ winner, text, rally: game.rally, kind: game.shot ? game.shot.kind : '' });
   if (game.log.length > 2000) game.log.shift();
+  // 박자를 못 맞춰 한 점도 못 따고 네 번 잃으면 '아이 도움'이 있다고 알려 줌 (한 경기에 한 번)
+  const lost = 1 - winner; game.slip[winner] = 0;
+  if ((text === '빠름!' || text === '늦음!') && !isCPU(lost) && !helped(lost) && ++game.slip[lost] === 4 && !game.told) {
+    game.told = true; showToast(settings.mode === 'cpu' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${slotLabel(lost)}가 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`);
+  }
   const pts = game.points; pts[winner]++;
   game.gameWon = -1;
   if (pts[winner] >= 4 && pts[winner] - pts[1 - winner] >= 2) {
@@ -613,7 +619,7 @@ function startMatch(again) {
   setDemoPaused(false);
   sfx.init(); saveSettings();
   game.demo = false; game.paused = false;
-  game.points = [0, 0]; game.games = [0, 0]; game.rally = 0; game.longest = 0; game.nice = [0, 0];
+  game.points = [0, 0]; game.games = [0, 0]; game.rally = 0; game.longest = 0; game.nice = [0, 0]; game.slip = [0, 0]; game.told = false;
   game.first = again === true ? 1 - (game.first || 0) : 0;   // 한 판 더: 첫 서브를 번갈아
   game.server = game.first; game.msg = null; game.winner = -1; selStartAt = 0;
   hideOverlays('menu', 'result', 'pause', 'select');
@@ -635,7 +641,7 @@ function toMenu() {
 function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
   if (game.paused || game.demo || game.state === 'matchEnd' || game.state === 'select') return;
   pausedAt = realNow(); pauseHold = why === 'lost' ? 2 : 1; game.paused = true; game.shake = 0; $('pause').classList.remove('hidden'); hush();
-  $('pauseInfo').textContent = gfxInfoText();
+  $('pauseInfo').textContent = gfxInfoText(); renderHelp();
 }
 function resume() {
   if (!game.paused) return;
@@ -715,9 +721,16 @@ function selReady(i, on) {
   if (on) sfx.ready(); else selStartAt = 0;
   renderSelect(); checkSelectStart();
 }
-function selHelp(i) {   // 아이 도움 켜고 끄기
-  if (game.state !== 'select' || selCPU(i)) return;
-  settings.help[i] = !settings.help[i]; saveSettings(); sfx.tick(); renderSelect();
+function toggleHelp(i) {   // 아이 도움 켜고 끄기 (캐릭터 고르는 화면 · 일시정지)
+  if ((game.state !== 'select' && !game.paused) || selCPU(i)) return;
+  settings.help[i] = !settings.help[i]; saveSettings(); sfx.tick(); renderHelp();
+}
+function renderHelp() {
+  for (const i of [0, 1]) for (const id of ['selu', 'pauh']) {
+    const b = $(id + i), on = settings.help[i];
+    b.textContent = `${id === 'pauh' ? `P${i + 1} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = helpKey(i);
+    b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.classList.toggle('hidden', selCPU(i));
+  }
 }
 function helpKey(i) {   // 단추에 적는, 그 사람이 쥔 것으로 누르는 법
   const hold = PADS.holding(i), p = PADS.live().find(p => p.player === i);
@@ -747,13 +760,11 @@ function renderSelect() {
     $('seln' + i).textContent = CHARS[sel[i].idx].name;
     $('sels' + i).textContent = sel[i].ready ? '준비 완료!' : '고르는 중…';
     $('selc' + i).classList.toggle('rd', sel[i].ready);
-    const hb = $('selu' + i);
-    hb.textContent = `아이 도움 ${settings.help[i] ? '켬' : '끔'}`; hb.dataset.key = helpKey(i); hb.setAttribute('aria-pressed', String(settings.help[i]));
-    hb.classList.toggle('on', settings.help[i]); hb.classList.toggle('hidden', cpu);
     const hold = PADS.holding(i);
     $('selh' + i).textContent = cpu ? (PADS.tv ? 'CPU · ◀ ▶로 바꾸기' : 'CPU · 우클릭이나 ◀ ▶로 바꾸기') : hold === 'joy' ? '휘두르면 준비 · 스틱이나 Y·A(◀▶)로 고르기'
       : hold === 'pad' ? PADS.padHint(PADS.live().find(p => p.player === i)) : PADS.keyHint(`키보드 ${i === 0 ? 'A·D로 고르고 S' : 'J·L로 고르고 K'} = 준비`);
   }
+  renderHelp();
   $('selMsg').textContent = selStartAt ? '둘 다 준비 완료! 곧 시작…' : (settings.mode === 'cpu' ? '준비되면 시작!' : '둘 다 준비되면 시작!');
 }
 
@@ -882,7 +893,7 @@ window.addEventListener('keydown', e => {
   if (selectOpen()) {
     if (e.code === 'Escape') { toMenu(); return; }
     if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); selReady(0, true); selReady(1, true); return; }
-    if (e.code in HELPKEYS) { selHelp(HELPKEYS[e.code]); return; }
+    if (e.code in HELPKEYS) { toggleHelp(HELPKEYS[e.code]); return; }
     const m = SELKEYS[e.code];
     if (m) { if (m[1]) selMove(m[0], m[1]); else selReady(m[0], !sel[m[0]].ready); }
     return;
@@ -917,7 +928,7 @@ function pollGamepads() {
       st.l = left; st.r = right;
       if (rise(0) || rise(9)) selReady(pi, true);
       if (rise(1)) selBack(pi);
-      if (rise(2) || rise(3)) selHelp(pi);   // 볼링의 범퍼와 같은 버튼
+      if (rise(2) || rise(3)) toggleHelp(pi);   // 볼링의 범퍼와 같은 버튼
       continue;
     }
     if (rise(9) && !game.paused && !menuOpen() && !resultOpen()) { pause(); continue; }   // Start = 일시정지
@@ -955,7 +966,7 @@ function pollJoySelect() {
     if (!jc.ok || !jc.stick) continue;
     const { x, y } = JC.stickAxes(jc), sx = x > 0.6 ? 1 : x < -0.6 ? -1 : 0, sy = Math.abs(y) > 0.7 && Math.abs(x) < 0.4, was = jcSel.get(jc) || { sy: true };   // 메뉴에서 밀던 채로 들어왔으면 놓았다 밀 때부터
     if (sx && sx !== was.sx) selMove(jc.player, sx);
-    if (sy && !was.sy) selHelp(jc.player);
+    if (sy && !was.sy) toggleHelp(jc.player);
     jcSel.set(jc, { sx, sy: sy || (!!was.sy && Math.abs(y) > 0.4) });   // 살짝 흔들려도 한 번만
   }
 }
@@ -2065,10 +2076,10 @@ function bindMenu() {
   $('btnResume').onclick = resume; $('btnQuit').onclick = toMenu;
   $('btnAgain').onclick = () => startMatch(true); $('btnReselect').onclick = openSelect; $('btnMenu').onclick = toMenu;
   $('btnSelBack').onclick = toMenu;
-  document.querySelectorAll('#select [data-p]').forEach(b => {
+  document.querySelectorAll('#select [data-p], #pause [data-p]').forEach(b => {
     b.onclick = () => {
       const i = +b.dataset.p;
-      if (b.dataset.help) selHelp(i); else if (b.dataset.d) selMove(i, +b.dataset.d, true); else selReady(i, !sel[i].ready);
+      if (b.dataset.help) toggleHelp(i); else if (b.dataset.d) selMove(i, +b.dataset.d, true); else selReady(i, !sel[i].ready);
     };
   });
   $('btnConnect').onclick = async () => {
@@ -2117,7 +2128,7 @@ startServe();
 requestAnimationFrame(frame);
 
 // 테스트용 훅
-window.__ST = { game, players, settings, T, update, render: renderFrame, startMatch, toMenu, openSelect, renderSelect, selMove, selReady, selSet, selHelp, sel, pause, resume, resultWait, pauseWait,
+window.__ST = { game, players, settings, T, update, render: renderFrame, startMatch, toMenu, openSelect, renderSelect, selMove, selReady, selSet, toggleHelp, sel, pause, resume, resultWait, pauseWait,
   doSwing, emitSwing, startServe, isCPU, ballPos, planShot, spinLabel, handSide, scoreCall, TOSS, C, gfx, G3, Q, applyQuality, parts, CHARS, autoStep, joycon: JC, setDemoPaused,
   setClock: f => { realNow = f; }, armPose, liveJoy };
 })();

@@ -3,12 +3,13 @@
 #gl, #hud { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; }
 #hud { pointer-events: none; }
 .court-preview #courtStage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
-/* 캐릭터 고르기: 사람마다 켜는 아이 도움 (볼링의 범퍼 단추와 같은 모양) */
-.selcard .help-toggle { font-size: 12px; }
-.selcard .help-toggle.on { background: #327b54; border-color: #327b54; color: white; }
+/* 사람마다 켜는 아이 도움 (볼링의 범퍼 단추와 같은 모양): 캐릭터 고르기 · 일시정지 */
+.help-toggle { font-size: 12px; }
+.help-toggle.on, .help-toggle.on:hover { background: #327b54; border-color: #327b54; color: white; }
+.pause-panel .help-row { justify-content: center; margin-top: 12px; }
 .selcard .help-toggle[data-key]:not([data-key=""])::after { content: " · " attr(data-key); }   /* 누르는 버튼 */
 .selection-hint .help-hint { display: block; width: fit-content; margin: 5px auto 0; }
-@media (min-width: 1550px) { .selcard .help-toggle { font-size: 14px; } }
+@media (min-width: 1550px) { .help-toggle { font-size: 14px; } }
 @media (max-width: 1150px) {   /* 카드가 좁아도 한 줄에 */
   #select .selcard .row { gap: 5px; }
   .selcard .help-toggle { padding-left: 8px; padding-right: 8px; }

@@ -820,8 +820,8 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   JC.list.push(jc); push(0, -1); assert(on() === '끔·끔', '메뉴에서 스틱을 밀던 채로 들어와도 저절로 켜지지 않음'); push(0, 0);
   push(0, 1); seq.push(on()); push(0, 0.5); push(0, 0.9); seq.push(on()); push(0, 0); push(0.7, 0.75); seq.push(on()); push(0, 0); push(0, -1); seq.push(on()); push(0, 0); JC.list.length = 0;
   assert(seq.join(' ') === '끔·켬 끔·켬 끔·켬 끔·끔' && S.chars[1] === (c1 + 1) % charCount, `조이콘 스틱 위·아래 = 켜고 끔 (밀고 있거나 흔들려도 한 번만, 비스듬히 밀면 캐릭터만 바뀜 · ${seq.join(' → ')})`);
-  S.mode = 'cpu'; ST.toMenu(); ST.openSelect(); ST.selHelp(1); const cpuOff = on() === '끔·끔' && el('selu1').classList.contains('hidden'); ST.selHelp(0);
-  assert(cpuOff && on() === '켬·끔', 'CPU는 도움을 못 받고, 혼자 할 때도 내 도움은 켤 수 있음'); ST.selHelp(0); S.mode = '2p';
+  S.mode = 'cpu'; ST.toMenu(); ST.openSelect(); ST.toggleHelp(1); const cpuOff = on() === '끔·끔' && el('selu1').classList.contains('hidden'); ST.toggleHelp(0);
+  assert(cpuOff && on() === '켬·끔', 'CPU는 도움을 못 받고, 혼자 할 때도 내 도움은 켤 수 있음'); ST.toggleHelp(0); S.mode = '2p';
 
   // 켠 사람에게 가는 공만 천천히 · 박자는 넉넉하게 · 반대쪽으로 휘둘러도 제대로 맞음 · 서브 박자가 어긋나도 들어감
   ST.toMenu(); S.latencyMs = 0; S.sideCheck = true;
@@ -843,12 +843,14 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   // 꾸준히 잘 치는 어른(P1)과 박자가 흔들리는 아이(P2)
   let sd = 1; const R = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }, N = () => Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R());
   const adult = { late: 0.01, shake: 0.065, skip: 0.01, wrong: 0.02, serve: 0.07 }, child = { late: 0.03, shake: 0.12, skip: 0.06, wrong: 0.1, serve: 0.16 };
-  const share = help => {   // 아이가 딴 점수의 비율
+  const share = (help, mash = false, matches = 8) => {   // 아이가 딴 점수의 비율. mash: 버튼을 0.3초마다 마구 누르는 어린아이
     const pts = [0, 0];
-    for (let m = 0; m < 8; m++) {
-      sd = 700 + m * 91; Object.assign(S, { mode: '2p', gamesToWin: 2, help }); G.log.length = 0; ST.startMatch(); let seen = null, plan = null, stage = '', at = 0; const t0 = now;
+    for (let m = 0; m < matches; m++) {
+      sd = 700 + m * 91; Object.assign(S, { mode: '2p', gamesToWin: 2, help }); G.log.length = 0; ST.startMatch(); let seen = null, plan = null, stage = '', at = 0, next = 0; const t0 = now;
       while (G.winner < 0 && now - t0 < 600) {
         now += 1 / 60; const t = ST.T(), s = G.shot;
+        if (mash && t >= next && (G.state === 'serve' ? G.server === 1 : G.state === 'rally' && s && s.receiver === 1)) { ST.doSwing(1, 0.3 + R() * 0.6, t, null); next = t + 0.22 + R() * 0.15; }
+        if (mash && (G.state === 'serve' ? G.server === 1 : s && s.receiver === 1)) { stage = ''; ST.update(); continue; }
         if (G.state === 'serve') { const w = G.server ? child : adult, k = G.server + G.serveStage; if (stage !== k) { stage = k; at = G.serveStage === 'toss' ? G.toss.t0 + ST.TOSS.top + 0.03 + N() * w.serve : t + 0.7 + R() * 0.5; } if (t >= at) { ST.doSwing(G.server, 0.35 + R() * 0.5, t, null); at = t + 0.5; } } else stage = '';
         if (G.state === 'rally' && s && s !== seen) { seen = s; const w = s.receiver ? child : adult; plan = R() < w.skip ? null : { p: s.receiver, at: s.hit.t + w.late + N() * w.shake, pow: 0.3 + R() * 0.55, spin: R() - 0.2, side: R() < w.wrong ? (s.side === 'bh' ? 'fh' : 'bh') : s.side }; }
         if (plan && G.shot === seen && t >= plan.at) { ST.doSwing(plan.p, plan.pow, t, plan.spin, plan.side); plan = null; }
@@ -860,6 +862,19 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   };
   const without = share([false, false]), withHelp = share([false, true]);
   assert(without < 0.27 && withHelp > 0.35 && withHelp < 0.58, `어른과 할 때 아이가 따는 점수: 도움 없이 ${(without * 100).toFixed(0)}% → 켜면 ${(withHelp * 100).toFixed(0)}%`);
+  // 일시정지에서도 켜고 끔 · 박자를 못 맞춰 한 점도 못 따고 네 번 잃으면 한 경기에 한 번 알려 줌
+  S.mode = '2p'; S.help = [false, false]; ST.startMatch(); step(0.2); ST.toggleHelp(1); const inPlay = on(); ST.pause(); const shownOff = el('pauh1').textContent; ST.toggleHelp(1); const paused = on(), shownOn = el('pauh1').textContent; ST.resume();
+  assert(inPlay === '끔·끔' && paused === '끔·켬' && shownOff === 'P2 아이 도움 끔' && shownOn === 'P2 아이 도움 켬' && !el('pauh0').classList.contains('hidden'), `일시정지에서도 켜고 끔 ('${shownOff}' → '${shownOn}')`);
+  S.mode = 'cpu'; S.help = [false, false]; ST.startMatch(); step(0.2); ST.pause(); const cpuHid = el('pauh1').classList.contains('hidden') && !el('pauh0').classList.contains('hidden'); ST.resume(); S.mode = '2p';
+  const told = (help, whiffs) => {   // P2가 박자를 내리 놓칠 때 나오는 알림들
+    S.help = help; S.gamesToWin = 3; ST.startMatch(); ST.gfx.toast = null; const out = [];
+    for (let i = 0; i < whiffs; i++) { while (G.state !== 'serve' && G.winner < 0) step(1 / 30, { render: false }); G.server = 0; ST.startServe(); step(0.6, { render: false }); ST.doSwing(0, 0.4, ST.T(), null); while (ST.T() < G.toss.t0 + ST.TOSS.top) step(1 / 60, { render: false }); ST.doSwing(0, 0.4, ST.T(), null); const n = G.log.length; for (let k = 0; k < 600 && G.log.length === n && G.state !== 'serve'; k++) step(1 / 60, { render: false }); if (G.log.length === n) { i--; continue; } if (ST.gfx.toast) { out.push((i + 1) + ':' + ST.gfx.toast.text); ST.gfx.toast = null; } }
+    return out; };
+  const t1 = told([false, false], 10), t2 = told([false, true], 6);
+  assert(cpuHid && t1.length === 1 && /P2가 어려워하면 .*아이 도움/.test(t1[0]) && +t1[0].split(':')[0] >= 4 && !t2.length, `박자를 내리 놓치면 한 경기에 한 번만 알려 줌, 이미 켰으면 안 알림 (${t1.join(' / ')})`);
+
+  const mashOff = share([false, false], true, 4), mashOn = share([false, true], true, 4);
+  assert(mashOff < 0.1 && mashOn > 0.33 && mashOn < 0.67, `버튼을 마구 누르는 어린아이: 도움 없이 ${(mashOff * 100).toFixed(0)}% → 켜면 ${(mashOn * 100).toFixed(0)}% (너무 일찍 휘둘러도 다시 휘두르면 됨)`);
   Object.assign(S, keep); ST.toMenu();
 }
 
