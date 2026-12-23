@@ -1809,16 +1809,19 @@ function prepFor(p, t) {
   return u > 0 ? { u, anim: s.hit.z > 1.85 ? 'smash' : s.side === 'bh' ? 'backhand' : 'drive' } : null;
 }
 // ---------- 조이콘을 든 사람: 라켓이 조이콘을 그대로 따라감 (닌텐도 위처럼) ----------
-//  라켓 방향 = 조이콘의 어깨→손 방향(jc.arm, 보통은 어깨 버튼 쪽 끝). 앞 = 조이콘이 조용할 때 가리키는 가로 방향 (천천히 따라감)
+//  라켓 방향 = 조이콘이 가리키는 쪽 (어깨 버튼 쪽 끝. 라켓처럼 세워 쥐어도 그대로, 거꾸로 쥔 것만 뒤집음). 앞 = 조이콘이 조용할 때 가리키는 가로 방향 (천천히 따라감)
 //  앞은 조이콘마다 늘 기억해 둠: 한 사람이 둘(L·R)을 연결해 두고 다른 쪽으로 치기 시작해도, 휘두르는 도중의 방향을 앞으로 알지 않게
 //  팔은 라켓 쪽으로 뻗되 조금 아래로, 서브 토스·스매시를 기다릴 땐 머리 위로. 상체는 라켓이 옆으로 갈수록 그쪽으로 틂
 //  왼손잡이와, 카메라를 보고 선 화면(캐릭터 고르기·결과)은 거울처럼 좌우를 바꿈
 const LV = { A: { x: 0, y: 0, z: 0 }, W: { x: 0, y: 0, z: 0 } };
 const liveJoy = p => { if (isCPU(p.i)) return null; const mine = JC.list.filter(j => j.ok && j.q && j.player === p.i); return mine.includes(p.motionJc) ? p.motionJc : mine[0] || null; };
 function trackFront(jc, dt) {
-  const A = JC.armWorld(jc, LV.A), W = JC.rateWorld(jc, LV.W), flat = Math.hypot(A.x, A.y), yaw = Math.atan2(A.y, A.x);
+  let A = JC.tipWorld(jc, LV.A); const W = JC.rateWorld(jc, LV.W);
+  if (Math.hypot(A.x, A.y) <= 0.35) A = JC.armWorld(jc, LV.A);   // 라켓을 곧게 세워 들고 있으면 팔뚝이 뻗은 쪽 (한 번 휘두르면 알게 됨)
+  const flat = Math.hypot(A.x, A.y), yaw = Math.atan2(A.y, A.x);
   if (jc.tnYaw === undefined) { jc.tnYaw = flat > 0.2 ? yaw : 0; return; }
-  if (flat <= 0.35 || Math.hypot(W.x, W.y, W.z) >= 1.5) return;
+  if (flat <= 0.35 || Math.hypot(W.x, W.y, W.z) >= 1.5) { jc.tnQuiet = 0; return; }
+  if (!jc.tnOk) { if ((jc.tnQuiet = (jc.tnQuiet || 0) + dt) > 0.4) { jc.tnOk = true; jc.tnYaw = yaw; } return; }   // 처음으로 0.4초 가만히 든 쪽이 앞 (뒤로 뺐다가 잠깐 멈춘 건 말고)
   let d = yaw - jc.tnYaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
   const near = Math.abs(d) < 0.9, shown = players.some(p => p.live && p.live.jc === jc);
   jc.tnYaw += d * Math.min(1, dt / (shown ? (near ? 1.6 : 6) : near ? 0.4 : 1.2));   // 옆을 오래 가리키면 아주 천천히만 (몸을 돌려 섰을 때). 화면에 안 나오는 조이콘은 금방 (내려놓았다가 집어 들었을 때)
@@ -1828,7 +1831,7 @@ function updateLive(p, dt, t) {
   if (!jc) { p.live = null; return; }
   if (p.live && p.live.jc !== jc) p.live = null;
   const L = p.live || (p.live = { jc, ov: 0, speed: 0, pose: null, root: null });
-  const A = JC.armWorld(jc, LV.A), W = JC.rateWorld(jc, LV.W), wn = Math.hypot(W.x, W.y, W.z);
+  const A = JC.tipWorld(jc, LV.A), W = JC.rateWorld(jc, LV.W), wn = Math.hypot(W.x, W.y, W.z);
   const c = Math.cos(jc.tnYaw), s = Math.sin(jc.tnYaw), mirror = settings.lefty[p.i] !== (game.state === 'select' || game.state === 'matchEnd');
   const rx = (A.x * s - A.y * c) * (mirror ? -1 : 1), ry = A.z, rz = -(A.x * c + A.y * s);   // 몸 기준: x 오른쪽 · y 위 · z 뒤
   const serving = game.state === 'serve' && game.server === p.i && game.serveStage === 'toss', prep = prepFor(p, t);

@@ -74,25 +74,25 @@ for (const kind of ['R', 'L']) {
     worst = Math.max(worst, Math.abs(armDeg(j, h) - after(t - 5.4)));
   });
   assert(Math.abs(before - 100) < 5, `망치 쥐기는 처음엔 팔이 앞을 가리키는 것으로 보임 (아래에서 ${before.toFixed(0)}°, 실제 팔은 10°)`);
-  assert(Math.hypot(after1.x - 1, after1.y, after1.z) < 1e-6, '뒤로 한 번 돌린 것만으로는 바꾸지 않음 (두 번 같은 결과가 나와야 바꿈)');
-  assert(Math.abs(jc.arm.y) > 0.95, `뒤로·앞으로 한 번 휘두르면 어깨→손 방향을 몸체 Y축으로 알아냄 (${jc.arm.x.toFixed(2)}, ${jc.arm.y.toFixed(2)}, ${jc.arm.z.toFixed(2)})`);
+  assert(Math.abs(after1.y) > 0.95 && (jc.tip || 1) === 1, `뒤로 크게 한 번 돌리기만 해도 어깨→손 방향을 몸체 Y축으로 알아냄 (${after1.y.toFixed(2)}). 조이콘이 가리키는 쪽은 그대로`);
+  assert(Math.abs(jc.arm.y) > 0.95, `뒤로·앞으로 휘두른 뒤에도 그대로 (${jc.arm.x.toFixed(2)}, ${jc.arm.y.toFixed(2)}, ${jc.arm.z.toFixed(2)})`);
   assert(worst < 10, `그다음 스윙은 팔 각도 오차 ${worst.toFixed(1)}° (10° 안)`);
   const jc2 = newJc('L');
   const cyc = t => { const u = t % 3.6; return u < 2.8 ? swing(u) : 80 - 70 * smooth((u - 2.8) / 0.8); };   // 끊김 없이 되풀이
   feed(jc2, SIM.bowl(cyc), 10.8);
-  assert(jc2.arm.x === 1, '보통으로(손끝 쪽을 가리키게) 쥐면 몇 번을 휘둘러도 그대로');
-  // 리모컨처럼 손목을 꺾어 쥠: 팔이 뻗은 쪽(limb)은 한 번 휘두르면 맞고, 조이콘이 가리키는 쪽(arm)은 그대로 (테니스 라켓)
-  const off = [-25, 20, 35, 50].map(bend => {
+  assert(jc2.arm.x > 0.995, `보통으로(손끝 쪽을 가리키게) 쥐면 몇 번을 휘둘러도 그대로 (${(Math.acos(Math.min(1, jc2.arm.x)) / R).toFixed(1)}° 안)`);
+  // 리모컨처럼 손목을 꺾어 쥐거나 거꾸로 쥠: 팔이 뻗은 쪽은 한 번 휘두르면 맞고, 조이콘이 가리키는 쪽(테니스 라켓)은 거꾸로 쥐었을 때만 뒤집힘
+  const off = [-25, 20, 35, 50, 175].map(bend => {
     const j3 = newJc(bend === 35 ? 'L' : 'R'); let h3 = null, w3 = 0;
     feed(j3, SIM.bowl(cyc, { bend }), 7.2, {}, (t, j) => {
       if (t < 2.7) return;
-      const A = J.limbWorld(j, {}), n = Math.hypot(A.x, A.y); if (!h3) h3 = [A.x / n, A.y / n];   // 2.7초: 가슴 앞으로 든 팔
+      const A = J.armWorld(j, {}), n = Math.hypot(A.x, A.y); if (!h3) h3 = [A.x / n, A.y / n];   // 2.7초: 가슴 앞으로 든 팔
       w3 = Math.max(w3, Math.abs(Math.atan2(A.x * h3[0] + A.y * h3[1], -A.z) / R - cyc(t)));
     });
-    return { w: w3, arm: j3.arm.x };
+    return { w: w3, tip: j3.tip };
   });
-  assert(off.every(o => o.w < 10), `손목을 -25·20·35·50° 꺾어 쥐어도 한 번 휘두르고 나면 팔 각도가 맞음 (오차 ${off.map(o => o.w.toFixed(1) + '°').join(' ')})`);
-  assert(off.slice(0, 3).every(o => o.arm === 1), '그래도 조이콘이 가리키는 쪽은 그대로 (35°까지)');
+  assert(off.every(o => o.w < 10), `손목을 -25·20·35·50° 꺾어 쥐거나 거꾸로 쥐어도 한 번 휘두르고 나면 팔 각도가 맞음 (오차 ${off.map(o => o.w.toFixed(1) + '°').join(' ')})`);
+  assert(off.map(o => o.tip).join(' ') === '1 1 1 1 -1', `조이콘이 가리키는 쪽은 그대로, 거꾸로 쥐었을 때만 반대쪽 끝 (${off.map(o => o.tip).join(' ')})`);
 }
 
 // 5) 스윙 감지(테니스·카트에서 쓰는 것)는 예전 느낌 그대로: 세게 휘두르면 swing 이벤트와 세기

@@ -722,6 +722,23 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
     assert(was && p1.live.jc === jc && off.every(d => d < 12), `조이콘 둘 중 나중에 이은 것으로 쳐도 라켓이 옆으로 안 돌아가 있음 (앞을 가리킬 때 어긋난 각도 ${off.map(d => d.toFixed(0) + '°').join(' ')})`);
     J.list.splice(J.list.indexOf(idle), 1); p1.motionJc = null;
   }
+  {   // 진짜 라켓처럼 세워 쥐고(팔뚝과 45~90°) 여러 번 휘둘러도 라켓은 조이콘이 가리키는 쪽 (예전엔 두어 번 치고 나면 팔뚝 쪽으로 넘어가 버렸음)
+    const err = [45, 60, 90].map(up => {
+      Object.assign(jc, { q: null, arm: undefined, grip: undefined, tnYaw: undefined, tnOk: undefined, tnQuiet: 0 }); yaw = 0;
+      const hold = (y1, dur, lay = 0) => { const y0 = yaw; yaw = y1;   // 팔뚝은 수평으로 돌고, 조이콘은 팔뚝에서 위로 up°만큼 (lay: 앞으로 더 눕힘)
+        return t => { const u = sm(t / dur), y = (y0 + (y1 - y0) * u) * R, p = (up - lay * Math.sin(Math.PI * u)) * R, c = Math.cos(y), s = Math.sin(y);
+          return { top: [Math.cos(p) * c, Math.cos(p) * s, Math.sin(p)], face: [-Math.sin(p) * c, -Math.sin(p) * s, Math.cos(p)], p: [0.6 * c, 0.6 * s, 1.2] }; }; };
+      let worst = 0;
+      const look = () => { if (!live()) return; const T = J.toWorld(jc, { x: 1, y: 0, z: 0 }), r = live().r, c = Math.cos(jc.tnYaw), s = Math.sin(jc.tnYaw); worst = Math.max(worst, Math.acos(Math.max(-1, Math.min(1, r.x * (T.x * s - T.y * c) + r.y * T.z - r.z * (T.x * c + T.y * s)))) / R); };
+      drive(hold(0, 0.3, 60), 0.6);
+      for (let i = 0; i < 4; i++) { drive(hold(-100, 0.35, 20), 0.45, look); drive(hold(70, 0.22, 20), 0.4, look); drive(hold(0, 0.5, 20), 0.7, look); }
+      drive(hold(0, 0.3), 1, look);   // 공을 기다리며 잠깐 가만히
+      const A = J.armWorld(jc, {}); let d = Math.atan2(A.y, A.x) - jc.tnYaw; d -= Math.round(d / 2 / Math.PI) * 2 * Math.PI;   // 팔뚝이 앞을 볼 때 '앞'과 어긋난 각도
+      return { worst, front: Math.abs(d) / R };
+    });
+    assert(err.every(e => e.worst < 5), `라켓처럼 세워 쥐고 여러 번 휘둘러도 화면 속 라켓은 조이콘이 가리키는 쪽 그대로 (어긋난 각도 ${err.map(e => e.worst.toFixed(0) + '°').join(' ')})`);
+    assert(err.every(e => e.front < 15), `라켓을 곧게 세우고 있어도 어디가 앞인지 앎 (어긋난 각도 ${err.map(e => e.front.toFixed(0) + '°').join(' ')})`);
+  }
   J.list.splice(J.list.indexOf(jc), 1); step(0.1);
   assert(!p1.live, '조이콘이 빠지면 원래 스윙 동작으로');
   ST.toMenu();
