@@ -9,7 +9,7 @@ console.log('문법 OK');
 
 let now = 1.0;
 const noop = () => {};
-const draw = { calls: 0, nan: 0, nanAt: '' };
+const draw = { calls: 0, nan: 0, nanAt: '', by: {} };   // by: 그리기 명령 이름마다 몇 번
 function fakeCtx() {
   const t = {};
   return new Proxy(t, {
@@ -18,7 +18,7 @@ function fakeCtx() {
       if (k === 'measureText') return () => ({ width: 60 });
       if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop: noop });
       return (...args) => {
-        draw.calls++;
+        draw.calls++; draw.by[k] = (draw.by[k] || 0) + 1;
         for (const a of args) if (typeof a === 'number' && !Number.isFinite(a)) { draw.nan++; draw.nanAt = String(k); }
       };
     },
@@ -1921,6 +1921,42 @@ console.log('\n[29] 두 번째 점검에서 찾은 것들');
     G3.resultFraming = null;
   }
   Object.assign(KT.settings, { course: 0 }); KT.toMenu();
+}
+
+// ---------- 29. 쉬움·보통 난이도 ----------
+console.log('\n[29] 쉬움·보통 난이도');
+{
+  const kids = [0, 3, 4, 6, 10, 13].map((ci, j) => { Object.assign(KT.settings, { course: ci, random: false, gp: 0 }); KT.toMenu(); return kidRace(1, 3000 + ci * 97 + j * 131, ci >= 8 ? 1 : ci >= 4 ? 2 : 3); });
+  const avg = avgPlace(kids), last = kids.filter(r => r.place === 6).length;
+  assert(avg >= 1.6 && avg <= 4.7 && last <= 2, `보통: 아이처럼 흔들리며 달리면 가운데쯤 (평균 ${avg.toFixed(1)}등, 여섯 코스 ${kids.map(r => r.place).join(',')})`);
+  Object.assign(KT.settings, { course: 0, laps: 3 }); JC.list.length = 0; startRace('1p'); skipCountdown();
+  const me = KT.humanKart(0), cpu = karts.filter(k => k.human < 0), mul = d => { placeK(me, 200, 0, 20); me.lap = 2; for (const k of cpu) { placeK(k, 200 + d, 0, 20); k.lap = 2; } run(1 / 60); return cpu.map(k => k.speedMul / k.ai.base).sort((a, b) => a - b); };
+  const even = mul(0), ahead = mul(130), behind = mul(-120);
+  assert(even[0] < 0.75 && even[4] === 1 && ahead.every(v => v < 1) && behind.every(v => v > 1), `나란하면 절반은 늦추고 절반은 제 속도 · 멀리 앞서면 모두 늦추고 · 멀리 뒤처지면 모두 빨라짐 (${even.map(v => v.toFixed(2)).join(' ')})`);
+  KT.settings.cpuLevel = 2; startRace('1p'); skipCountdown();
+  const c2 = karts.filter(k => k.human < 0); placeK(KT.humanKart(0), 200, 0, 20); for (const k of c2) placeK(k, 240, 0, 20); for (const k of karts) k.lap = 2; run(1 / 60);
+  assert(c2.every(k => k.speedMul === k.ai.base), '어려움은 그대로 (50m 앞설 때까지 안 늦춤)');
+  KT.settings.cpuLevel = 0; startRace('1p'); skipCountdown();
+  const c0 = karts.filter(k => k.human < 0), slow = d => { placeK(KT.humanKart(0), 200, 0, 20); for (const k of c0) placeK(k, 200 + d, 0, 20); for (const k of karts) k.lap = 2; run(1 / 60); return Math.max(...c0.map(k => k.speedMul / k.ai.base)); };
+  assert(slow(20) < 0.93 && slow(90) < 0.72, '쉬움: CPU가 앞서면 바로 늦춰서 기다려 줌 (걸림돌에 걸려도 따라잡게)');
+  KT.settings.cpuLevel = 1; KT.toMenu();
+}
+
+// ---------- 30. TV에서 가볍게: 안 바뀌는 그림은 한 번만, 없는 것은 안 그림 ----------
+console.log('\n[30] TV에서 가볍게');
+{
+  Object.assign(KT.settings, { course: 0, laps: 3, random: false, gp: 0 }); JC.list.length = 0; startRace('2p'); skipCountdown();
+  const lines = () => { draw.by = {}; KT.render(); return draw.by.lineTo || 0; }, level = KT.gfx.level;
+  KT.applyQuality('lowest'); const first = lines(), again = lines();
+  assert(first > 80 && again < 20, `지도의 길과 번진 판은 한 번만 그려 두고 찍음 (선 ${first} → ${again})`);
+  KT.applyQuality('low'); const resized = lines(); lines();
+  KT.toMenu(); KT.settings.course = 8; draw.by = {}; startRace('2p'); skipCountdown(); const dash = draw.by.setLineDash, cuts = KT.CUTS.length;   // 지름길 점선은 지도에만 있음: 하나에 두 번씩 부름
+  assert(resized > 80 && cuts > 0 && dash === cuts * 2, `화면 크기나 코스가 바뀌면 다시 한 번 그림 (선 ${resized} · 지름길 ${cuts}개에 점선 ${dash}번)`);
+  G.only = [KT.humanKart(0), KT.humanKart(1)]; for (const l of [KT.shots, KT.traps, KT.balls]) l.length = 0; KT.parts.length = 0; KT.render();
+  const empty = ['shotMesh', 'trapMesh', 'ballMesh', 'shieldMesh', 'magnetMesh', 'fakeMesh', 'barMesh', 'ptsAdd', 'ptsNorm'].filter(n => G3[n].visible);
+  const me = KT.humanKart(0); me.shieldT = 5; me.item = 'trap'; me.itemN = 1; KT.useItem(me); KT.render();
+  assert(empty.length === 0 && G3.trapMesh.visible && G3.trapMesh.count === 1 && G3.shieldMesh.visible, '하나도 없는 아이템 묶음은 숨기고, 생기면 보임' + (empty.length ? ' (보이는 빈 묶음 ' + empty.join(',') + ')' : ''));
+  G.only = null; KT.applyQuality(level); KT.settings.course = 0; KT.toMenu();
 }
 
 assert(draw.nan === 0, 'HUD 그리기에 NaN 없음' + (draw.nan ? ' (' + draw.nanAt + ')' : ''));

@@ -725,6 +725,10 @@ const DRIFT = [   // 드리프트 불꽃 단계: 모은 양 · 부스트 시간 
 //  아이처럼 흔들리며 달리는 운전(tools 시뮬레이션)이 쉬움에선 대부분 이기고, 보통은 해볼 만하게 맞춤
 const CPU_SPEED = [0.78, 0.9, 0.98];
 const CPU_CATCHUP = [0.04, 0.08, 0.1];   // 사람보다 많이 뒤처진 CPU가 빨라지는 최대 비율
+// 사람보다 이만큼(m) 앞서면 느려지기 시작 · [나눗수(m), 최대 비율]
+//  쉬움: 앞서자마자 많이 늦춰서, 아이가 걸림돌에 걸려도 다시 따라잡음 (안 그러면 유령 저택·용암 성에서 가끔 꼴찌)
+//  보통: CPU마다 달라서 아이 앞뒤로 흩어져 달림 (똑같이 두면 지름길과 안쪽 길을 타는 다섯이 바로 앞에 뭉쳐 있다가 한꺼번에 먼저 들어가서, 평균 빠르기는 아이가 앞서는데도 늘 5~6등이었음)
+const CPU_HOLD = [[0, 0, 0, 0, 0], [-90, -50, -15, 20, 60], [50, 50, 50, 50, 50]], CPU_EASE = [[200, 0.3], [180, 0.3], [500, 0.12]];
 const karts = [];
 // traps: 물방울 함정 · 가짜 상자 · 바리케이드 (kind). pows: 떨어지기를 기다리는 쿵 블록 · horns: 나팔 고리 (그리기용)
 const boxes = [], shots = [], traps = [], balls = [], rockets = [], tornados = [], snowballs = [], bombs = [], ufos = [], boomerangs = [], waters = [], pows = [], horns = [];
@@ -739,7 +743,7 @@ function makeKart(slot, ch, human) {
     shieldT: 0, magnetT: 0, magnetTarget: null, paintT: 0, paintAt: -9, boltFx: -9, frozenT: 0,
     ghostT: 0, planeT: 0, cloudT: 0, cloudAt: -9, cloudBy: null, cloudFrom: null, tinyT: 0, flatT: 0, ufoT: 0, bubbleT: 0, hopAt: -9,   // 유령 · 비행기 · 먹구름 · 작아짐 · 납작 · UFO 빛 · 물방울
     offroad: false, wrongT: 0, stuckT: 0, gasSince: null, speedMul: 1, bumpAt: -9, starT: 0, draft: 0, landT: -9,
-    ai: { lane: rand(-3, 3), laneAt: 0, d: 0, itemAt: 0, drifting: false, driftSkill: 0, cutGo: {}, cutLap: {}, path: -1 },
+    ai: { lane: rand(-3, 3), laneAt: 0, d: 0, itemAt: 0, drifting: false, driftSkill: 0, hold: 50, cutGo: {}, cutLap: {}, path: -1 },
     ctl: { steer: 0, gas: false, brake: false, drift: false, item: false, swap: false, gasBtn: false }, mesh: null };
 }
 const humanKart = p => karts.find(k => k.human === p) || null;
@@ -768,6 +772,7 @@ function setupRace(demo) {
     k.speedMul = k.ai.base = k.human >= 0 ? 1 : demo ? 0.94 + rand(-0.03, 0.03) : CPU_SPEED[settings.cpuLevel] + rand(-0.015, 0.015);   // CPU마다 조금씩 다른 빠르기 (고무줄은 이 값에 곱함)
     karts.push(k);
   });
+  karts.filter(k => k.human < 0).sort((a, b) => a.ai.base - b.ai.base).forEach((k, i) => { k.ai.hold = CPU_HOLD[settings.cpuLevel][i]; });   // 타고난 빠르기가 느린 CPU부터 뒤쪽 자리
   game.laps = demo ? Infinity : settings.laps;
   game.finishOrder = []; game.msg = [null, null]; game.hitCam = [null, null]; game.resultAt = 0; game.cutoffAt = 0;
   boxes.length = 0;
@@ -1994,7 +1999,8 @@ function rubberBand() {
   for (const k of karts) {
     if (k.human >= 0) continue;
     let rb = 1;
-    if (k.prog > best + 50) rb = 1 - Math.min(0.12, (k.prog - best - 50) / 500);
+    const lead = k.prog - best - k.ai.hold, [per, most] = CPU_EASE[settings.cpuLevel];
+    if (lead > 0) rb = 1 - Math.min(most, lead / per);
     else if (k.prog < worst - 50) rb = 1 + Math.min(CPU_CATCHUP[settings.cpuLevel], (worst - 50 - k.prog) / 400);
     k.speedMul = k.ai.base * rb;
   }
@@ -2600,7 +2606,7 @@ const Q = {   // fine: 가까운 카트의 캐릭터를 매끈한 모델로 (면
 };
 const gfx = { level: 'mid', autoLevel: PADS.tv ? 'low' : 'mid', locked: false, pending: null, prevFps: 0,
   acc: 0, frames: 0, dispAcc: 0, dispFrames: 0, dispFps: 0, ignoreUntil: 0, note: '', toast: null, lastReal: 0, infoT: 0 };
-const hud = $('hud'), hctx = hud.getContext('2d');
+const hud = $('hud'), hctx = hud.getContext('2d'), stamps = new Map();   // stamps: 글씨판에서 안 바뀌는 그림 (stamp)
 const levelFor = q => q === 'auto' ? gfx.autoLevel : Q[q] ? q : 'lowest';   // 테니스의 '2D'는 카트에선 '최저'
 function resize(force) {
   const lv = Q[gfx.level] || Q.mid;
@@ -2625,7 +2631,7 @@ function resize(force) {
   const dpr = (window.devicePixelRatio || 1) * clamp(grown || 1, 1, 2);
   const pr = Math.max(0.25, Math.min(dpr, lv.maxW / cssW));   // 4K 화면이어도 렌더 해상도는 상한까지만
   if (force !== true && G3.cssW === cssW && G3.cssH === cssH && G3.pr === pr) return;   // 크기가 그대로면 그대로 (일시정지·재개 때 카메라가 튀고 HUD가 지워지지 않게)
-  hud.width = Math.max(1, Math.round(cssW * pr)); hud.height = Math.max(1, Math.round(cssH * pr));
+  hud.width = Math.max(1, Math.round(cssW * pr)); hud.height = Math.max(1, Math.round(cssH * pr)); stamps.clear();
   G3.cssW = cssW; G3.cssH = cssH; G3.pr = pr;
   if (G3.renderer) { G3.renderer.setPixelRatio(pr); G3.renderer.setSize(cssW, cssH, false); }
   for (const c of G3.camState) c.snap = true;
@@ -5401,7 +5407,7 @@ function sync3D(dt) {
     });
     for (const k of karts) if (k.item === 'trap3' && k.itemN > 0 && k.mesh && k.mesh.group.visible) for (let j = 0; j < k.itemN && nt < 32; j++) { const [x, z] = trailAt(k, j); K.m.compose(K.v.set(x, k.y + 0.03, z), K.q.identity(), K.w.set(0.75, 0.3, 0.75)); G3.trapMesh.setMatrixAt(nt++, K.m); }
   }
-  G3.trapMesh.count = nt; G3.fakeMesh.count = nf; G3.barMesh.count = nb; G3.fakeMesh.visible = nf > 0; G3.barMesh.visible = nb > 0;
+  G3.trapMesh.count = nt; G3.fakeMesh.count = nf; G3.barMesh.count = nb;
   for (const m of [G3.trapMesh, G3.fakeMesh, G3.barMesh]) m.instanceMatrix.needsUpdate = true;
   G3.ballMesh.count = raceView ? Math.min(balls.length, 12) : 0;
   for (let i = 0; i < G3.ballMesh.count; i++) { const b = balls[i]; K.e.set(t * 7 + i, t * 5, 0); K.q.setFromEuler(K.e); K.m.compose(K.v.set(b.x, b.y, b.z), K.q, K.w.set(1, 1, 1)); G3.ballMesh.setMatrixAt(i, K.m); }
@@ -5415,6 +5421,7 @@ function sync3D(dt) {
   }
   G3.shieldMesh.count = ns; G3.magnetMesh.count = nmg;
   G3.shieldMesh.instanceMatrix.needsUpdate = true; G3.magnetMesh.instanceMatrix.needsUpdate = true;
+  for (const m of [G3.shotMesh, G3.trapMesh, G3.fakeMesh, G3.barMesh, G3.ballMesh, G3.shieldMesh, G3.magnetMesh]) m.visible = m.count > 0;   // 개수가 0이어도 보이게 두면 three.js가 그릴 준비를 다 함 (둘이면 두 번씩)
   syncNewItems(t, raceView);
   if (G3.panelTex) G3.panelTex.offset.y = -(t * 1.6) % 1;
   if (G3.seaTex) { G3.seaTex.offset.set((t * 0.004) % 1, (t * 0.01) % 1); G3.foam.material.opacity = 0.55 + 0.3 * Math.sin(t * 1.3); }   // 일렁이는 바다 · 들락날락하는 파도
@@ -5494,7 +5501,7 @@ function syncPoints() {
   for (const [pts, n] of [[G3.ptsAdd, na], [G3.ptsNorm, nn]]) {
     const ga = pts.geometry.attributes;
     for (const key of ['position', 'aSize', 'aAlpha', 'aColor']) ga[key].needsUpdate = true;
-    pts.geometry.setDrawRange(0, n);
+    pts.geometry.setDrawRange(0, n); pts.visible = n > 0;
   }
 }
 // 화면 나누기: 혼자면 전체, 둘이면 위(P1)·아래(P2). 메뉴·선택·결과는 카메라 하나
@@ -5567,7 +5574,22 @@ function renderFrame() {
 // ============================================================
 const HUD ={ ink: '#263132', cream: '#fff9ed', orange: '#ed683a', muted: '#d3d7cf', panel: 'rgba(30,42,43,0.88)' };
 function outlined(g, text, x, y, fill, lw) { g.lineJoin = 'round'; g.lineWidth = lw; g.strokeStyle = 'rgba(25,36,37,0.9)'; g.strokeText(text, x, y); g.fillStyle = fill; g.fillText(text, x, y); }
-function hudPanel(g, x, y, w, h, u) {
+// 안 바뀌는 그림(그림자가 번진 판 · 지도의 길)은 따로 한 번만 그려 두고 찍음: 장면마다 새로 칠하면 글씨판에서 가장 무거운 일이라 TV에서 버거움
+//  자리의 소수점까지 이름에 넣어서 바로 그린 것과 똑같이 보임. 화면 크기가 바뀌면(resize) 버리고 다시
+//  willReadFrequently: 그래픽 메모리가 아닌 보통 메모리에 둠 (글씨판이 보통 메모리에 있으면 장면마다 도로 읽어 와서 몇 배 느려짐. 그래픽이 끊겨도 안 지워짐)
+function stamp(g, name, x, y, w, h, m, paint) {   // (x, y)에 w×h, 바깥 여유 m. paint(g, x, y): 따로 만든 캔버스에 그리는 일
+  const X = Math.floor(x) - m, Y = Math.floor(y) - m, ox = x - X, oy = y - Y, key = `${name} ${w.toFixed(2)} ${h.toFixed(2)} ${ox.toFixed(2)} ${oy.toFixed(2)}`;
+  let c = stamps.get(key);
+  if (!c) {
+    if (stamps.size >= 40) stamps.clear();
+    c = document.createElement('canvas'); c.width = Math.ceil(ox + w + m); c.height = Math.ceil(oy + h + m);
+    paint(c.getContext('2d', { willReadFrequently: true }), ox, oy); stamps.set(key, c);
+  }
+  g.drawImage(c, X, Y);
+}
+const PANEL_M = u => Math.ceil(36 * u) + 1;   // 그림자가 번지는 만큼
+function hudPanel(g, x, y, w, h, u) { stamp(g, 'panel', x, y, w, h, PANEL_M(u), (q, a, b) => paintPanel(q, a, b, w, h, u)); }
+function paintPanel(g, x, y, w, h, u) {
   g.save();
   g.shadowColor = 'rgba(16,27,28,0.18)'; g.shadowBlur = 20 * u; g.shadowOffsetY = 5 * u;
   g.fillStyle = HUD.panel; rr(g, x, y, w, h, 18 * u); g.fill();
@@ -5951,13 +5973,29 @@ function drawMinimap(g, W, Hh, two) {   // 둘이 달릴 때는 구분선에 걸
   const u = Math.min(W / 1920, Hh / 1080), mw = (two ? 190 : 242) * u, mh = mw * Math.max(0.42, MAP.h / MAP.w);   // 아주 납작한 코스는 세로로 늘려서 옆 차로와 떨어져 보이게
   const pw = mw + 44 * u, ph = mh + 66 * u;
   const px = two ? W - (28 + 350) * v - 16 * u - pw : 28 * u, py = two ? Hh / 2 - ph / 2 : Hh - ph - 28 * u;
+  const x0 = px + 22 * u, y0 = py + 43 * u, X = x => x0 + (x - MAP.x0) / MAP.w * mw, Y = z => y0 + (z - MAP.z0) / MAP.h * mh;
+  const tag = gp.on ? `GP ${gp.race + 1}/${gpCourses().length}` : '';
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+  stamp(g, `map ${COURSE.en} ${tag}`, px, py, pw, ph, PANEL_M(u), (q, a, b) => paintMap(q, a, b, pw, ph, mw, mh, u, two, tag));
+  for (const k of karts.slice().sort((a, b) => (a.human >= 0) - (b.human >= 0))) {
+    const hu = k.human >= 0, rad = (hu ? two ? 10 : 8 : 5) * u, o = hu && two ? humanKart(1 - k.human) : null;
+    let dx = o ? X(k.x) - X(o.x) : 0; const dy = o ? Y(k.z) - Y(o.z) : 0, push = o ? Math.max(0, 16 * u - Math.hypot(dx, dy)) / 2 * (dx > 0.01 || Math.abs(dx) <= 0.01 && k.human ? 1 : -1) : 0;   // 둘이 겹치면 옆으로 조금씩 벌림
+    const mx = X(k.x) + push, my = Y(k.z);
+    g.beginPath(); g.arc(mx, my, rad, 0, Math.PI * 2);
+    g.fillStyle = hu ? COLORS[k.human] : HUD.muted; g.fill();
+    g.lineWidth = (hu ? 3 : 2) * u; g.strokeStyle = hu ? HUD.cream : HUD.ink; g.stroke();
+    if (o) { g.fillStyle = '#ffffff'; g.font = `800 ${15 * u}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k.human + 1), mx, my + u); }
+  }
+  g.restore();
+}
+function paintMap(g, px, py, pw, ph, mw, mh, u, two, tag) {   // 지도에서 안 바뀌는 것: 판 · 코스 이름 · 길 · 지름길 · 출발선
   const x0 = px + 22 * u, y0 = py + 43 * u;
   g.save(); g.textAlign = 'left'; g.textBaseline = 'middle';
-  hudPanel(g, px, py, pw, ph, u);
+  paintPanel(g, px, py, pw, ph, u);
   g.font = `800 ${(two ? 17 : 19) * u}px ${FONT}`;
   let titleW = mw;
-  if (gp.on) {   // 그랑프리: 오른쪽 끝에 몇 번째 코스인지 (코스 이름은 남은 너비에 맞춤)
-    const tag = `GP ${gp.race + 1}/${gpCourses().length}`, tw = g.measureText(tag).width;
+  if (tag) {   // 그랑프리: 오른쪽 끝에 몇 번째 코스인지 (코스 이름은 남은 너비에 맞춤)
+    const tw = g.measureText(tag).width;
     g.fillStyle = HUD.orange; g.textAlign = 'right'; g.fillText(tag, x0 + mw, py + 21 * u); g.textAlign = 'left';
     titleW = mw - tw - 12 * u;
   }
@@ -5977,15 +6015,6 @@ function drawMinimap(g, W, Hh, two) {   // 둘이 달릴 때는 구분선에 걸
   }
   const p0 = trackPoint(0, 0);
   g.fillStyle = HUD.orange; g.fillRect(X(p0.x) - 2 * u, Y(p0.z) - 7 * u, 4 * u, 14 * u);
-  for (const k of karts.slice().sort((a, b) => (a.human >= 0) - (b.human >= 0))) {
-    const hu = k.human >= 0, rad = (hu ? two ? 10 : 8 : 5) * u, o = hu && two ? humanKart(1 - k.human) : null;
-    let dx = o ? X(k.x) - X(o.x) : 0; const dy = o ? Y(k.z) - Y(o.z) : 0, push = o ? Math.max(0, 16 * u - Math.hypot(dx, dy)) / 2 * (dx > 0.01 || Math.abs(dx) <= 0.01 && k.human ? 1 : -1) : 0;   // 둘이 겹치면 옆으로 조금씩 벌림
-    const mx = X(k.x) + push, my = Y(k.z);
-    g.beginPath(); g.arc(mx, my, rad, 0, Math.PI * 2);
-    g.fillStyle = hu ? COLORS[k.human] : HUD.muted; g.fill();
-    g.lineWidth = (hu ? 3 : 2) * u; g.strokeStyle = hu ? HUD.cream : HUD.ink; g.stroke();
-    if (o) { g.fillStyle = '#ffffff'; g.font = `800 ${15 * u}px ${FONT}`; g.textAlign = 'center'; g.fillText(String(k.human + 1), mx, my + u); }
-  }
   g.restore();
 }
 function drawToast(g, W, Hh) {
