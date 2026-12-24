@@ -795,8 +795,9 @@ function renderSelect() {
     const bu = $('bwu' + i);
     if (bu && c.cpu < 0) { bu.textContent = c.bumper ? '범퍼 켬' : '범퍼 끔'; bu.setAttribute('aria-pressed', String(c.bumper)); bu.classList.toggle('on', c.bumper); }
   });
-  const bump = PADS.helpKey(0, '');   // 범퍼를 켜고 끄는 버튼 (마우스가 있으면 단추를 누르면 되니까 패드·조이콘만)
-  $('selMsg').textContent = sel.startAt ? '모두 준비 완료! 곧 시작…' : now ? `P${now.slot + 1} 차례 — 친구를 고르고 ${PADS.holding(0) === 'joy' ? '휘두르면' : PADS.live().length ? PADS.okWord() + ' 누르면' : PADS.tv ? '리모컨 확인을 누르면' : 'Enter를 누르면'} 준비!${bump && ' · 범퍼는 ' + bump}` : '';
+  const joy = PADS.holding(0) === 'joy', pad = joy && PADS.mine(0);   // 한 사람은 조이콘, 한 사람은 패드면 둘 다 알려 줌
+  const bump = PADS.helpKey(0, '') + (pad ? ` (패드는 ${pad.joy ? '위 버튼' : PADS.btn(pad, 2)})` : '');   // 범퍼를 켜고 끄는 버튼 (마우스가 있으면 단추를 누르면 되니까 패드·조이콘만)
+  $('selMsg').textContent = sel.startAt ? '모두 준비 완료! 곧 시작…' : now ? `P${now.slot + 1} 차례 — 친구를 고르고 ${joy ? (pad ? `휘두르거나 ${PADS.okWord()} 누르면` : '휘두르면') : PADS.live().length ? PADS.okWord() + ' 누르면' : PADS.tv ? '리모컨 확인을 누르면' : 'Enter를 누르면'} 준비!${bump && ' · 범퍼는 ' + bump}` : '';
 }
 function selKey(e) {
   if (e.code === 'Escape') { toMenu(); return; }

@@ -102,6 +102,12 @@ console.log('\n[5] 조이콘');
   E = open({ tv: false }); const J = E.N.joycon, jc = { ok: true, kind: 'R', name: '조이콘 (R)', player: 0, hold: 0, gyro: 0, stick: { x: 2048, y: 2048 }, accel: { x: 0, y: 0, z: 1 } }; J.list.push(jc); E.wait(300);
   assert(/조이콘 \(R\)/.test(E.text('pad0')) && /흔들어/.test(E.text('pad0')), 'PC에 연결한 조이콘은 몸짓까지'); jc.hold = J.BTN.TRIGGER; jc.gyro = 250; E.wait(60);
   assert(E.lit(0, 'now') === 'ZR' && /scaleX\(0\.500\)/.test(E.ids.pad0.kids[3].kids[0].style.transform), '누른 칸과 흔든 만큼의 막대', E.lit(0, 'now')); assert(E.ids.rowKeys.b.txt === '키보드', 'PC에서는 키보드');
+  // 한 자리에 둘 (셋째 조이콘은 P1이 함께 씀): 내려놓은 것만 보이면 쥔 것이 고장 난 것 같음
+  const jl = { ...jc, kind: 'L', name: '조이콘 (L)', hold: 0, gyro: 0 }; J.list.push(jl); jc.hold = 0; jc.gyro = 0; E.wait(60); assert(/조이콘 \(R\)/.test(E.text('pad0')), '한 자리에 둘이면 보던 것 그대로');
+  jl.hold = J.BTN.LEFT; E.wait(60); assert(/조이콘 \(L\)/.test(E.text('pad0')) && !!E.lit(0, 'now'), '다른 쪽을 누르면 그쪽이 보임', E.text('pad0')); jl.hold = 0; E.wait(60); assert(/조이콘 \(L\)/.test(E.text('pad0')), '떼도 방금 누른 쪽 그대로');
+  // 조이콘만 있어도 나갈 수 있음: 아래 버튼 두 번
+  J.nav(0, J.BTN.B, jc); E.wait(1200); const said = E.toasts(); assert(!E.home && /아래 버튼을 한 번 더/.test(said), '조이콘 아래 버튼 한 번 = 물어봄', said);
+  J.nav(0, J.BTN.B, jc); E.wait(600); assert(E.home === 1, '한 번 더 = 홈으로', E.home);
 }
 
 console.log('\n[6] 사진 줄');

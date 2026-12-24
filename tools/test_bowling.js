@@ -384,6 +384,10 @@ assert(BW.sel.cards[0].ch === (c0 + 1) % BW.CHARS.length, '고르기: A → 다�
 const bump0 = BW.sel.cards[0].bumper;
 jc.stick.y = 4000; run(0.05, null, false); jc.stick.y = 2048; run(0.05, null, false);
 assert(BW.sel.cards[0].bumper !== bump0, '고르기: 스틱 위 → 범퍼'); assert(/휘두르면 준비! · 범퍼는 스틱 ▲▼$/.test(el('selMsg').textContent), '아래 줄에 조이콘으로 범퍼 켜는 법');
+pads = [{ index: 0, connected: true, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02fd)', mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }];
+jc.stick.y = 4000; run(0.05, null, false); jc.stick.y = 2048; run(0.05, null, false);
+assert(/휘두르거나 A를 누르면 준비! · 범퍼는 스틱 ▲▼ \(패드는 X\)$/.test(el('selMsg').textContent), `조이콘을 든 사람과 패드를 든 사람이 함께면 둘 다 알려 줌 (${el('selMsg').textContent})`);
+pads = []; run(0.05, null, false);
 JC.handlers.buttons(0, B.X, jc);
 assert(BW.sel.cards[0].ready, '고르기: 위 버튼(X) → 준비 (테니스 · 카트와 같은 버튼)');
 JC.handlers.buttons(0, B.B, jc);
