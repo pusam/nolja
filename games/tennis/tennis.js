@@ -462,40 +462,78 @@ function followMotion(t) {
   }
 }
 
+// 서브·스매시로 내려친 쪽(세상 기준 회전축)을 조이콘마다 기억해 두고, 그와 견줌: + 내려침 · - 들어 올리거나 머리 뒤로 넘김 · 0 아직 모르거나 옆으로
+//  (들고 있을 때 가리키는 쪽을 앞으로 보고 가리면, 라켓을 세워 쥔 사람은 앞뒤가 바뀜)
+const spinAxis = jc => { const a = jc.sw, n = a ? Math.hypot(a.x, a.y, a.z) : 0; return n ? { x: a.x / n, y: a.y / n, z: a.z / n, peak: jc.peak } : null; };
+function overOf(jc) { const a = spinAxis(jc), b = jc.tnDown; return a && b ? a.x * b.x + a.y * b.y + a.z * b.z : 0; }
+function learnDown(jc, a = spinAxis(jc)) {   // a: 친 것으로 정해진 스윙. 배운 것과 반대쪽이면 더 센 쪽이 내려친 것 (돌아서서 치기 시작해도 다시 배움)
+  const b = jc.tnDown; if (!a) return;
+  if (!b || a.x * b.x + a.y * b.y + a.z * b.z < 0) { if (!b || a.peak > 0.9 * b.peak) jc.tnDown = a; return; }
+  const x = b.x + 0.4 * (a.x - b.x), y = b.y + 0.4 * (a.y - b.y), z = b.z + 0.4 * (a.z - b.z), n = Math.hypot(x, y, z) || 1; jc.tnDown = { x: x / n, y: y / n, z: z / n, peak: Math.max(b.peak * 0.8, a.peak) };
+}
+const slowToss = () => game.serveStage === 'ready' && T() - game.stateT > 4;   // 토스를 4초 넘게 못 던지고 있음 → 살살 휘둘러도 던짐 (늘 그러면 손만 움직여도 던져 버림)
+const anySide = pi => helped(pi) || !settings.sideCheck;   // 포핸드·백핸드를 안 가리는 사람 (아이 도움 · 판정 끄기)
+// 살살 휘두른 것도 제때면 맞음 (아이·어르신). 천천히 흔들고만 있어도 맞지는 않게, 공이 온 뒤 처음으로 그쪽으로 휘두른 것만. 뒤로 빼거나 들어 올리는 중이면 아직 아님. 아이 도움을 켰으면 흔들고만 있어도 맞음
+function faintOk(pi, side, at, jc) {
+  const s = game.shot;
+  if (game.state === 'serve') return game.server === pi && (game.serveStage === 'toss' ? overOf(jc) > -0.2 && Math.abs(at - game.toss.t0 - TOSS.top) < (helped(pi) ? 0.45 : 0.25) : slowToss());
+  if (game.state !== 'rally' || !s || s.receiver !== pi || at < s.t0 + 0.1) return false;
+  if (helped(pi) && at >= s.hit.t - s.W) return true;
+  if (s.hit.z > 1.8 ? overOf(jc) < -0.2 : !anySide(pi) && side && side !== s.side) return false;
+  if (at < s.hit.t - s.W) { s.nudge = (s.nudge || 0) + (side && s.hit.z <= 1.8 ? 2 : 1); s.early = true; return false; }
+  return !(s.nudge > 1);
+}
 // 모든 스윙 입력(조이콘·키보드·패드·CPU)이 모이는 곳. tSwing은 게임 시간
 // spin·side는 휘두른 방향으로 정한 스핀과 포핸드('fh')·백핸드('bh') (모르면 null)
 function doSwing(pi, pow, tSwing, spin, side = null, jc = null) {
   const p = players[pi], t = T();
+  if (jc && jc.peak * JC.sensitivity < 482 && !faintOk(pi, side, tSwing - lag(), jc)) { jc.cool = 0; return; }   // 문턱을 낮춰서 알아챈 살살 스윙 (easeJoy)
   if (spin == null) spin = autoSpin(pow);
   if (t - p.motionT >= 0.4) { p.swingT = t; p.swingLive = false; p.anim = swingAnim(pi, side); }   // 조이콘이면 이미 휘두르는 중
   else if (side && (p.anim === 'drive' || p.anim === 'backhand')) p.anim = side === 'bh' ? 'backhand' : 'drive';
-  p.lastPow = pow; p.lastPowT = t; p.lastSpin = p.swingSpin = spin; p.tries++;
-  if (!isCPU(pi)) sfx.whoosh(pow);
+  const more = !!jc && t - p.lastPowT < 0.6;   // 뒤로 뺐다가 이어서 친 것: 한 번 휘두른 것으로 세고, 소리는 더 세질 때만
+  if (!isCPU(pi) && !(more && pow <= p.lastPow)) sfx.whoosh(pow);
+  if (!more) p.tries++;
+  p.lastPow = pow; p.lastPowT = t; p.lastSpin = p.swingSpin = spin;
   if (game.state === 'select') { selReady(pi, true); return; }   // 캐릭터 선택 화면: 휘두르면 준비
   if (game.state === 'serve') {
     if (game.server !== pi) return;
     if (game.serveStage === 'ready') { if (t - game.stateT > 0.45) tossBall(pi); }
     else if (game.serveStage === 'toss' && t - game.toss.t0 > 0.18) {
-      if (jc && jc.lastPath > 0 && t - game.toss.t0 < TOSS.top - 0.12) { jc.cool = 0; return; }   // 공이 꼭대기에 닿기 전에 팔을 들어 올리는 동작: 곧이어 내려치는 스윙을 받음
+      // 조이콘: 공이 꼭대기에 닿기 전에 팔을 들어 올리거나 라켓을 머리 뒤로 넘기는 동작은 치는 게 아님 → 곧이어 내려치는 스윙을 기다림. 어느 쪽인지 아직 모르면 붙잡아 뒀다가 안 이어지면 그걸로 침 (update)
+      const at = tSwing - lag() - game.toss.t0 - TOSS.top, over = jc ? overOf(jc) : 1;
+      if (over < 0.2 && at < (over < -0.2 ? 0.05 : -0.12)) { jc.cool = 0; if (at > -0.12 || (over > -0.2 && !(jc.lastPath > 0))) game.toss.held = { pow, tSwing, jc, axis: spinAxis(jc) }; return; }
+      if (jc && Math.abs(at) < 0.2) learnDown(jc);
       serve(pi, pow, tSwing);
     }
     return;
   }
   if (game.state !== 'rally') return;
   const s = game.shot;
-  if (!s || s.resolved || s.receiver !== pi || s.out || s.miss) return;
+  if (!s || s.resolved || s.receiver !== pi || s.out) return;
   const d = tSwing - lag() - s.hit.t;
+  if (s.miss) {   // 이미 너무 일찍 휘둘렀음. 그런데 조이콘으로 제때 더 세게 이어서 쳤으면 앞의 것은 치기 전 동작이었음: 곧바로 같은 쪽 = 라켓을 떨어뜨리며 치는 한 동작 · 반대쪽 = 뒤로 뺀 것 → '빠름!'이 아니라 '반대쪽!' (치고 나서 되돌아오는 팔은 더 약함)
+    if (jc) jc.cool = 0;
+    if (!(jc && side && s.hit.z <= 1.8 && Math.abs(d) <= s.W && (side === s.side ? jc.peak > s.missPeak && tSwing - s.missAt < 0.25 : jc.peak > 1.1 * s.missPeak))) return;
+    s.miss = ''; s.missShow = 0;
+  }
   if (d < -0.75) return;            // 공이 아직 멀리 있음 → 무시
   if (!s.reachable) return;         // 못 따라가는 공
-  // 박자를 넉넉하게 봐 주는 사람(아이 도움·쉬움): 넉넉해진 만큼 일찍 휘두른 것과 공 쪽과 반대로 도는 이른 스윙(뒤로 빼는 동작일 수 있음)은 붙잡아 뒀다가 공이 오면 침 (updateRally). 그 사이에 다시 휘두르면 그걸로
-  const back = !!(jc && side && side !== s.side);
-  if (wideFor(pi) > 1 && d >= -s.W && d < (back ? 0 : -s.W0)) { s.held = { pow, spin, side, jc, back, u: d / s.W }; if (jc) jc.cool = 0; return; }
+  // 조이콘: 공이 오기 전에 공 쪽과 반대로 도는 스윙(머리 위 공이면 들어 올리는 스윙)은 뒤로 빼는 동작일 수 있고(back), 위아래로 도는 것(vague)도 진짜로 치기 바로 전 동작일 수 있음
+  //  → 붙잡아 두고 이어지는 스윙을 기다림. 안 오면 그걸로 침 (updateRally)
+  // 박자를 넉넉하게 봐 주는 사람(아이 도움·쉬움): 넉넉해진 만큼 일찍 휘두른 것도 붙잡아 뒀다가 공이 오면 침. 그 사이에 다시 휘두르면 그걸로
+  const high = s.hit.z > 1.8, over = high && jc ? overOf(jc) : 0, back = !!jc && (high ? over < -0.2 : !!side && side !== s.side), vague = !!jc && !back && (high ? over < 0.2 : !side);
+  if (d >= -s.W && (back ? d < s.W - 0.15 : vague ? d < 0 : wideFor(pi) > 1 && d < -s.W0)) {
+    s.held = { pow, spin, side, jc, back, u: d / s.W, kept: d < -s.W0, axis: high ? spinAxis(jc) : null, till: back ? s.hit.t + (anySide(pi) ? 0.08 : Math.max(0.08, Math.min(s.W, d + 0.22))) : vague ? s.hit.t : s.hit.t - s.W0 / 2 }; if (jc) jc.cool = 0; return;
+  }
   // 맞힌 순간 = 보정한 스윙 시각. 조이콘은 감지에 0.09초+보정만큼 늦게 알려 주므로 지금 공 위치가 아니라 그때 위치에서 쳐 보냄
-  if (Math.abs(d) <= s.W) { hitBall(pi, d / s.W, pow, spin, side, clamp(tSwing - lag(), s.t0, t)); return; }
+  if (Math.abs(d) <= s.W) { if (high && jc && over > -0.2) learnDown(jc); hitBall(pi, d / s.W, pow, spin, side, clamp(tSwing - lag(), s.t0, t)); return; }
+  if (d > s.W && s.held && s.held.back && !back && !anySide(pi) && pow > s.held.pow) s.held = null;   // 뒤로 뺐다가 늦게 친 것: '반대쪽!'이 아니라 '늦음!'
   if (d < -s.W) {
-    if (back) { jc.cool = 0; return; }   // 공 쪽과 반대로 도는 이른 스윙 = 뒤로 빼는 동작: 곧이어 오는 진짜 스윙을 받음
-    p.flash = '빠름!'; p.flashT = t; s.early = true;
-    if (!helped(pi)) s.miss = '빠름!';   // 아이 도움: 너무 일찍 휘둘러도 다시 휘두르면 됨 (버튼을 마구 눌러도 맞음)
+    if (back) { jc.cool = 0; return; }   // 뒤로 빼는 동작: 곧이어 오는 진짜 스윙을 받음
+    if (vague && !s.early) { s.early = true; jc.cool = 0; return; }   // 라켓을 들어 올리며 빼는 동작일 수도 있음: 한 번은 봐줌 (이어서 안 치면 '빠름!')
+    s.early = true; s.missShow = jc ? t + 0.25 : t;   // 조이콘은 이어지는 스윙을 보고 나서 '빠름!'을 띄움 (updateRally)
+    if (!helped(pi)) { s.miss = '빠름!'; s.missPeak = jc ? jc.peak : Infinity; s.missAt = tSwing; if (jc) jc.cool = 0; }   // 아이 도움: 너무 일찍 휘둘러도 다시 휘두르면 됨 (버튼을 마구 눌러도 맞음)
   }
 }
 
@@ -506,7 +544,7 @@ function hitBall(pi, u, pow, spin, side, tc = T(), kept = false) {   // kept: �
   const bp = ballPos(s, tc);
   const from = { x: bp.x, y: bp.y, z: clamp(bp.z, 0.4, 3.2) };
   // 공은 백핸드 쪽인데 포핸드로 휘두르는 등 반대로 치면: 맞기는 하지만 힘없고 방향이 흔들림
-  const wrong = !!(settings.sideCheck && !helped(pi) && side && side !== s.side && from.z <= 1.85);
+  const wrong = !!(!anySide(pi) && side && side !== s.side && from.z <= 1.85);
   if (wrong) pow = Math.min(pow, 0.3);
   const perfect = !wrong && Math.abs(u) < 0.22;
   let kind = 'drive';
@@ -787,6 +825,13 @@ function renderSelect() {
   $('selMsg').textContent = selStartAt ? '둘 다 준비 완료! 곧 시작…' : (settings.mode === 'cpu' ? '준비되면 시작!' : '둘 다 준비되면 시작!');
 }
 
+// 칠 차례인 사람의 조이콘은 스윙 문턱을 낮춤: 살살 휘둘러도 알아채게 (제때 휘두른 것만 받음: faintOk)
+function easeJoy() {
+  const s = game.shot, slow = game.state === 'serve' && slowToss();
+  const who = game.state === 'rally' && s && !s.resolved && !s.out && s.reachable ? s.receiver : slow || (game.state === 'serve' && game.serveStage === 'toss') ? game.server : -1;
+  for (const jc of JC.list) jc.soft = jc.player === who ? (slow ? 0.65 : 0.55) : 1;
+}
+
 // ---------- 매 프레임 갱신 ----------
 let lastT = 0;
 function update() {
@@ -797,7 +842,7 @@ function update() {
   for (const jc of JC.list) if (jc.ok && jc.q) trackFront(jc, dt);
   for (const p of players) updateLive(p, dt, t);   // 일시정지 중에도 라켓은 손을 따라감
   if (game.paused || demoPauseAt !== null) return;
-  followMotion(t);
+  easeJoy(); followMotion(t);
   for (const p of players) {
     const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy), step = p.speed * dt;
     if (d > step) { p.x += dx / d * step; p.y += dy / d * step; p.run += step; continue; }
@@ -811,6 +856,7 @@ function update() {
       game.serveStage = 'ready'; game.toss = null; game.stateT = t - 0.45;
       if (isCPU(sv)) game.cpuServeAt = t + rand(0.5, 0.9);
     }
+    const h = game.toss && game.toss.held; if (h && t - lag() >= game.toss.t0 + TOSS.top + 0.15 && !h.jc.swinging) { learnDown(h.jc, h.axis); serve(sv, h.pow, h.tSwing); }   // 붙잡아 둔 스윙 (doSwing)
     if (isCPU(sv) && t >= game.cpuServeAt) doSwing(sv, game.serveStage === 'toss' ? game.cpuServePow : 0.3, t + lag());   // 토스, 그다음 치기
   } else if (game.state === 'rally') {
     updateRally(t);
@@ -857,8 +903,9 @@ function updateRally(t) {
     if (game.state !== 'rally') return;
   }
   if (s.resolved || game.shot !== s) return;
-  const h = s.held;   // 일찍 휘둘러 둔 것 (아이 도움·쉬움): 공이 라켓에 닿을 만큼 오면. 뒤로 뺀 것 같으면 진짜 스윙을 조금 더 기다려 봄
-  if (h && (h.back ? t - lag() >= s.hit.t + 0.08 && !h.jc.swinging : t >= s.hit.t - s.W0 / 2)) { hitBall(s.receiver, h.back ? 0.3 : h.u, h.pow, h.spin, h.side, t, true); return; }
+  if (s.missShow && t >= s.missShow) { const r = players[s.receiver]; r.flash = '빠름!'; r.flashT = t; s.missShow = 0; }
+  const h = s.held;   // 붙잡아 둔 스윙: 공이 라켓에 닿을 만큼 오면. 뒤로 뺀 것 같으면 진짜 스윙을 조금 더 기다려 봄
+  if (h && t - (h.jc ? lag() : 0) >= h.till && !(h.jc && h.jc.swinging)) { if (h.axis) learnDown(h.jc, h.axis); hitBall(s.receiver, h.back ? 0.3 : h.u, h.pow, h.spin, h.side, t, h.back || h.kept); return; }
   if (t > s.hit.t && s.reachable && !s.miss) {   // 조금 늦으면 공을 따라가며 침 (이미 지나간 공을 멀리서 친 것처럼 보이지 않게)
     const r = players[s.receiver]; r.tx = bp.x - s.hit.x + s.stand.x; r.ty = clamp(bp.y, BACK_LIMIT[0] - 0.6, BACK_LIMIT[1] + 0.6);
   }

@@ -761,6 +761,49 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
     assert(err.every(e => e.worst < 5), `라켓처럼 세워 쥐고 여러 번 휘둘러도 화면 속 라켓은 조이콘이 가리키는 쪽 그대로 (어긋난 각도 ${err.map(e => e.worst.toFixed(0) + '°').join(' ')})`);
     assert(err.every(e => e.front < 15), `라켓을 곧게 세우고 있어도 어디가 앞인지 앎 (어긋난 각도 ${err.map(e => e.front.toFixed(0) + '°').join(' ')})`);
   }
+  {   // 어떻게 뒤로 빼고 어떻게 쥐고 쳐도 진짜로 친 순간에 맞음. 예전엔 멈추지 않고 둥글게 돌려 치면 '늦음!', 급히 뺐다 치면 '반대쪽!', 서브·스매시로 라켓을 머리 뒤로 넘기면 너무 일찍 친 것이 됐음
+    const S = ST.settings, keep = S.latencyMs, log = [], was = J.handlers.swing; S.latencyMs = 50; J.on('swing', (pi, pow, t, j) => { log.push(t - now + ST.T()); was(pi, pow, t, j); });   // 일시정지했던 만큼 뺀 시각
+    const fresh = () => Object.assign(jc, { q: null, up: null, arm: undefined, grip: undefined, tnYaw: undefined, tnOk: undefined, tnQuiet: 0, tnDown: undefined, sw: null, motion: null, cool: 0, armed: true, swinging: false });
+    const ball = (side, high) => { for (let k = 0; k < 60; k++) {   // P1에게 포핸드·백핸드 쪽 공, 또는 머리 위 공
+      Object.assign(G, { state: 'rally', rally: 1, stateT: ST.T(), points: [0, 0], cpuSwing: null, serveStage: 'hit' }); p1.x = p1.tx = 0; p1.y = p1.ty = high ? 1 : -0.6;
+      const q = G.shot = high ? ST.makeShot(1, { x: 0.2, y: 21, z: 1 }, { x: k % 5 * 0.2 - 0.4, y: 3 + k % 4 * 0.6 }, 1.7, 'lob', false, 0.1) : ST.makeShot(1, { x: 0, y: 22, z: 1 }, { x: (side === 'fh' ? 1 : -1) * (1.2 + k % 5 * 0.2), y: 4 + k % 6 * 0.4 }, 1.2, 'drive', false, 0.2);
+      if (q.reachable && !q.out && q.netT == null && (high ? q.hit.z > 1.9 : q.side === side && q.hit.z < 1.7)) return q; } };
+    let gone = 0;
+    const play = (motion, dur, s) => {   // 그 공을 어떻게 받았나: 친 순간이 맞는 순간과 몇 초 차이인지 · 빠름 · 늦음 · 반대쪽 (gone: 공이 나간 때 중 가장 늦은 것)
+      let out = ''; p1.flash = ''; log.length = 0;
+      drive(motion, dur, () => { if (out) return; if (G.shot !== s && G.shot && G.shot.hitter === 0) { gone = Math.max(gone, ST.T() - s.hit.t); out = p1.flash === '반대쪽!' ? '반대쪽' : log[log.length - 1] - lat() - s.hit.t; G.state = 'x'; } else if (G.state === 'pointEnd') out = G.log[G.log.length - 1].text.replace('!', ''); });
+      return out;
+    };
+    const ok = v => typeof v === 'number' && Math.abs(v) < 0.045, tell = l => { const bad = l.filter(v => !ok(v)); return `${l.length - bad.length}/${l.length}` + (bad.length ? ' ' + bad.map(v => (typeof v === 'number' ? v.toFixed(2) : v)).join(' ') : ''); };
+    const WAYS = { '미리 뺐다가': { hold: 0.35 }, '급히 뺐다가': { v: 1200, past: 50, back: 70, backV: 800 }, '둥글게 돌려': { lift: 45 }, '머리 옆까지 들었다가': { lift: 85, backV: 600 }, '조금만 빼고': { back: 40, hold: 0.2 } };
+    const hits = (opt, off = 0, flip = false) => { const l = []; for (const up of [0, 70]) for (const side of ['fh', 'bh']) { fresh(); drive(SIM.tennis(1, 99, { up }), 0.8); const s = ball(side), m = SIM.tennis((side === 'fh') === !flip ? 1 : -1, s.hit.t + lat() + off - ST.T(), { up, ...opt }); l.push(play(m, m.end, s)); } return l; };
+    for (const [name, opt] of Object.entries(WAYS)) { const l = hits(opt); assert(l.every(ok), `${name} 쳐도 친 순간에 맞음 (리모컨처럼 · 라켓처럼 쥐고 포핸드 · 백핸드 ${tell(l)})`); }
+    fresh(); drive(SIM.tennis(1, 99), 0.8); { const s = ball('fh'), m = SIM.tennis(1, s.hit.t + lat() - ST.T(), { lift: 45 }); p1.tries = 0; play(m, m.end, s); }
+    assert(log.length > 1 && p1.tries === 1, `뒤로 뺐다가 이어서 친 것은 한 번 휘두른 것으로 셈 (조이콘이 알린 스윙 ${log.length}번 → ${p1.tries}번. '처음 몇 번' 안내가 일찍 사라지지 않게)`);
+    const soft = [...hits({ v: 330, backV: 260, hold: 0.2 }), ...hits({ v: 400, backV: 300 })]; assert(soft.every(ok), `살살 휘둘러도 제때면 맞음 (${tell(soft)})`);
+    const early = hits({ hold: 0.3 }, -0.35), late = hits({ backV: 700, back: 90 }, 0.24), wrong = [...hits({ hold: 0.3 }, 0, true), ...hits({ backV: 600, back: 80 }, 0, true)];
+    assert(early.every(v => v === '빠름') && late.every(v => v === '늦음') && wrong.every(v => v === '반대쪽'), `틀린 이유를 바르게 알려 줌: 일찍 치면 '빠름!' · 뒤로 뺐다가 늦게 치면 '늦음!' · 반대쪽으로 치면 '반대쪽!' (${early.join(' ')} · ${late.join(' ')} · ${wrong.join(' ')})`);
+    S.sideCheck = false; gone = 0; const any = hits({ hold: 0.3 }, 0, true); S.sideCheck = true; assert(any.every(ok) && gone < 0.16, `판정을 끄면 반대쪽으로 쳐도 제때 맞고 공도 바로 나감 (${tell(any)} · 늦어도 ${gone.toFixed(2)}초 뒤)`);
+    const sways = help => { S.help = [help, false]; let lucky = 0; for (let i = 0; i < 12; i++) { fresh(); const w = 0.65 + i % 4 * 0.1, sway = t => { const a = 70 * R * Math.sin(2 * Math.PI * w * t + i * 1.7), c = Math.cos(a), n = Math.sin(a); return { top: [c, n, 0.2], face: [0, 0, 1], p: [0.5 * c, 0.5 * n, 1.3] }; };   // 가장 빠를 때 초당 290~420° (스윙으로 치는 건 482°부터)
+      drive(sway, 0.8); const s = ball(i % 2 ? 'fh' : 'bh'), T0 = 0.8; if (typeof play(t => sway(t + T0), 2.2, s) === 'number') lucky++; } S.help = [false, false]; return lucky; };
+    const idle12 = sways(false), kid12 = sways(true); assert(idle12 <= 3 && kid12 >= 10, `천천히 흔들고만 있으면 안 맞음 · 아이 도움을 켰으면 그래도 맞음 (12번 중 ${idle12}번 · ${kid12}번)`);
+    // 서브: 휘둘러 토스 → 라켓을 뒤로 → 꼭대기에서 내려침. 스매시도 같은 몸짓
+    const serves = [], smashes = [], TOP = ST.TOSS.top;
+    for (const up of [0, 70]) for (const [back, v] of [[110, 800], [200, 1100], [120, 380]]) {
+      fresh(); ST.toMenu(); ST.startMatch(); const o = { up, tilt: 15 }; drive(SIM.overhead([[0, 20]], o), 0.8);
+      for (let k = 0; k < 2; k++) {
+        Object.assign(G, { server: 0, points: [0, 0], faults: 0 }); ST.startServe(); drive(SIM.overhead([[0, 20], [0.3, -20], [0.5, -20], [0.7, 65]], o), 0.75); if (G.serveStage !== 'toss') { serves.push('토스 안 됨'); continue; }
+        const t0 = G.toss.t0, tc = t0 + TOP + lat() - ST.T(), D = 1.5 * (back - 10) / v, t1 = Math.max(0.05, tc - D / 2); let at = null; log.length = 0;
+        drive(SIM.overhead([[0, 65], [Math.max(0, t1 - 0.33), 65], [t1, back], [tc + D / 2, 10], [tc + D / 2 + 0.6, 20]], o), tc + D / 2 + 0.7, () => { if (at === null && G.serveStage === 'hit') at = log[log.length - 1] - lat() - t0 - TOP; }); serves.push(at === null ? '헛침' : at);
+        const s = ball('fh', true), th = s.hit.t + lat() - ST.T(); smashes.push(play(SIM.overhead([[0, 20], [th - D / 2 - 0.33, 20], [th - D / 2, back], [th + D / 2, 10], [th + D / 2 + 0.6, 20]], o), th + D / 2 + 0.7, s));
+      }
+    }
+    const toss = v => { fresh(); Object.assign(G, { server: 0, points: [0, 0], faults: 0 }); ST.startServe(); const t0 = ST.T(), d = 1.5 * 85 / v; let at = null; drive(SIM.overhead(Array.from({ length: 7 }, (_, i) => [[i * 1.2, 20], [i * 1.2 + 0.5, 20], [i * 1.2 + 0.5 + d / 2, 62], [i * 1.2 + 0.5 + d, 20]]).flat(), { tilt: 15 }), 7.5, () => { if (at === null && G.serveStage === 'toss') at = ST.T() - t0; }); return at; };
+    const firm = toss(900), mild = toss(400), still = toss(240); assert(firm < 1.2 && mild > 4 && mild < 6 && still === null, `토스: 휘두르면 바로 · 살살만 휘두르는 사람도 4초 지나면 던져짐 · 손만 움직이면 안 던짐 (${[firm, mild, still].map(v => v === null ? '안 던짐' : v.toFixed(1) + '초').join(' · ')})`);
+    assert(serves.every(ok), `서브: 라켓을 머리 뒤로 넘겼다가 쳐도 · 짧게 쳐도 · 살살 쳐도 내려친 순간에 맞음 (${tell(serves)})`);
+    assert(smashes.every(ok), `머리 위 공도 라켓을 넘겼다가 내려친 순간에 맞음 (${tell(smashes)})`);
+    J.on('swing', was); S.latencyMs = keep; ST.toMenu(); ST.settings.mode = '2p'; ST.startMatch();
+  }
   J.list.splice(J.list.indexOf(jc), 1); step(0.1);
   assert(!p1.live, '조이콘이 빠지면 원래 스윙 동작으로');
   ST.toMenu();

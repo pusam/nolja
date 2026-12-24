@@ -149,5 +149,20 @@ for (const kind of ['R', 'L']) {
   J.sample = real;
 }
 
+// 9) 멈추지 않고 뒤로 뺐다가 바로 쳐도, 게임이 뺀 것을 넘기면(jc.cool = 0) 이어서 진짜로 친 순간과 방향을 알려 줌 · 점점 빨라지는 스윙은 가장 빠른 순간 · 살살 휘두른 건 게임이 기다릴 때(jc.soft)만
+{
+  const swings = (opt, soft, skip = true) => {   // 1.5초에 가장 빠르게 휘두름
+    const jc = newJc('R'), out = [], t0 = now, m = SIM.tennis(1, 1.5, opt); if (soft) jc.soft = soft;
+    J.on('swing', (pi, pow, t, j) => { out.push({ at: t - t0 - 1.5, side: j.lastSide, pow }); if (skip) j.cool = 0; });
+    feed(jc, m, m.end); J.on('swing', () => {}); return out;
+  };
+  const show = l => l.map(o => `${o.at.toFixed(2)}초 ${o.side}`).join(' · ') || '없음', hit = l => l.find(o => Math.abs(o.at) < 0.03 && o.side === 'fh');
+  for (const [name, opt] of [['둥글게 돌려', { lift: 45 }], ['머리 옆까지 들었다가', { lift: 85, backV: 600 }], ['급히 뺐다가', { v: 1200, past: 50, back: 70, backV: 800 }], ['크고 느긋하게', { v: 650, back: 130, past: 90, hold: 0.3, backV: 300 }]]) {
+    const l = swings(opt); assert(hit(l), `${name} 쳐도 진짜로 친 순간과 방향을 앎 (${show(l)})`);
+  }
+  const slow = { v: 330, backV: 260, hold: 0.3 }, off = swings(slow), on = swings(slow, 0.55);
+  assert(!off.length && hit(on) && hit(on).pow === 0, `살살 휘두른 건 게임이 기다릴 때만 앎 (평소 ${show(off)} → ${show(on)})`);
+}
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 if (fail) process.exit(1);

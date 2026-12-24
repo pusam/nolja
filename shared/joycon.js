@@ -6,6 +6,7 @@
  *  - on(이름, 함수)   이벤트 받기
  *        'swingstart' (player, t초, jc) — 휘두르기 시작한 순간 바로. jc.motion = { active, angle(도) } 은 팔로스루가 끝날 때까지 계속 늘어남
  *        'swing'   (player, pow 0~1, t초, jc) — 자이로로 감지한 휘두르기. t = 가장 세게 휘두른 순간
+ *                  게임이 '이건 뒤로 뺀 것'으로 보고 넘기려면 jc.cool = 0 → 쉬지 않고 이어지는 스윙을 다시 봄 · jc.soft (0~1, 없으면 1) 문턱을 그만큼 낮춤 (휘두르기를 기다리는 동안만)
  *                  jc.lastSpin: 휘두른 방향으로 정한 스핀 (+1 올려 치기=탑스핀 · 0.15 수평=플랫 · -1 깎아 치기=슬라이스, 모르면 null)
  *                  jc.lastPath: 라켓 머리가 지나간 길의 기울기 sin값 (위 +, 아래 -)
  *                  jc.lastSide: 'fh' 포핸드(위에서 볼 때 반시계) · 'bh' 백핸드(시계) · null 머리 위로 내려치기 등 (오른손 기준)
@@ -257,13 +258,16 @@
   // 내려놓고 다른 것(패드 · 키보드, usedT = 그걸 마지막에 쓴 때)으로 하는 중인가 → 그럼 핸들·라켓·안내를 그쪽으로
   J.laid = (jc, usedT, t = now()) => (jc.quiet ? usedT > jc.lastReport : !J.inHand(jc, t) && usedT > Math.max(jc.seenT, handAt(jc)));
 
-  // 자이로 크기로 스윙 감지: 임계값을 넘으면 시작, 90ms 동안 최고값 = 세기, 최고점 시각 = 타이밍
+  // 자이로 크기로 스윙 감지: 임계값을 넘으면 시작, 90ms 동안 최고값 = 세기, 최고점 시각 = 타이밍. 그때도 점점 빨라지는 중이면 가장 빠른 순간이 지날 때까지 (길어야 0.2초)
+  //  다음 스윙은 멈칫한 뒤 · 반대쪽으로 돌 때(라켓을 둥글게 돌려 뒤로 뺐다가 바로 침) · 방금보다 훨씬 세질 때부터. 끝난 뒤 0.32초는 안 봄
+  //  게임이 '뒤로 뺀 것'으로 보고 jc.cool = 0으로 해 두면 바로 다시 보고, 60°만 다른 쪽으로 돌아도 새 스윙으로 봄 (들어 올렸다 내리며 옆으로 침)
   // imu(샘플 하나: 가속도 g · 자이로 도/초)가 있으면 휘두른 방향도 구해서 jc.lastSpin·lastPath에 두고, 자세(jc.q)도 갱신
+  //  jc.soft (0~1): 게임이 '지금 휘두를 때'라고 알려 주면 문턱이 그만큼 낮아짐 (살살 휘둘러도 앎. 세기는 0)
   // 문턱값은 예전 눈금(0.061도/초)에서 맞춘 420·170·1080을 실제 도/초로 바꾼 값 (느낌은 그대로)
   J.sample = function (jc, mag, t, imu) {
     if (imu) { track(jc, imu); orient(jc, imu); }
     jc.gyro = Math.max(mag, jc.gyro * 0.92);
-    const sens = J.sensitivity, on = 482 / sens, off = 195 / sens;
+    const sens = J.sensitivity, soft = jc.soft || 1, on = 482 * soft / sens, off = 195 * soft / sens;
     const m = jc.motion;
     if (m && m.active) {   // 휘두르는 동작 전체(판정 90ms를 넘어 팔로스루까지) 동안 돈 각도
       m.angle += mag * DT_IMU;
@@ -271,8 +275,9 @@
     }
     if (jc.swinging) {
       if (imu) gather(jc, imu, mag);
-      if (mag > jc.peak) { jc.peak = mag; jc.peakT = t; }
-      if (t - jc.swingStart >= 0.09) {
+      if (mag > jc.peak) { jc.peak = jc.dip = mag; jc.peakT = t; } else jc.dip = Math.min(jc.dip, mag);
+      const dur = t - jc.swingStart;
+      if (dur >= 0.09 && ((t - jc.peakT > 0.012 && mag <= jc.dip * 1.02) || dur >= 0.2 || turned(jc, 0.5))) {   // 가장 빠르거나, 같은 쪽으로 잠깐 느려졌다가 다시 빨라지는 중이면 기다림
         jc.swinging = false; jc.cool = t + 0.32;
         const pow = clamp((jc.peak * sens - 482) / 1239, 0, 1);
         const dir = swingDir(jc);
@@ -280,10 +285,10 @@
         emit('swing', jc.player, pow, jc.peakT, jc);
       }
     } else {
-      if (mag < off) jc.armed = true;
+      if (mag < off || (!jc.armed && (mag > 1.25 * jc.peak || turned(jc, jc.cool ? -0.17 : 0.5)))) jc.armed = true;
       if (jc.armed && mag > on && t > jc.cool) {
-        jc.swinging = true; jc.armed = false; jc.swingStart = t; jc.peak = mag; jc.peakT = t;
-        jc.sw = { up: 0, abs: 0, ax: 0, w: 0, vert: 0, mag: 0 };
+        jc.swinging = true; jc.armed = false; jc.swingStart = t; jc.peak = jc.dip = mag; jc.peakT = t;
+        jc.sw = { up: 0, abs: 0, ax: 0, w: 0, vert: 0, mag: 0, x: 0, y: 0, z: 0 };
         jc.motion = { active: true, angle: 0 };
         if (imu) gather(jc, imu, mag);
         emit('swingstart', jc.player, t, jc);
@@ -331,6 +336,12 @@
     sw.vert += k * (s.gx * u.x + s.gy * u.y + s.gz * u.z);   // ω · up — 위에서 볼 때 반시계(+)로 돌면 포핸드
     sw.mag += k * mag;
     sw.w += k;
+    if (jc.q) { const W = J.rateWorld(jc, TURN); sw.x += k * W.x; sw.y += k * W.y; sw.z += k * W.z; }
+  }
+  const TURN = { x: 0, y: 0, z: 0 };
+  function turned(jc, k) {   // 이번(지난) 스윙과 다른 쪽으로 도는 중 (세상 기준 회전축 사이 각도의 cos가 k보다 작음)
+    const a = jc.sw; if (!a || !jc.q) return false;
+    const W = J.rateWorld(jc, TURN); return W.x * a.x + W.y * a.y + W.z * a.z < k * Math.hypot(W.x, W.y, W.z) * Math.hypot(a.x, a.y, a.z);
   }
   function swingDir(jc) {
     const sw = jc.sw;

@@ -69,6 +69,24 @@
       return { top, face, p: [sh[0] + arm[0] * 0.65, sh[1] + arm[1] * 0.65, sh[2] + arm[2] * 0.65], zr: zr(t) };
     };
   }
-  const api = { reports, sample, bowl, GYRO, ACC };
+  // 시간표 [[초, 값] …] 사이를 부드럽게 (가운데가 가장 빠름: 1.5 × 거리 / 시간)
+  const seg = K => t => { let v = K[0][1]; for (let i = 1; i < K.length && t > K[i - 1][0]; i++) { const [a, b] = [K[i - 1], K[i]], u = Math.min(1, (t - a[0]) / (b[0] - a[0] || 1e-6)); v = a[1] + (b[1] - a[1]) * u * u * (3 - 2 * u); } return v; };
+  const deg = Math.PI / 180, aim = (az, el) => [Math.cos(el * deg) * Math.cos(az * deg), Math.cos(el * deg) * Math.sin(az * deg), Math.sin(el * deg)];
+  // 테니스: 라켓을 뒤로 뺐다가 몸 앞(0°)을 지나 휘두름. s: 1 오른쪽→왼쪽(오른손 포핸드) · -1 왼쪽→오른쪽, tc: 맞는(가장 빠른) 순간(초), v: 그때 빠르기(도/초)
+  //  back 뒤로 빼는 각도 · backV 빼는 빠르기 · hold 빼고 기다리는 시간(초) · lift 빼면서 들어 올리는 높이(도. 있으면 멈추지 않고 둥글게 이어짐) · up 조이콘이 팔뚝에서 위로 선 각도(라켓처럼 쥐면 60~80)
+  function tennis(s, tc, { v = 900, back = 100, past = 60, backV = 500, hold = 0, lift = 0, up = 0 } = {}) {
+    const D = 1.5 * (back + past) / v, t1 = tc - D / 2, t2 = tc + D / 2, Tb = 1.5 * back / backV, t0 = t1 - hold - Tb;
+    const az = seg([[0, 0], [t0, 0], [t0 + Tb, -back], [t1, -back], [t2, past], [t2 + 0.7, 0]]);
+    const el = lift ? seg([[0, 10], [t0, 10], [t0 + 0.7 * Tb, lift], [t1 + 0.22 * D, -10], [t2, 10]]) : () => 10;
+    const f = t => { const a = s * az(t), e = el(t), top = aim(a, e + up), arm = aim(a, e); return { top, face: aim(a, e + up + 90), p: [0.5 * arm[0], 0.5 * arm[1] - 0.2, 1.35 + 0.5 * arm[2]] }; };
+    return Object.assign(f, { from: t0, end: t2 + 0.7 });
+  }
+  // 서브·스매시: 라켓 끝이 앞(0°) → 위(90°) → 등 뒤(200°)로 넘어갔다가 앞으로 내려침. K = 시간표, tilt: 옆으로 기운 각도, up: 위와 같음
+  function overhead(K, { tilt = 20, up = 0 } = {}) {
+    const th = seg(K), lean = v => [v[0], v[1] * Math.cos(tilt * deg) + v[2] * Math.sin(tilt * deg), v[2] * Math.cos(tilt * deg) - v[1] * Math.sin(tilt * deg)];
+    const at = a => lean([Math.cos(a * deg), 0, Math.sin(a * deg)]);
+    return t => { const a = th(t), arm = at(a); return { top: at(a + up), face: at(a + up + 90), p: [0.45 * arm[0], 0.45 * arm[1] - 0.2, 1.4 + 0.45 * arm[2]] }; };
+  }
+  const api = { reports, sample, bowl, tennis, overhead, GYRO, ACC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.JoySim = api;
 })(typeof window !== 'undefined' ? window : globalThis);
