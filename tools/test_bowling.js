@@ -537,13 +537,17 @@ console.log('\n[7b] 조이콘 몸짓 (가짜 IMU)');
       high: s => [[s, 0], [s + 0.5, -80], [s + 1.1, -80], [s + 1.55, 100], [s + 2.4, 0]],   // R을 쥔 채 뒤로 높이 들고 0.6초 쉼
       highAuto: s => moves.high(s),   // 버튼 없이
       soft: s => [[s, 0], [s + 0.55, -45], [s + 1.25, 60], [s + 2.1, 0]],   // R을 쥐고 살살
+      nudge: s => [[s, 0], [s + 0.45, 50], [s + 1.05, -45], [s + 1.75, 60], [s + 2.6, 0]],   // 버튼 없이, 앞으로 살짝 밀었다가 살살
+      low: s => [[s, 0], [s + 0.4, 45], [s + 1.3, 45], [s + 1.7, 0], [s + 2.3, 0], [s + 2.85, -45], [s + 3.55, 60], [s + 4.4, 0]],   // 45°쯤만 들어 조준하고, 내렸다가 살살
+      peek: s => [[s, 0], [s + 0.4, 48], [s + 1.1, 48], [s + 1.5, 0], [s + 1.9, 0], [s + 2.3, 52], [s + 3, 52], [s + 3.4, 0]],   // 45°쯤 들었다 내리기만 두 번
+      softAuto: s => moves.soft(s),
       point: s => [[s - 0.7, 0], [s - 0.3, 88], [s, 88], [s + 0.7, -65], [s + 1.15, 100], [s + 2, 0]],   // 화면을 가리키며 R을 쥐고 → 뒤로 → 앞으로
     };
     const go = (kind, move, aim, twist = 0, thumb = false, keep = false, bend = 0, o = {}) => {
       const jc = keep ? JC.list[0] : mk(kind); JC.list.length = 0; JC.list.push(jc); waitAim();
       const s = aim ? 3.3 : 1.1, K = [...(aim ? up : [[0, 0]]), ...moves[move](s)], th = kf(K), n0 = G.stats.throws, zr = move === 'forward' ? s + 0.26 : move === 'normal' ? s + 0.69 : move === 'high' ? s + 1.34 : move === 'soft' ? s + 0.92 : move === 'point' ? s + 0.94 : 0, e = []; let dead = 0;
       drive(jc, SIM.bowl(th, { bend, twist: () => twist, zr: t => t > s - 0.3 && t < zr, ...o }), K[K.length - 1][0] + 0.2, t => {
-        if (thumb || (aim && t > 1.4 && t < 2) || (move === 'raise' && t > s + 0.5 && t < s + 1.35)) jc.bwStickT = BW.T();   // 스틱을 만지는 중
+        if (thumb || (o.stick && t < s - 0.15) || (aim && t > 1.4 && t < 2) || (move === 'raise' && t > s + 0.5 && t < s + 1.35)) jc.bwStickT = BW.T();   // 스틱을 만지는 중
         if (G.state === 'throw' && t > s) e.push(Math.abs(th(t) - BW.MO.th * 180 / Math.PI)); if (move === 'raise' && t > s + 0.4 && t < s + 1.4 && G.state !== 'aim') dead += 1 / 60; });
       return { thrown: G.stats.throws > n0, off: e.sort((a, b) => a - b)[Math.floor(e.length * 0.8)] || 0, dead, last: BW.MO.last };
     };
@@ -576,6 +580,23 @@ console.log('\n[7b] 조이콘 몸짓 (가짜 IMU)');
     // 손바닥을 앞이나 뒤로 돌려 쥐면(손목은 35~45° 꺾임) 늘어뜨린 조이콘이 옆을 가리켜서 옆을 앞으로 알았음: 첫 공이 안 나가고, 살살 굴리면 끝까지 안 나갔음
     const palm = [['R', 40, -90], ['R', 40, 90], ['L', 45, -70], ['R', 35, 70]].map(([k, bend, tw]) => { startGame([{ cpu: -1 }], 10); return [false, true].map(keep => { const r = go(k, 'soft', false, tw, false, keep, bend); return r.thrown && r.last.pow > 0.2 && r.last.spin === 0; }); });
     assert(palm.flat().every(Boolean), `손바닥을 돌려 쥐고 R로 살살 굴려도 첫 공부터 똑바로 나감 (${palm.flat().map(v => (v ? 'O' : 'X')).join('')})`);
+    // 버튼 없이 살살(뒤로 45°쯤): 쥔 방법을 배울 만큼 빠르지 않아서 끝까지 안 나가곤 했음 (앞으로 살짝 밀었다가 빼거나, 45°쯤만 들어 조준하는 사람도)
+    const hold = [['R', 35, 0], ['L', 50, 70], ['R', 20, -90], ['L', 0, 0, { grip: 'hammer' }], ['R', 0, 60, { grip: 'hammer' }]], OX = a => a.map(r => r.map(v => (v ? 'O' : 'X')).join('')).join(' ');
+    const twice = (move, o) => hold.map(([k, bend, tw, g]) => { startGame([{ cpu: -1 }], 10); return [false, true].map(keep => { const r = go(k, move, false, tw, false, keep, bend, { ...g, ...o }); return r.thrown && r.last.pow > 0.15 && r.last.pow < 0.5 && Math.abs(r.last.dAng) < 0.3; }); });
+    const gentle = twice('softAuto'), nudged = twice('nudge'), lowAim = twice('low'), thumbed = twice('softAuto', { stick: true });
+    assert(gentle.flat().every(Boolean), `버튼 없이 살살 굴려도 어떻게 쥐었든 첫 공부터 똑바로 나감 (${OX(gentle)})`);
+    assert(nudged.flat().every(Boolean) && lowAim.flat().every(Boolean), `앞으로 살짝 밀었다가 빼도(${OX(nudged)}), 45°쯤만 들어 조준하고 내렸다가 굴려도(${OX(lowAim)})`);
+    assert(thumbed.flat().every(Boolean), `팔을 내린 채 스틱으로 조준하다가 바로 굴려도 (${OX(thumbed)})`);
+    const peeked = hold.map(([k, bend, tw, g]) => { startGame([{ cpu: -1 }], 10); return [false, true].map(keep => go(k, 'peek', false, tw, false, keep, bend, g).thrown); });
+    assert(!peeked.flat().some(Boolean), `45°쯤 들었다 내렸다 하는 것만으로는 안 나감 (${peeked.map(r => r.map(v => (v ? '굴러감' : '-')).join('')).join(' ')})`);
+    // 손목이 조금 흔들려도 똑바로: 놓는 한순간만 보면 흔들린 만큼 옆으로 갔음 (1.5°면 도랑)
+    startGame([{ cpu: -1 }], 10);
+    const wob = [0, 1, 2, 3].map(i => go('R', i % 2 ? 'softAuto' : 'soft', false, 0, false, i > 0, 35, { twist: t => 9 * Math.sin(8 * t + i) })).slice(1);
+    assert(wob.every(r => r.thrown && Math.abs(r.last.dAng) < 0.15), `손목이 ±9° 흔들려도 똑바로 감 (방향 ${wob.map(r => r.last.dAng.toFixed(2) + '°').join(' ')})`);
+    // 조이콘 하나를 둘이 돌려 쥐기: 한 사람은 리모컨처럼, 한 사람은 망치 쥐듯. 사람마다 배운 걸 따로 기억
+    startGame([{ cpu: -1 }, { cpu: -1 }], 10);
+    const turns = Array.from({ length: 8 }, (_, i) => { waitAim(); const p = BW.cur().slot; return [p, go('R', 'softAuto', false, 0, false, i > 0, p ? 0 : 40, p ? { grip: 'hammer' } : {}).thrown]; });
+    assert(turns.every(r => r[1]) && new Set(turns.map(r => r[0])).size === 2, `조이콘 하나를 둘이 서로 다르게 쥐고 돌려 써도 다 굴러감 (${turns.map(r => `P${r[0] + 1}${r[1] ? 'O' : 'X'}`).join(' ')})`);
     JC.list.length = 0; JC.list.push(...old); startGame([{ cpu: -1 }], 10); waitAim();
   }
   {   // R을 누른 채 조이콘이 끊기면 바로 다시 조준 (예전엔 10초 동안 아무것도 안 됨)

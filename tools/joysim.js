@@ -1,7 +1,8 @@
 // 가짜 조이콘: 몸짓(시간 → 조이콘 자세·손 위치)을 받아 진짜 조이콘이 보낼 0x30 입력 리포트를 만듦 (시험·화면 확인용)
 //  motion(t) → { top: [x,y,z] 어깨 버튼 쪽 끝이 가리키는 방향, face: [x,y,z] 버튼 면이 보는 방향,
 //                p: [x,y,z] 손 위치(m), zr: 트리거(ZR·ZL)를 누르고 있나 }   세상: x 앞 · y 왼쪽 · z 위
-//  reports(motion, dur, { kind: 'R' | 'L', bias: [x,y,z] 자이로 영점 어긋남(눈금) }) → DataView 배열 (리포트 하나 = 0.015초, 샘플 3개)
+//  reports(motion, dur, { kind: 'R' | 'L', bias: [x,y,z] 자이로 영점 어긋남(눈금), clock: { n } 첫 바이트에 적는 조이콘 시계 (리포트마다 3씩. 안 주면 늘 0) })
+//    → DataView 배열 (리포트 하나 = 0.015초, 샘플 3개)
 //  가속도 = 손의 가속도/9.8 + 위(중력 반대), 자이로 = 몸체 기준 회전 속도. ±8g · ±2293도/초에서 잘림
 (function (root) {
   'use strict';
@@ -30,6 +31,7 @@
     const kind = opt.kind || 'R', bias = opt.bias || [0, 0, 0], out = [];
     for (let t = 0; t + 0.015 <= dur + 1e-9; t += 0.015) {
       const dv = new DataView(new ArrayBuffer(48));
+      if (opt.clock) dv.setUint8(0, (opt.clock.n = (opt.clock.n + 3) & 255));
       dv.setUint8(1, 0x80);
       dv.setUint8(5, 0x00); dv.setUint8(6, 0x08); dv.setUint8(7, 0x80);    // 두 스틱 가운데 (2048, 2048)
       dv.setUint8(8, 0x00); dv.setUint8(9, 0x08); dv.setUint8(10, 0x80);

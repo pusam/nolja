@@ -17,7 +17,7 @@ const R = Math.PI / 180;
 const newJc = kind => ({ player: 0, gyro: 0, armed: true, swinging: false, swingStart: 0, peak: 0, peakT: 0, cool: 0, prevBtn: 0, simple: 0, lastReport: 0, lastPow: 0, lastSwingT: -9, ok: true, device: {}, kind });
 function feed(jc, motion, dur, opt = {}, each) {
   const reps = SIM.reports(motion, dur, Object.assign({ kind: jc.kind }, opt));
-  reps.forEach((dv, i) => { now += 0.015; J.report(jc, { reportId: 0x30, data: dv }); if (each) each((i + 1) * 0.015, jc); });
+  reps.forEach((dv, i) => { now += 0.015; if (opt.lose && opt.lose(i)) return; J.report(jc, { reportId: 0x30, data: dv }); if (each) each((i + 1) * 0.015, jc); });   // lose(i): i번째 신호가 무선에서 빠짐
 }
 // 팔 각도: 어깨→손(세상)을 앞 방향 기준으로 (0 아래 · + 앞 · - 뒤)
 const armDeg = (jc, h = [1, 0]) => { const A = J.armWorld(jc, {}); return Math.atan2(A.x * h[0] + A.y * h[1], -A.z) / R; };
@@ -111,6 +111,42 @@ for (const kind of ['R', 'L']) {
   assert(down === J.BTN.SHOULDER && jc.hold === 0 && jc.tap === J.BTN.SHOULDER, 'R을 눌렀다 바로 떼도 누른 것이 남음');
   jc.tap = 0; say(0x80); say(0x80); jc.tap = 0; say(0x80);
   assert(jc.hold === J.BTN.TRIGGER && jc.tap === 0, '누르고 있는 것은 새로 누른 것으로 안 침');
+}
+
+// 7) 살살 움직여도 팔이 뻗은 쪽을 배움 (볼링만: J.slowGrip). 손목만 까딱이거나 걸음을 옮기는 건 팔로 안 봄
+{
+  J.slowGrip = true;
+  const down = jc => Math.acos(Math.max(-1, Math.min(1, -J.armWorld(jc, {}).z))) / R, seg = K => t => { let i = 1; while (i < K.length - 1 && t > K[i][0]) i++; const [a, b] = [K[i - 1], K[i]]; return a[1] + (b[1] - a[1]) * smooth((t - a[0]) / (b[0] - a[0])); };
+  const grips = [['R', { bend: 35 }], ['L', { bend: 50, twist: () => 70 }], ['R', { grip: 'hammer' }], ['L', { grip: 'hammer', twist: () => -60 }]];
+  const err = (K, end) => grips.map(([kind, o]) => { const jc = newJc(kind), th = seg(K); feed(jc, SIM.bowl(th, o), end); return jc.grip.to ? Math.abs(down(jc) - Math.abs(th(end))) : 99; });
+  const up = err([[0, 0], [0.8, 0], [1.3, 45], [1.8, 45]], 1.7), soft = err([[0, 0], [0.8, 0], [1.35, -45], [2.05, 60], [2.5, 60]], 2.4);
+  assert(up.every(e => e < 6), `팔을 45°까지 한 번 들기만 해도 어떻게 쥐었든 팔이 뻗은 쪽을 앎 (팔 각도 오차 ${up.map(e => e.toFixed(1) + '°').join(' ')})`);
+  assert(soft.every(e => e < 6), `4rad/s를 못 넘기는 살살 굴리기로도 (오차 ${soft.map(e => e.toFixed(1) + '°').join(' ')})`);
+  const hand = (turn, move) => t => { const a = turn(t) * R, x = move(t); return { top: [Math.cos(a), 0, Math.sin(a)], face: [-Math.sin(a), 0, Math.cos(a)], p: [x + 0.07 * Math.cos(a), 0, 1 + 0.07 * Math.sin(a)] }; };   // 손목(주먹 가운데에서 7cm)만 도는 손
+  const wrist = newJc('R'); feed(wrist, hand(seg([[0, 0], [0.5, 0], [0.8, 50], [1.2, -40], [1.6, 30], [2, 0]]), () => 1), 1.55);
+  const wr = J.pivot(wrist); feed(wrist, hand(() => 0, () => 1), 0.5);
+  assert(wr && wr.r < 0.12 && !wrist.grip.to, `손목만 까딱이면 도는 중심이 손목이라(${wr ? (wr.r * 100).toFixed(0) : '-'}cm) 팔로 안 봄`);
+  const step = newJc('R'); feed(step, hand(seg([[0, 0], [0.5, 0], [0.9, 25], [1.3, 0]]), seg([[0, 0], [0.4, 0], [0.9, 0.6], [1.4, 0.6]])), 1.8);
+  assert(!step.grip.to, '손을 까딱이며 걸음을 옮겨도 팔로 안 봄');
+  J.slowGrip = false;
+  const off = newJc('R'); feed(off, SIM.bowl(seg([[0, 0], [0.8, 0], [1.3, 45], [1.8, 45]]), { bend: 35 }), 1.7);
+  assert(!off.grip.to, '다른 게임에서는 예전처럼 크게 휘둘러야 배움');
+}
+
+// 8) 무선에서 신호가 빠져도 팔이 안 틀어짐: 조이콘 시계가 두세 배로 뛰면 그만큼 앞뒤 값을 이어 채움. 시계가 멈춘 조이콘(정품이 아닌 것)은 건드리지 않음
+{
+  const th = t => t < 0.9 ? 80 : t < 1.5 ? 80 - 155 * smooth((t - 0.9) / 0.6) : t < 1.95 ? -75 + 185 * smooth((t - 1.5) / 0.45) : 110;
+  const lose = i => i > 55 && (i % 9 === 0 || (i >= 112 && i < 115));   // 아홉에 하나 + 앞으로 휘두르는 가운데 셋 잇달아
+  const real = J.sample; let n = 0; J.sample = (...a) => { n++; real(...a); };
+  const go = clock => { const jc = newJc('R'); let worst = 0, h = null; n = 0;
+    feed(jc, SIM.bowl(th), 2.1, { clock, lose }, (t, j) => { if (t < 0.5) return; if (!h) { const A = J.armWorld(j, {}), k = Math.hypot(A.x, A.y); h = [A.x / k, A.y / k]; } worst = Math.max(worst, Math.abs(armDeg(j, h) - th(t))); });
+    return { worst, n }; };
+  const a = go({ n: 250 }), b = go(null), sent = Math.floor(2.1 / 0.015 + 1e-6), got = Array.from({ length: sent }, (_, i) => i).filter(i => !lose(i)).length;
+  assert(a.worst < 6 && a.n === sent * 3, `신호가 ${sent - got}개 빠져도 휘두르는 내내 팔 각도 오차 ${a.worst.toFixed(1)}° (6° 안. 안 메우면 ${b.worst.toFixed(0)}°)`);
+  assert(b.n === got * 3, '시계가 멈춘 조이콘은 온 신호만 그대로 씀');
+  let k = 7; const wild = { get n() { return k; }, set n(v) { k = (k * 73 + 41) & 255; } }; go(wild);
+  assert(n === got * 3, `시계가 제멋대로인 조이콘도 그대로 (${n}개)`);
+  J.sample = real;
 }
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);

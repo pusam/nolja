@@ -208,7 +208,8 @@
     const id = ev.reportId, d = ev.data;
     if (id === 0x3f) { if ((jc.simple++ % 30) === 0) init(jc); return; }   // 단순 모드면 다시 설정
     if (id !== 0x30 || d.byteLength < 48) return;
-    jc.lastReport = now();
+    const t = now(), lost = missed(jc, d.getUint8(0), t - jc.lastReport);
+    jc.lastReport = t;
     if (jc.quiet) { jc.quiet = false; emit('change'); emit('found', jc); }
     battery(jc, d.getUint8(1) >> 4);
     const b2 = d.getUint8(2), b3 = d.getUint8(3), b4 = d.getUint8(4);
@@ -222,16 +223,28 @@
     const so = jc.kind === 'R' ? 8 : 5;   // 스틱 12비트 두 개: 왼쪽 스틱(조이콘 L) 5~7바이트, 오른쪽 스틱(조이콘 R) 8~10바이트. 가운데 약 2048
     jc.stick = { x: d.getUint8(so) | ((d.getUint8(so + 1) & 0x0f) << 8), y: (d.getUint8(so + 1) >> 4) | (d.getUint8(so + 2) << 4) };
     if (pressed && !navTook(jc, pressed)) emit('buttons', jc.player, pressed, jc);
-    const t = now();
     for (let k = 0; k < 3; k++) {
       const o = 12 + k * 12;
       const s = { ax: d.getInt16(o, true) * ACC, ay: d.getInt16(o + 2, true) * ACC, az: d.getInt16(o + 4, true) * ACC,   // g
         gx: d.getInt16(o + 6, true) * GYRO, gy: d.getInt16(o + 8, true) * GYRO, gz: d.getInt16(o + 10, true) * GYRO };    // 도/초
-      if (k === 2) { jc.accel = { x: s.ax, y: s.ay, z: s.az }; jc.gyroDps = { x: s.gx, y: s.gy, z: s.gz }; }
+      if (!k && jc.last) for (let i = 1, n = lost * 3; i <= n; i++) {
+        const m = {}; for (const c in s) m[c] = jc.last[c] + (s[c] - jc.last[c]) * i / (n + 1);
+        J.sample(jc, Math.hypot(m.gx, m.gy, m.gz), t - (3 + n - i) * 0.005, m);
+      }
+      if (k === 2) { jc.last = s; jc.accel = { x: s.ax, y: s.ay, z: s.az }; jc.gyroDps = { x: s.gx, y: s.gy, z: s.gz }; }
       J.sample(jc, Math.hypot(s.gx, s.gy, s.gz), t - (2 - k) * 0.005, s);
     }
     feelHand(jc, t);
   };
+  // 무선에서 빠진 신호 세기: 리포트 첫 바이트는 조이콘이 세는 시계 (신호 하나에 보통 3씩. 정품이 아니면 멈춰 있기도 해서, 늘 같은 만큼 느는 걸 보고 나서야 믿음)
+  //  갑자기 두세 배로 늘었으면 그 사이 것이 빠진 것 → 위에서 앞뒤 값을 이어 채움. 그냥 두면 휘두르는 중에 빠진 만큼(하나에 5~10°) 팔이 덜 돈 줄 알아서, 굴린 공이 안 나가거나 라켓이 틀어짐
+  function missed(jc, tick, since) {   // since = 바로 앞 신호가 온 지 몇 초
+    const by = jc.tickBy, d = jc.tick === undefined ? 0 : (tick - jc.tick) & 255, k = by ? d / by : 0, n = Math.round(k) - 1; jc.tick = tick;
+    if (k > 0.6 && k < 1.5) { jc.tickBy += (d - by) * 0.05; jc.tickOk = Math.min(60, jc.tickOk + 1); return 0; }
+    if (jc.tickOk >= 30 && n >= 1 && n <= 12 && since < 1 && n * 0.015 < since + 0.15) { jc.tickOk -= 2; return n; }
+    if (!(--jc.tickOk > 0)) { jc.tickBy = d; jc.tickOk = 0; }
+    return 0;
+  }
 
   // 손에 든 조이콘인가: 사람 손은 늘 조금씩 떨려서, 3초 넘게 전혀 안 움직이면 어딘가에 내려놓은 것으로 봄
   function feelHand(jc, t) {
@@ -377,6 +390,7 @@
       norm4(q);
     }
     learnGrip(jc, s, wn, vx, vy, vz);
+    if (J.slowGrip) learnSlow(jc, s, wn, vx, vy, vz);
   }
   // 쥔 방법: 크게 휘두르는 동안 (가속도 − 중력) ≈ −ω²·(어깨→손). 4rad/s 넘게 돌 때 모아서 어깨→손 방향을 구함
   //  처음 한 번은 바로 따르고 그 뒤로는 조금씩 맞춤 (리모컨처럼 쥐어도 손목이 20~40° 꺾여 있음). 40° 넘게 다른 결과는 두 번 잇달아 비슷하게 나와야 바꿈
@@ -388,15 +402,49 @@
     if (wn > 4) { g.x -= (s.ax - vx) * 9.8; g.y -= (s.ay - vy) * 9.8; g.z -= (s.az - vz) * 9.8; g.w += wn * wn; g.n++; return; }
     if (wn > 2 || !g.n) return;
     const enough = g.n >= 24, r = enough ? Math.hypot(g.x, g.y, g.z) / g.w : 0;   // 어깨→손 거리 (m)
-    if (enough && r > 0.22) {
-      const c = { x: g.x / g.w / r, y: g.y / g.w / r, z: g.z / g.w / r };
-      if (!g.to || near(c, g.to, 0.77)) { g.to = g.to ? blend(g.to, c, 0.4) : c; g.odd = null; }
-      else if (g.odd && near(c, g.odd, 0.87)) { g.to = blend(c, g.odd, 0.5); g.odd = null; }
-      else g.odd = c;
-      if (g.to.x < -0.5) jc.tip = -1; else if (g.to.x > 0) jc.tip = 1;
-    }
+    if (enough && r > 0.22) takeArm(jc, { x: g.x / g.w / r, y: g.y / g.w / r, z: g.z / g.w / r }, 0.4);
     g.x = g.y = g.z = g.w = 0; g.n = 0;
   }
+  function takeArm(jc, c, k) {   // c = 이번에 본 어깨→손, k = 믿는 정도
+    const g = jc.grip;
+    if (!g.to || near(c, g.to, 0.77)) { g.to = g.to ? blend(g.to, c, k) : c; g.odd = null; }
+    else if (g.odd && near(c, g.odd, 0.87)) { g.to = blend(c, g.odd, 0.5); g.odd = null; }
+    else g.odd = c;
+    if (g.to.x < -0.5) jc.tip = -1; else if (g.to.x > 0) jc.tip = 1;
+  }
+  // 살살 움직여도 배움 (볼링만: J.slowGrip): 움직이는 동안 (가속도 − 중력) = α×r + ω×(ω×r) 에 가장 잘 맞는 r(도는 중심 → 손, 몸체 기준)을 최소제곱으로 구함
+  //  4rad/s를 못 넘기는 살살 굴리기로도, 조준하려고 팔을 드는 것만으로도 팔이 뻗은 쪽을 앎. 손목만 까딱이면 r이 10cm도 안 되고, 걸음을 옮기면 잘 안 맞아서(fit) 안 씀
+  function learnSlow(jc, s, wn, vx, vy, vz) {
+    const g = jc.grip, m = g.m || (g.m = { S: [0, 0, 0, 0, 0, 0], b: [0, 0, 0], e: 0, n: 0, p: null, q: null, on: false, rest: 0 }), w = jc.w, S = m.S, b = m.b;
+    const p = m.p, q = m.q; m.p = q; m.q = { x: w.x, y: w.y, z: w.z, ax: (s.ax - vx) * 9.8, ay: (s.ay - vy) * 9.8, az: (s.az - vz) * 9.8 };
+    if (!p) return;
+    m.rest = wn < 0.5 ? m.rest + 1 : 0;
+    if (m.rest === 30 && !m.on) { S.fill(0); b.fill(0); m.e = m.n = 0; }   // 0.15초 멈췄으면 다음 움직임은 새로
+    if (wn > 0.6 && Math.max(Math.abs(s.ax), Math.abs(s.ay), Math.abs(s.az)) < 7.5) {
+      const X = (w.x - p.x) * 100, Y = (w.y - p.y) * 100, Z = (w.z - p.z) * 100, W = q.x * q.x + q.y * q.y + q.z * q.z;   // 가운데 샘플의 각가속도 (앞뒤 5ms)
+      const M = [q.x * q.x - W, q.x * q.y - Z, q.x * q.z + Y, q.x * q.y + Z, q.y * q.y - W, q.y * q.z - X, q.x * q.z - Y, q.y * q.z + X, q.z * q.z - W], k = 0.997;
+      const c = (i, j) => M[i] * M[j] + M[i + 3] * M[j + 3] + M[i + 6] * M[j + 6], d = i => M[i] * q.ax + M[i + 3] * q.ay + M[i + 6] * q.az;
+      S[0] = S[0] * k + c(0, 0); S[1] = S[1] * k + c(0, 1); S[2] = S[2] * k + c(0, 2); S[3] = S[3] * k + c(1, 1); S[4] = S[4] * k + c(1, 2); S[5] = S[5] * k + c(2, 2);
+      b[0] = b[0] * k + d(0); b[1] = b[1] * k + d(1); b[2] = b[2] * k + d(2); m.e = m.e * k + q.ax * q.ax + q.ay * q.ay + q.az * q.az; m.n = m.n * k + 1;
+    }
+    if (wn > 1) m.on = true;
+    if (!m.on || wn > 0.7) return;
+    m.on = false;   // 한 번 움직이고 멎음 (또는 되돌아오는 순간)
+    const R = J.pivot(jc);
+    if (!R || R.r > 0.15) g.moved = true;   // 손목만 까딱인 게 아니라 팔이 움직였음
+    if (!R || R.n < 30 || R.r < 0.2 || R.r > 1.3 || R.fit < 0.9) return;
+    const was = g.to; takeArm(jc, { x: R.x, y: R.y, z: R.z }, R.fit > 0.985 ? 0.7 : R.fit > 0.95 ? 0.4 : 0.2);
+    if (!was || !near(jc.arm, g.to, 0.9)) jc.arm = { ...g.to };   // 처음 배웠거나 고쳐 쥐었으면 바로 (따라가는 0.2초 동안 엉뚱한 각도가 나와서 공이 나가거나 때를 놓침)
+  }
+  // 지금 움직임이 어디를 중심으로 도나: { x, y, z 중심 → 손 (몸체 기준, 길이 1), r 거리(m), fit 맞는 정도(1 = 딱 맞음), n 모은 샘플 }. 팔은 r 0.25~0.7, 손목만 까딱이면 0.1 아래
+  J.pivot = function (jc) {
+    const m = jc.grip && jc.grip.m; if (!m || m.n < 12) return null;
+    const S = m.S, b = m.b, L = 0.02 * (S[0] + S[3] + S[5]) / 3, A = S[0] + L, B = S[1], C = S[2], D = S[3] + L, E = S[4], F = S[5] + L, c0 = D * F - E * E, c1 = C * E - B * F, c2 = B * E - C * D, det = A * c0 + B * c1 + C * c2;
+    if (!(det > 1e-9)) return null;
+    const x = (b[0] * c0 + b[1] * c1 + b[2] * c2) / det, y = (b[0] * c1 + b[1] * (A * F - C * C) + b[2] * (B * C - A * E)) / det, z = (b[0] * c2 + b[1] * (B * C - A * E) + b[2] * (A * D - B * B)) / det;
+    const r = Math.hypot(x, y, z), sr = x * (S[0] * x + S[1] * y + S[2] * z) + y * (S[1] * x + S[3] * y + S[4] * z) + z * (S[2] * x + S[4] * y + S[5] * z), fit = (2 * (b[0] * x + b[1] * y + b[2] * z) - sr) / m.e;
+    return { x: x / r, y: y / r, z: z / r, r, fit, n: m.n };
+  };
   function norm4(q) { const n = Math.hypot(q[0], q[1], q[2], q[3]) || 1; q[0] /= n; q[1] /= n; q[2] /= n; q[3] /= n; }
   // 몸체 벡터 → 세상 (z = 위)
   J.toWorld = function (jc, v, out = {}) {
