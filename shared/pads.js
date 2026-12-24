@@ -3,7 +3,7 @@
  *
  *  live()          지금 쓸 수 있는 패드들. 하나 = { index 열쇠, id, name, player 지금 선수(0·1), seat 2인일 때 자리,
  *                  mapping 'standard', axes [x, y] (아래가 +), buttons[17] { pressed, value }, known 버튼 자리를 아는 패드인가,
- *                  joy 가로로 쥔 조이콘 하나인가, half 나눈 조이콘이면 'L'·'R', tag 끊겼다 다시 붙어도 같은 이름표, raw 원래 Gamepad }
+ *                  drift 스틱이 쏠린 만큼 (0~0.6, axes에서는 이미 뺐음), joy 가로로 쥔 조이콘 하나인가, half 나눈 조이콘이면 'L'·'R', tag 끊겼다 다시 붙어도 같은 이름표, raw 원래 Gamepad }
  *  frame()         게임이 장면마다 한 번 부르는 live(): 지난 장면 뒤로 눌렀다 뗀 버튼도 이번 한 장면은 누른 것으로 · buttons[i].ago 누른 지 몇 초 됐나 (새로 누른 것만)
  *    buttons 순서는 모든 패드에서 같음: 0 A(확인) · 1 B(뒤로) · 2 X · 3 Y · 4 LB · 5 RB · 6 LT · 7 RT · 8 선택 · 9 시작 · 10·11 스틱 누르기 · 12~15 방향키 ↑↓←→ · 16 홈
  *    - 닌텐도 패드는 A·B, X·Y 자리가 엑스박스와 반대라서 버튼에 적힌 글자대로 바꿈
@@ -97,8 +97,8 @@
       if (byCross && map.stick && !x && !y) { x = num(axes[0]); y = num(axes[1]); }
       return { x, y, b, known: true };
     }
-    if (std) {   // 오른쪽 스틱으로도 (더 많이 민 쪽)
-      const rx = num(axes[2]), ry = num(axes[3]);
+    if (std) {   // 오른쪽 스틱으로도 (더 많이 민 쪽). 쏠림은 스틱마다 따로 뺌: 안 만지는 오른쪽 스틱이 쏠려 있어도 카트가 옆으로 안 가게
+      [x, y] = unbend(String(gp.index), x, y); const [rx, ry] = unbend(String(gp.index), num(axes[2]), num(axes[3]), 'r');
       if (Math.hypot(rx, ry) > Math.hypot(x, y) + 0.1) { x = rx; y = ry; }
     } else {
       const h = hat(axes);
@@ -108,6 +108,10 @@
     if (isNintendo(gp.id)) b = [b[1], b[0], b[3], b[2], ...b.slice(4)];
     return { x, y, b, known: std };
   }
+  // 닳아서 쏠린 스틱 바로잡기 (joycon.js settle). 열쇠 → 스틱마다의 기억
+  const rests = {};
+  function unbend(key, x, y, which = 'l') { const m = rests[key] || (rests[key] = {}), f = J().settle; return f ? f(m[which] || (m[which] = {}), x, y, clock()) : [x, y]; }
+  const bentBy = key => { const m = rests[key] || {}; return Math.max((m.l && m.l.off) || 0, (m.r && m.r.off) || 0); };
   // 합쳐진 조이콘("Joy-Con L+R")을 가로로 쥔 하나로: 스틱이 왼쪽, 레일이 위 → 스틱·버튼 자리도 90° 돎 (joycon.js의 가로 쥐기와 같은 자리)
   function halfOf(gp, side) {
     const raw = gp.buttons || [], a = gp.axes || [], at = i => { const b = raw[i]; return b ? { pressed: !!b.pressed || num(b.value) > 0.5, value: Math.max(num(b.value), b.pressed ? 1 : 0) } : off(); };
@@ -176,7 +180,8 @@
         for (const side of ['L', 'R']) out.push(Object.assign(halfOf(gp, side), { index: gp.index + side, name: `조이콘 (${side})`, half: side, joy: true, raw: gp }));
       } else out.push(Object.assign(shape(gp), { index: String(gp.index), name: P.nameOf(gp.id), half: '', joy: /^[LR]$/.test(kindOf(gp.id)), raw: gp }));
     }
-    for (const m of [seats, tags, woke, touched, seen, taps, ids, usedAt, pushed]) for (const k in m) if (!out.some(p => p.index === k && ids[k] === p.raw.id)) delete m[k];
+    for (const p of out) { if (p.half || p.raw.mapping !== 'standard' || mapOf(p.raw)) [p.x, p.y] = unbend(p.index, p.x, p.y); p.drift = bentBy(p.index); }
+    for (const m of [seats, tags, woke, touched, seen, taps, ids, usedAt, pushed, rests]) for (const k in m) if (!out.some(p => p.index === k && ids[k] === p.raw.id)) delete m[k];
     for (const p of out) { ids[p.index] = p.raw.id; if (!(p.index in usedAt)) usedAt[p.index] = clock() - 0.001; if (!touched[p.index] && (p.b.some(b => b.pressed) || Math.hypot(p.x, p.y) > 0.5)) { touched[p.index] = ++touches; usedAt[p.index] = clock(); } }
     if (swapped === null) swapped = !!j.swapped;
     if (swapped !== !!j.swapped) { swapped = !!j.swapped; for (const m of [seats, seatMemo]) for (const k in m) m[k] = 1 - m[k]; }   // 'P1 ↔ P2 바꾸기'

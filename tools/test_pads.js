@@ -280,5 +280,26 @@ console.log('\n[8] 여러 개를 켜 두었을 때: 안내는 손에 쥔 것으�
   const T = env({ ua: 'SMART-TV Tizen 9.0' }), z = T.plug(0, XB); down(z, 0); T.P.live(); down(z); T.P.live(); T.ms += 400; T.P.keyed(0); assert(kd(T.P.grip(0)) === 'pad ARB', 'TV에서는 리모컨 키가 와도 패드 그대로');
 }
 
+console.log('\n[9] 닳아서 쏠린 스틱');
+{
+  let seed = 5; const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296 - 0.5;
+  const E = env(), x = E.plug(0, XB), at = (sec, v, noise = 0.02, k = 0) => { let most = 0, p; for (let i = 0; i < sec * 60; i++) { E.ms += 1000 / 60; x.axes[k] = v + rnd() * noise; x.axes[k + 1] = rnd() * noise; [p] = E.P.live(); most = i > 2 ? Math.max(most, Math.abs(p.axes[0])) : 0; } return { p, x: p.axes[0], most }; };
+  let play = true; E.P.busy = () => play;
+  assert(Math.abs(at(6, 0.45).x - 0.45) < 0.03 && Math.abs(at(6, -0.3, 0.06).x + 0.3) < 0.05, '경기 중에 멀쩡한 스틱을 살짝만 오래 밀고 있는 건 그대로 (쏠린 게 아님)'); at(1, 0); play = false;
+  assert(Math.abs(at(0.8, 0.35).x) > 0.3 && Math.abs(at(1, 0.35).x) < 0.02 && E.P.live()[0].drift > 0.3, '메뉴에서 한자리에 1.2초 넘게 멈춰 있으면 쏠린 것으로 보고 뺌'); play = true;
+  assert(at(0.1, 1, 0).x === 1 && at(0.1, -1, 0).x === -1 && Math.abs(at(0.1, -0.5, 0).x + 0.5) < 0.01, '끝까지 밀면 끝까지 · 안 쏠린 쪽은 그대로');
+  assert(at(0.5, 0.2).most < 0.02 && at(0.1, -1).p && at(0.5, 0.33, 0.1).most < 0.06, '뗄 때마다 조금 다른 자리에 멈추고 떨려도 가운데');
+  at(0.1, 1); const more = at(1, 0.46); assert(Math.abs(more.x) < 0.02 && more.most < 0.2, '경기 중에 조금 더 밀린 자리에 멈춰도 곧 가운데');
+  at(0.1, 1); assert(at(0.1, 0.9, 0).x > 0.75, '쏠린 쪽으로도 세게 밀면 세게');
+  for (let i = 0; i < 7; i++) { at(0.1, i % 2 ? 1 : -1); at(0.4, 0); } assert(Math.abs(at(0.1, 0.3, 0).x - 0.3) < 0.01 && !E.P.live()[0].drift, '여러 번 내리 가운데로 잘 돌아오면 잊음 (잠깐 기대고 있던 걸 쏠림으로 알았어도 풀림)');
+  play = false; assert(Math.abs(at(4, 0.8).x - 0.8) < 0.03, '메뉴에서 세게 밀고 있는 건 그대로 (긴 목록을 넘기는 중)'); at(1, 0);
+  at(2, 0.4, 0.02, 2); play = true; assert(at(0.5, 0.4, 0.02, 2).most < 0.02, '안 만지는 오른쪽 스틱이 쏠려 있어도 가운데'); x.axes[0] = -0.6; E.ms += 16; assert(Math.abs(E.P.live()[0].axes[0] + 0.6) < 0.01, '그때도 왼쪽 스틱은 그대로');
+  // 둘이 나눠 쥔 조이콘(한 패드로 보임): 쏠린 쪽만
+  const F = env(), q = F.plug(0, PAIR); for (let i = 0; i < 120; i++) { F.ms += 1000 / 60; q.axes = [0, -0.4, 0.5, 0]; F.P.live(); } q.axes = [0, -0.4, 0.5, -1]; F.ms += 16; const [L, R] = F.P.live();
+  assert(L.half === 'L' && Math.abs(L.axes[0]) < 0.01 && L.drift > 0.3 && Math.abs(R.axes[1]) < 0.01 && R.axes[0] === 1, 'TV에 붙은 조이콘 둘도 하나씩 따로 바로잡음', [L.axes, R.axes]);
+  // 끊겼다 다른 패드가 그 번호로 오면 잊음
+  F.unplug(0); F.P.live(); const n = F.plug(0, XB); n.axes[0] = 0.3; F.ms += 16; assert(F.P.live()[0].axes[0] === 0.3, '다른 패드로 바뀌면 새로 봄');
+}
+
 console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);
 process.exitCode = fail ? 1 : 0;

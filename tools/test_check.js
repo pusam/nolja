@@ -110,6 +110,13 @@ console.log('\n[5] 조이콘');
   J.nav(0, J.BTN.B, jc); E.wait(600); assert(E.home === 1, '한 번 더 = 홈으로', E.home);
 }
 
+console.log('\n[5-2] 닳아서 쏠린 스틱');
+{
+  const E = open(), a = E.plug(0, PRO, { axes: [0.38, 0, 0, 0] }), dot = () => E.ids.pad0.kids.find(k => k.className === 'pad-body').kids[0].kids[0].style.transform; E.wait(200); E.press(a, 5); assert(/하나씩 눌러/.test(E.text('pad0')), '처음엔 버튼을 눌러 보라고');
+  E.wait(1600); assert(/밀려 있어요/.test(E.text('pad0')) && /translate\(0px/.test(dot()) && /R/.test(E.lit(0, 'did')), '쏠린 스틱은 그렇다고 알려 주고 점은 가운데로 (눌러 본 칸은 그대로 남음)', [E.text('pad0'), dot()]);
+  a.axes[0] = -1; E.wait(60); assert(/translate\(-24px/.test(dot()), '밀면 끝까지'); assert(/스틱 -1\.00,0\.00/.test((E.wait(400), E.text('code'))), '사진 줄에는 고치기 전 값', E.text('code'));
+}
+
 console.log('\n[6] 사진 줄');
 assert(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|new Image/.test(CHECK + INLINE), '화면에만 보여 주고 아무 데도 안 보냄');
 console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);

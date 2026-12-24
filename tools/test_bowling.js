@@ -839,4 +839,14 @@ console.log('\n[14] 오늘 둘의 대결');
   assert(!play('family', 3, [good, poor, poor]).length && !play('family', 1, [good]).length, '셋이 하거나 혼자 하면 안 나옴'); BW.toMenu();
 }
 
+// ---------- 15. 닳아서 쏠린 스틱 ----------
+console.log('\n[15] 손을 떼도 한쪽으로 밀려 있는 스틱');
+{
+  const P = sandbox.Nolja.pads, was = P.busy; P.busy = () => !G.demo && G.state !== 'select'; JC.list.length = 0; Object.assign(BW.settings, { mode: 'family', count: 1 });
+  const bent = { index: 0, connected: true, id: 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', mapping: 'standard', axes: [0.45, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+  BW.toMenu(); pads = [bent]; run(2, null, false); startGame([{}], 3); runUntil(() => G.state === 'aim', 10, false); const me = G.players[G.cur], x0 = me.x, a0 = me.ang; run(3, null, false); const still = [me.x - x0, me.ang - a0];
+  assert(still.every(v => Math.abs(v) < 1e-6), `스틱이 0.45 쏠린 패드도 조준이 저절로 안 흘러감 (3초에 자리 ${still[0].toFixed(3)} · 방향 ${still[1].toFixed(3)})`);
+  bent.axes[0] = -1; run(0.5, null, false); assert(me.x < x0 - 0.05, `밀면 움직임 (${(me.x - x0).toFixed(3)}m)`); bent.axes[0] = 0.45; pads = []; P.busy = was; BW.toMenu();
+}
+
 console.log('\n' + (process.exitCode ? '실패한 검사가 있어요' : '모두 통과'));

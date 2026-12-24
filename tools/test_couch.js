@@ -105,6 +105,7 @@ console.log('\n[3] 스틱 → 한 칸씩');
   assert(C.tickDir(s, 0.8, 0, 1.2, true) === '', '밀고 있어도 바로는 안 되풀이');
   assert(C.tickDir(s, 0.8, 0, 1.45, true) === 'right' && C.tickDir(s, 0.8, 0, 1.5, true) === '' && C.tickDir(s, 0.8, 0, 1.62, true) === 'right', '오래 밀면 되풀이');
   assert(C.tickDir(s, 0.45, 0, 1.63, true) === '' && s.dir === 'right', '놓는 중간값은 그대로');
+  { const w = { dir: '', next: Infinity }; let n = 0; for (let t = 1; t < 4; t += 0.02) if (C.tickDir(w, t < 1.1 ? 0.9 : 0.5, 0, t, true)) n++; assert(n === 1 && C.tickDir(w, 0.95, 0, 4.1, true) === 'right', '닳은 스틱: 놓아도 가운데까지 안 돌아와도 한 칸만 (예전엔 끝까지 주르륵), 다시 밀면 또 한 칸'); }
   C.tickDir(s, 0, 0, 1.7, true);
   assert(C.tickDir(s, 0, -0.9, 1.8, true) === 'down' && C.tickDir(s, 0, 0, 1.9, true) === '' && C.tickDir(s, -0.9, 0.2, 2, true) === 'left', '위아래·왼쪽');
   const g = { dir: '', next: Infinity };

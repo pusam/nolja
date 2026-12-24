@@ -30,7 +30,7 @@
   const N = window.Nolja = window.Nolja || {};
   const J = N.joycon, PADS = N.pads, VIEW = N.screen, TV = !!(PADS && PADS.tv);
   const FOCUSABLE = 'a[href], button, summary, input, select';
-  const ON = 0.55, OFF = 0.35, FIRST_REPEAT = 0.42, REPEAT = 0.16;   // 스틱: 민 것으로 칠 값 · 놓은 것으로 칠 값 · 되풀이 간격(초)
+  const ON = 0.55, OFF = 0.43, FIRST_REPEAT = 0.42, REPEAT = 0.16;   // 스틱: 민 것으로 칠 값 · 놓은 것으로 칠 값 · 되풀이 간격(초)
   const AWAKE = 600, CURSOR = 3;   // 마지막 조작 뒤 화면을 켜 둘 시간 · 커서를 숨길 때까지 (초)
   let opts = {}, layers = [], cur = null, lastLayer = null, mouse = false, soundSince = 0, soundSaid = false, hidSaid = false;
   let inputAt = 0, mouseAt = 0, lock = null, asking = false, askAgain = 0;
@@ -62,7 +62,7 @@
     const d = m < OFF ? '' : m > ON ? (ax >= ay ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'up' : 'down')) : s.dir || '';
     if (!on) { s.dir = d; s.next = Infinity; return ''; }
     if (d !== (s.dir || '')) { s.dir = d; s.next = t + FIRST_REPEAT; return d; }
-    if (d && t >= s.next) { s.next = t + REPEAT; return d; }
+    if (d && m > ON && t >= s.next) { s.next = t + REPEAT; return d; }   // 되풀이는 세게 밀고 있을 때만 (닳은 스틱은 놓아도 가운데까지 안 돌아와서 칸이 주르륵 넘어갔음)
     return '';
   };
 
@@ -79,6 +79,7 @@
     if (L) memo.set(L, el);
   }
   C.current = () => cur;
+  C.open = () => !!active();   // 메뉴·일시정지·결과·창이 떠 있나
   function folded(el) {   // 접힌 '설정' 칸 안에 있나 (접혀 있어도 크기는 남아 있음)
     const d = el.closest && el.closest('details:not([open])');
     return !!d && !(el.tagName === 'SUMMARY' && el.parentElement === d);   // 칸 제목은 고를 수 있음

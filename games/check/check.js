@@ -78,8 +78,8 @@
   const cards = [{}, {}], moved = [];   // moved: 패드 버튼이 바뀐 때들 (TV가 같은 누름을 리모컨으로도 보냈는지 견줌)
   let found = [];
   function sources() {   // 지금 잡힌 것들을 같은 모양으로: { seat, name, say, x, y, move 0~1 | null, back, keys [[글자, 눌림]] }
-    const hid = joycon.list.filter(j => j.ok).map(j => { const s = joycon.stickAxes(j); return { seat: j.player, name: j.name, id: 'hid' + j.name + j.player, back: '아래', known: true, say: '흔들어 보세요. 막대가 움직이면 몸짓도 돼요!', x: s.x, y: -s.y, move: Math.min(1, (j.gyro || 0) / 500), keys: JOY[j.kind].concat([['SL', 'SL'], ['SR', 'SR']]).map(([k, bit]) => [k, !!(j.hold & joycon.BTN[bit])]) }; });
-    const list = pads.live().map(p => ({ seat: p.player, name: p.name, id: p.index + p.id + p.player + p.known, known: p.known, back: p.joy ? '아래' : p.known && !pads.tuned(p) ? pads.btn(p, 1) : '뒤로', x: p.axes[0], y: p.axes[1], move: null,
+    const hid = joycon.list.filter(j => j.ok).map(j => { const s = joycon.stickAxes(j); return { seat: j.player, name: j.name, id: 'hid' + j.name + j.player, back: '아래', known: true, bent: !!j.rest && j.rest.off > 0.12, say: '흔들어 보세요. 막대가 움직이면 몸짓도 돼요!', x: s.x, y: -s.y, move: Math.min(1, (j.gyro || 0) / 500), keys: JOY[j.kind].concat([['SL', 'SL'], ['SR', 'SR']]).map(([k, bit]) => [k, !!(j.hold & joycon.BTN[bit])]) }; });
+    const list = pads.live().map(p => ({ seat: p.player, name: p.name, id: p.index + p.id + p.player + p.known, known: p.known, back: p.joy ? '아래' : p.known && !pads.tuned(p) ? pads.btn(p, 1) : '뒤로', x: p.axes[0], y: p.axes[1], move: null, bent: p.drift > 0.12,
       say: !p.known ? '버튼 자리를 모르는 패드예요. 다른 칸이 켜지면 게임 메뉴에서 ‘패드 버튼 맞추기’를 해 주세요.' : p.joy ? '가로로 쥐고 버튼을 눌러 보세요.' : '버튼을 하나씩 눌러 보세요. 적힌 글자와 같은 칸이 켜지면 좋아요.',
       keys: (p.joy ? [0, 1, 2, 3, 4, 5, 9] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15]).map(i => [p.joy ? SIDE[i] : pads.btn(p, i), p.buttons[i].pressed]) }));
     return hid.concat(list);
@@ -89,10 +89,11 @@
     if (c.id !== id) {
       c.id = id; c.on = []; el.textContent = ''; el.className = `pad-card${seat ? ' two' : ''}${src ? ' on' : ''}`;
       const top = add(el, 'div', 'pad-top'); add(top, 'span', 'seat', 'P' + (seat + 1)); add(top, 'span', '', src ? src.name : seat ? '둘이 하려면 하나 더' : '아직 안 보여요');
-      add(el, 'p', 'pad-say', src ? src.say : seat ? '두 번째 컨트롤러도 버튼을 눌러 보세요.' : TV ? pads.wakeText + '.' : '컨트롤러 버튼을 하나 눌러 주세요. 없으면 키보드로 해도 돼요.');
+      c.say = add(el, 'p', 'pad-say', src ? src.say : seat ? '두 번째 컨트롤러도 버튼을 눌러 보세요.' : TV ? pads.wakeText + '.' : '컨트롤러 버튼을 하나 눌러 주세요. 없으면 키보드로 해도 돼요.');
       if (src) { const body = add(el, 'div', 'pad-body'); c.stick = add(add(body, 'div', 'pad-stick'), 'i', ''); const keys = add(body, 'div', 'pad-keys'); c.keys = src.keys.map(([k]) => add(keys, 'span', '', k)); c.bar = src.move === null ? null : add(add(el, 'div', 'pad-move'), 'i', ''); }
     }
     if (!src) return;
+    const say = src.bent && src.known ? '손을 떼도 스틱이 한쪽으로 밀려 있어요. 게임에서는 알아서 바로잡으니 그대로 써도 돼요.' : src.say; if (c.say.textContent !== say) c.say.textContent = say;   // 닳은 스틱 (joycon.js settle)
     c.stick.style.transform = `translate(${Math.round(src.x * 24)}px, ${Math.round(src.y * 24)}px)`; if (c.bar) c.bar.style.transform = `scaleX(${src.move.toFixed(3)})`;
     src.keys.forEach(([, on], i) => { if (on === !!c.on[i]) return; c.on[i] = on; c.keys[i].className = on ? 'now' : 'did'; moved.push(clock()); if (on) ring(seat); });
     if (moved.length > 40) moved.splice(0, 20);
@@ -138,7 +139,7 @@
     put('verdict', v); put('advice', a);
     const os = (/(Tizen|Web0S|webOS|Windows NT|Android|Mac OS X)[ /]?[\w.]*/.exec(UA) || [''])[0], br = ['SamsungBrowser', 'Edg', 'Chrome', 'Firefox', 'Version'].map(k => new RegExp(k + '/[\\d]+').exec(UA)).filter(Boolean).slice(0, 2).map(m => m[0]).join(' ');
     put('code', [`놀자 ${VERSION}`, os, br, `화면 ${innerWidth}×${innerHeight} ×${devicePixelRatio}${view.on() ? ' 큰글자' : ''}`, facts.no3d ? '3D 없음' : facts.fps ? `3D ${facts.fps}장 (느릴 때 ${facts.low})` : '3D 재는 중', facts.gpu, `계산 ${facts.js}`, `소리 ${facts.sound || (ctx ? ctx.state : '아직')}`,
-      ...pads.raw().map(gp => `패드${gp.index} ${gp.id.replace(/\s*\(.*Vendor: (\w+) Product: (\w+)\)$/, ' $1:$2').slice(0, 48)} [${gp.mapping || '배치 모름'} ${gp.buttons.length}/${gp.axes.length}] 누름 ${Object.keys(facts.hit[gp.index] || {}).join(',') || '-'}`), ...joycon.list.map(j => `${j.name} 몸짓`),
+      ...pads.raw().map(gp => `패드${gp.index} ${gp.id.replace(/\s*\(.*Vendor: (\w+) Product: (\w+)\)$/, ' $1:$2').slice(0, 48)} [${gp.mapping || '배치 모름'} ${gp.buttons.length}/${gp.axes.length}] 누름 ${Object.keys(facts.hit[gp.index] || {}).join(',') || '-'} 스틱 ${Array.from(gp.axes).slice(0, 4).map(v => (+v).toFixed(2)).join(',')}`), ...joycon.list.map(j => `${j.name} 몸짓${j.rest && j.rest.off ? ` 스틱 쏠림 ${j.rest.off.toFixed(2)}` : ''}`),
       `키 ${facts.keys.map(k => k.name + (k.both ? '(겹침)' : '')).join(' ') || '-'}`, `저장 ${is.rowSave === 'good' ? 'O' : 'X'}`, `꺼짐막기 ${'wakeLock' in navigator ? 'O' : 'X'}`, `몸짓 ${joycon.supported ? 'O' : 'X'}`].filter(Boolean).join(' · '));
   }
 

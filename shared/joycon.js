@@ -18,7 +18,8 @@
  *  - jc.tap           새로 눌린 버튼이 쌓이는 비트 (눌렀다 바로 떼도 남음. 읽는 쪽에서 0으로 지움)
  *  - jc.kind          'L' · 'R' (조이콘 종류에 따라 가로로 쥐었을 때 버튼 위치가 다름)
  *  - jc.key           'L' · 'R' · 'L2' … 같은 조이콘이 끊겼다 다시 붙어도 같은 이름
- *  - jc.stick         스틱 원래 값 { x, y } (0~4095, 가운데 약 2048, 위·오른쪽이 큼)
+ *  - jc.stick         스틱 값 { x, y } (0~4095, 가운데 약 2048, 위·오른쪽이 큼. 쏠린 만큼은 뺀 값)
+ *  - settle(s, x, y, 초)  닳아서 쏠린 스틱 바로잡기 (-1~1, pads.js도 씀) → [x, y]. s = 그 스틱의 기억 {} · s.off 지금 아는 쏠린 만큼
  *  - assign()         조이콘을 연결 순서대로 P1·P2에 다시 배정 (single=true면 모두 P1, swapped=true면 반대로)
  *                     새로 붙은 조이콘은 빈자리로 가고, 하나가 끊겨도 나머지 자리는 그대로
  *  - rumble(player, 세기, ms)  진동
@@ -222,7 +223,8 @@
     jc.hold = btn | (side & 0x10 ? BTN.SR : 0) | (side & 0x20 ? BTN.SL : 0) | (side & 0x40 ? BTN.SHOULDER : 0) | (side & 0x80 ? BTN.TRIGGER : 0) | (b3 & 0x0c ? BTN.STICK : 0);
     jc.tap = (jc.tap || 0) | (jc.hold & ~was);
     const so = jc.kind === 'R' ? 8 : 5;   // 스틱 12비트 두 개: 왼쪽 스틱(조이콘 L) 5~7바이트, 오른쪽 스틱(조이콘 R) 8~10바이트. 가운데 약 2048
-    jc.stick = { x: d.getUint8(so) | ((d.getUint8(so + 1) & 0x0f) << 8), y: (d.getUint8(so + 1) >> 4) | (d.getUint8(so + 2) << 4) };
+    const sx = d.getUint8(so) | ((d.getUint8(so + 1) & 0x0f) << 8), sy = (d.getUint8(so + 1) >> 4) | (d.getUint8(so + 2) << 4), rest = jc.rest || (jc.rest = {});
+    const [rx, ry] = J.settle(rest, (sx - 2048) / 1400, (sy - 2048) / 1400, t); jc.stick = rest.off ? { x: 2048 + rx * 1400, y: 2048 + ry * 1400 } : { x: sx, y: sy };
     if (pressed && !navTook(jc, pressed)) emit('buttons', jc.player, pressed, jc);
     for (let k = 0; k < 3; k++) {
       const o = 12 + k * 12;
@@ -246,6 +248,28 @@
     if (!(--jc.tickOk > 0)) { jc.tickBy = d; jc.tickOk = 0; }
     return 0;
   }
+
+  // ---------- 쏠린 스틱 ----------
+  //  닳은 스틱은 손을 떼도 가운데까지 안 돌아오고 조금 밀린 자리에 멈춤 (뗄 때마다 다른 자리, 조금씩 떨림) → 카트가 혼자 옆으로 가고, 볼링 조준이 흘러가고, 메뉴 칸이 주르륵 넘어감
+  //  → 꼼짝 않고(±0.07) 머문 자리를 여섯 번까지 기억해서, 진짜 가운데부터 거기까지를 다 가운데로 봄. 그 바깥은 끝까지 밀면 그대로 ±1, 안 쏠린 쪽은 예전 그대로
+  //  처음 알아채는 건 메뉴에서만 (1.2초): 경기 중엔 사람이 조금 밀고 있는 것일 수 있음. 알고 나면 경기 중에도 다시 찾고 (아는 자리면 바로, 그 근처면 0.8초), 여섯 번 내리 가운데로 잘 돌아오면 잊음
+  const inMenu = () => !(N.pads && N.pads.busy && N.pads.busy()) || !!(N.couch && N.couch.open && N.couch.open());
+  const cut = (v, lo, hi) => (v > hi ? (v - hi) / (1 - hi) : v < lo ? (v - lo) / (1 + lo) : 0);
+  J.settle = function (s, x, y, t) {
+    if (!s.list) Object.assign(s, { list: [], lo: [0, 0], hi: [0, 0], off: 0, mx: x, my: y, at: t, n: 0, seen: false });
+    if (Math.abs(x - s.mx) > 0.07 || Math.abs(y - s.my) > 0.07) Object.assign(s, { mx: x, my: y, at: t, n: 0, seen: false });
+    s.n = Math.min(60, s.n + 1); s.mx += (x - s.mx) / s.n; s.my += (y - s.my) / s.n;
+    const stay = t - s.at, far = Math.hypot(s.mx, s.my);
+    if (!s.seen && stay > 0.25 && far < 0.6 && (s.off || far >= 0.1)) {
+      const m = far < 0.1 ? [0, 0] : [s.mx, s.my], out = Math.max(...[0, 1].map(i => Math.max(m[i] - s.hi[i], s.lo[i] - m[i])));   // 아는 범위에서 벗어난 만큼
+      if ((stay > 1.2 && inMenu()) || (s.off && (out <= 0 || (out < 0.2 && stay > 0.8)))) {
+        s.seen = true; s.list.push(m); if (s.list.length > 6) s.list.shift();
+        s.off = Math.max(...s.list.map(p => Math.hypot(...p)));
+        for (const i of [0, 1]) { const v = s.list.map(p => p[i]), hi = Math.max(...v), lo = Math.min(...v); s.hi[i] = hi > 0.05 ? hi + 0.04 : 0; s.lo[i] = lo < -0.05 ? lo - 0.04 : 0; }
+      }
+    }
+    return s.off ? [clamp(cut(x, s.lo[0], s.hi[0]), -1, 1), clamp(cut(y, s.lo[1], s.hi[1]), -1, 1)] : [x, y];
+  };
 
   // 손에 든 조이콘인가: 사람 손은 늘 조금씩 떨려서, 3초 넘게 전혀 안 움직이면 어딘가에 내려놓은 것으로 봄
   function feelHand(jc, t) {

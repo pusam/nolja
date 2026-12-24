@@ -2144,6 +2144,24 @@ console.log('\n[35] 조이콘을 내려놓고 패드나 키보드로');
   JC.list.length = 0; pads = []; G.only = null; run(0.2); S.mode = '2p'; KT.toMenu();
 }
 
+// ---------- 36. 닳아서 쏠린 스틱 ----------
+console.log('\n[36] 손을 떼도 한쪽으로 밀려 있는 스틱');
+{
+  const S = KT.settings, P = sandbox.Nolja.pads, was = P.busy; P.busy = () => !G.demo && G.state !== 'select';   // kart-ui.js처럼: 메뉴(시범 경기)·고르기는 경기 중이 아님
+  Object.assign(S, { mode: '1p', course: 0, laps: 3, cpuLevel: 1, help: [false, false], random: false, gp: 0, autoGas: true });
+  const go = () => { startRace('1p'); skipCountdown(); const me = KT.humanKart(0); G.only = [me]; run(0.5); return me; };
+  const pad = { index: 0, id: 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', connected: true, mapping: 'standard', axes: [0.42, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+  KT.toMenu(); JC.list.length = 0; pads = [pad]; run(2); let me = go(); run(1);
+  assert(Math.abs(me.ctl.steer) < 0.01, `스틱이 0.42 쏠린 패드도 손을 떼면 똑바로 (핸들 ${me.ctl.steer.toFixed(2)})`);
+  pad.axes[0] = -1; run(0.2); const l = me.ctl.steer; pad.axes[0] = 1; run(0.2); assert(l === -1 && me.ctl.steer === 1, '밀면 양쪽 다 끝까지');
+  // 조이콘: 스틱이 많이 쏠리면 '스틱으로 핸들을 돌리는 중'인 줄 알고 기울이기를 안 받았음
+  const jc = { ok: true, player: 0, seat: 0, kind: 'R', name: '조이콘 (R)', hold: 0, stick: { x: 2048, y: 2048 }, accel: { x: 0, y: 0, z: 1 }, gyro: 0, armed: true, swinging: false, cool: 0, peak: 0, prevBtn: 0, simple: 0, lastReport: 0, device: { opened: false } };
+  let tilt = 0, n = 0; const feed = () => { const d = new DataView(new ArrayBuffer(48)), y = Math.round(2048 + 0.55 * 1400), sn = Math.sin(tilt * Math.PI / 180), cs = Math.cos(tilt * Math.PI / 180); d.setUint8(0, (n += 3) & 255); d.setUint8(1, 0x80); d.setUint8(8, 2048 & 0xff); d.setUint8(9, (2048 >> 8) | ((y & 0x0f) << 4)); d.setUint8(10, y >> 4); for (let i = 0; i < 3; i++) { d.setInt16(12 + i * 12, Math.round(-sn * 4096), true); d.setInt16(16 + i * 12, Math.round(cs * 4096), true); } JC.report(jc, { reportId: 0x30, data: d }); };
+  pads = []; KT.toMenu(); JC.list.push(jc); run(2, feed); me = go(); run(0.6, feed); const straight = me.ctl.steer; tilt = 25; run(0.8, feed); const right = me.ctl.steer; tilt = -25; run(0.8, feed);
+  assert(Math.abs(straight) < 0.05 && right > 0.5 && me.ctl.steer < -0.5, `스틱이 0.55 쏠린 조이콘도 기울이는 대로 (가만히 ${straight.toFixed(2)} · 오른쪽 ${right.toFixed(2)} · 왼쪽 ${me.ctl.steer.toFixed(2)})`);
+  JC.list.length = 0; pads = []; P.busy = was; G.only = null; run(0.2); S.mode = '2p'; KT.toMenu();
+}
+
 assert(draw.nan === 0, 'HUD 그리기에 NaN 없음' + (draw.nan ? ' (' + draw.nanAt + ')' : ''));
 assert(audioLog.bad.length === 0, '소리 값·시간이 모두 정상' + (audioLog.bad.length ? ': ' + audioLog.bad.slice(0, 3).join(', ') : ''));
 assert(errors.length === 0, '전체 예외 없음' + (errors.length ? ': ' + errors[0] : ''));
