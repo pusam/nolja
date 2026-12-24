@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1a1040">
+<title>네온 드리프트 · 놀자</title>
+<meta name="description" content="네온 불빛 가득한 밤길을 달리는 1~2인 자동차 경주. 조이콘을 핸들처럼 기울이고, 드리프트로 니트로를 모아 슝!">
+<link rel="icon" href="../../shared/icon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="놀자">
+<meta property="og:title" content="네온 드리프트 · 놀자">
+<meta property="og:description" content="네온 불빛 가득한 밤길을 달리는 1~2인 자동차 경주. 조이콘을 핸들처럼 기울이고, 드리프트로 니트로를 모아 슝!">
+<meta property="og:url" content="https://pusam.github.io/nolja/games/neon/">
+<meta property="og:image" content="https://pusam.github.io/nolja/shared/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script src="../../shared/load.js?v=20261224b"></script>
+<script src="../../shared/screen.js?v=20261224b"></script>
+<link rel="stylesheet" href="../../shared/nolja.css?v=20261224b">
+<link rel="stylesheet" href="../../shared/lobby.css?v=20261224b">
+<link rel="stylesheet" href="neon.css?v=20261224b">
+<link rel="stylesheet" href="../../shared/couch.css?v=20261224b">
+<link rel="stylesheet" href="../../shared/brand.css?v=20261224b">
+<link rel="stylesheet" href="../../shared/far.css?v=20261224b">
+</head>
+<body>
+<svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M3 15.5v-2.2c0-.9.6-1.6 1.5-1.8L8 10.700l2.600-2.700h4.600c.9 0 1.700.4 2.200 1.100l1.300 1.900 1.500.500c.7.2 1.200.8 1.200 1.600v2.400h-1.900M3 15.500h2.100m4.300 0h5.300"/><circle cx="7.200" cy="15.800" r="2.100"/><circle cx="17" cy="15.800" r="2.100"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></symbol>
+  <symbol id="i-pad" viewBox="0 0 24 24"><path d="M8 6h8c3 0 4 3 5 9 1 5-3 5-6 1H9c-3 4-7 4-6-1C4 9 5 6 8 6Z"/><path d="M8 9v6m-3-3h6m5-2h.01m2 3h.01"/></symbol>
+  <symbol id="i-wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M3.3 10.5 9.7 11.4M20.7 10.5l-6.4.9M12 14.4V21"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 5 13.500h5.500L9.500 22 19 9.500h-6.200Z"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 15h10"/></symbol>
+</defs></svg>
+<div id="neonStage"><canvas id="gl" aria-label="네온 드리프트 경주 화면"></canvas><div id="neonHud" class="neon-hud hidden" aria-hidden="true"></div></div>
+
+<div id="menu" class="overlay lobby">
+  <header class="club-header">
+    <a class="brand nolja-brand" href="../../index.html" aria-label="놀자 홈"><span class="brand-symbol"><svg aria-hidden="true"><use href="#i-car"/></svg></span><span class="brand-word">nolja<span class="brand-dot">.</span></span><span class="brand-tag">PLAY<br>TOGETHER</span></a>
+    <nav class="club-nav" aria-label="메인 메뉴"><a href="../../index.html">게임 라운지</a><span class="nav-divider"></span><span class="current-game">네온 드리프트</span></nav>
+    <button id="btnFull" class="header-button" aria-label="전체화면 (F)"><svg aria-hidden="true" class="icon"><use href="#i-expand"/></svg><span>전체화면</span><kbd>F</kbd></button>
+  </header>
+  <main class="lobby-main">
+    <div class="page-heading"><div><p class="eyebrow">THE NOLJA MIDNIGHT CLUB</p><h1>오늘 밤, 불빛 사이로 달려요<span>.</span></h1></div><button id="btnGuide" class="text-button"><svg aria-hidden="true" class="icon"><use href="#i-pad"/></svg> 플레이 가이드 <span aria-hidden="true">↗</span></button></div>
+    <div class="lobby-grid">
+      <section class="game-feature" aria-labelledby="gameTitle">
+        <div class="feature-copy"><div class="feature-topline"><span class="sport-badge"><span></span> NOLJA · NEON DRIFT</span><span class="feature-edition">MIDNIGHT. FULL SPEED.</span></div><div class="feature-intro"><h2 id="gameTitle">네온 드리프트<span>NEON DRIFT</span></h2><p>핸들을 기울여 미끄러지고, 니트로로 슝!<br>반짝이는 밤길이 우리 거예요.</p></div></div>
+        <div id="neonPreview" class="court-preview"><div class="preview-caption"><span class="live-dot"></span> LIVE RACE <span class="caption-divider">/</span> 시범 경주</div><button id="btnPreview" class="preview-toggle" aria-pressed="false" aria-label="시범 경주 일시정지">Ⅱ</button><div id="stageLoading" class="stage-loading"><span>코스를 세우는 중…</span></div><span class="court-watermark" aria-hidden="true">DRIVE INTO THE LIGHTS.</span></div>
+        <div class="circuit-strip"><span class="circuit-number" id="courseNo">01</span><div><strong id="courseName">네온 시티</strong><span id="courseEn">NEON CITY</span></div><span class="circuit-fact" id="courseFact"></span></div>
+        <div class="feature-perks"><span><svg aria-hidden="true" class="icon"><use href="#i-pad"/></svg> 조이콘 · 키보드 · 게임패드</span><span><svg aria-hidden="true" class="icon"><use href="#i-users"/></svg> 1–2인 + CPU</span><span><svg aria-hidden="true" class="icon"><use href="#i-wheel"/></svg> 기울여서 핸들 조작</span></div>
+      </section>
+      <section class="match-setup" aria-labelledby="setupTitle">
+        <div class="setup-heading"><div><p class="eyebrow">YOUR NIGHT, YOUR ROAD</p><h2 id="setupTitle">오늘의 경주</h2></div><span class="setup-ball-wrap"><svg class="setup-ball" aria-hidden="true"><use href="#i-wheel"/></svg></span></div>
+        <fieldset class="setup-group"><legend><span class="step-number">01</span> 누구와 달릴까요?</legend><div id="modeRow" class="mode-options" aria-label="경주 모드"><button data-mode="2p"><svg aria-hidden="true" class="icon"><use href="#i-users"/></svg><strong>함께 달리기</strong><span>화면을 나눠서, 2인 + CPU</span><i class="choice-dot" aria-hidden="true"></i></button><button data-mode="1p"><svg aria-hidden="true" class="icon"><use href="#i-cpu"/></svg><strong>혼자 달리기</strong><span>CPU 차 다섯 대와 함께</span><i class="choice-dot" aria-hidden="true"></i></button></div><div id="lvRow" class="level-options"><span>CPU 실력</span><div class="row"><button data-lv="0">쉬움</button><button data-lv="1">보통</button><button data-lv="2">어려움</button></div></div></fieldset>
+        <fieldset class="setup-group win-group"><legend><span class="step-number">02</span> 어디서 달릴까요?</legend><div id="courseRow" class="win-options neon-courses" aria-label="코스"><button data-course="0"><strong>네온 시티</strong><span>비 갠 밤거리</span></button><button data-course="1"><strong>선셋 코스트</strong><span>노을 진 바닷가</span></button><button data-course="2"><strong>오로라 고개</strong><span>눈 덮인 산길</span></button></div></fieldset>
+        <fieldset class="setup-group win-group"><legend><span class="step-number">03</span> 몇 바퀴 달릴까요?</legend><div id="lapRow" class="win-options" aria-label="바퀴 수"><button data-laps="2">2<span>바퀴</span></button><button data-laps="3">3<span>바퀴</span></button><button data-laps="5">5<span>바퀴</span></button></div><p class="field-hint" id="lapHint"></p></fieldset>
+        <div class="start-area"><button id="btnStart" class="primary start-button">차 고르기 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg></button><span class="start-hint"><kbd>Enter</kbd> 키로도 시작할 수 있어요</span></div>
+      </section>
+    </div>
+    <section class="connection-card" aria-labelledby="controllerTitle"><span class="connection-icon"><svg aria-hidden="true" class="icon"><use href="#i-wheel"/></svg></span><div class="connection-copy"><h2 id="controllerTitle">손안의 작은 핸들, 조이콘</h2><p id="connectionStatus">키보드만으로도 바로 달릴 수 있어요.</p></div><div class="connection-actions"><button id="btnSwap" class="text-button">P1 ↔ P2 바꾸기</button><button id="btnConnect" class="connect-button"><span class="plus-icon" aria-hidden="true">+</span> 조이콘 연결</button></div></section>
+    <div class="secondary-grid">
+      <details class="club-details" id="controllerDetails"><summary><span><svg aria-hidden="true" class="icon"><use href="#i-pad"/></svg> 컨트롤러 상태 · 연결 방법</span><svg aria-hidden="true" class="icon chevron"><use href="#i-chevron"/></svg></summary><div class="details-content"><p class="small">윈도우 블루투스에서 조이콘 측면의 동그란 버튼을 길게 눌러 페어링한 뒤, ‘조이콘 연결’을 눌러주세요. 두 개를 연결하려면 한 번씩 눌러주세요. 연결하고 나면 메뉴도 조이콘으로 골라요: 스틱 = 옮기기, 오른쪽 버튼 = 누르기, 아래 버튼 = 뒤로 (이 화면에서 두 번 누르면 놀자 라운지로). 프로콘·엑스박스·플스 패드는 ‘조이콘 연결’ 없이, 블루투스나 USB로 붙이고 버튼만 누르면 바로 잡혀요. 조이콘을 가로로 잡고(스틱이 왼쪽) 기울이면 아래 눈금이 움직여요.</p><div id="hidWarn" class="warn hidden" role="status"></div><div id="slots" aria-live="polite"></div></div></details>
+      <details class="club-details" id="settingsDetails"><summary><span><svg aria-hidden="true" class="icon"><use href="#i-sliders"/></svg> 그래픽 · 플레이 설정</span><svg aria-hidden="true" class="icon chevron"><use href="#i-chevron"/></svg></summary><div class="details-content"><div class="setting-title">그래픽 품질</div><div id="qRow" class="row seg"><button data-q="auto">자동</button><button data-q="high">높음</button><button data-q="mid">보통</button><button data-q="low">낮음</button><button data-q="lowest">최저</button></div><div id="gfxInfo" class="small gfx-info"></div><div class="far-row"><label class="set guide-setting"><input type="checkbox" data-far> 큰 글자</label><p class="small">거실 TV처럼 멀리서 볼 때 글자와 단추가 커져요. 홈과 모든 게임에 함께 적용돼요.</p></div><label class="set" for="steer">핸들 감도 <input id="steer" type="range" min="15" max="45" step="1"><span id="steerV" class="small"></span></label><p class="small">조이콘을 이만큼 기울이면 핸들이 끝까지 꺾여요. 작을수록 예민해요.</p><label class="set guide-setting"><input id="autoGas" type="checkbox"> 자동 가속</label><p class="small">가속 버튼을 안 눌러도 계속 달려요. 핸들과 드리프트에만 집중할 수 있어요.</p><label class="set guide-setting"><input id="flip0" type="checkbox"> P1 핸들 방향 반대로</label><label class="set"><input id="flip1" type="checkbox"> P2 핸들 방향 반대로</label><p class="small">조이콘을 오른쪽으로 기울였는데 왼쪽으로 가면 켜 주세요.</p><div class="setting-title sound-title">소리 크기</div><label class="set" for="volMusic">음악 <input id="volMusic" type="range" min="0" max="100" step="5"><span id="volMusicV" class="small"></span></label><label class="set" for="volSfx">효과음 <input id="volSfx" type="range" min="0" max="100" step="5"><span id="volSfxV" class="small"></span></label><label class="set" for="volCrowd">관중·주변 소리 <input id="volCrowd" type="range" min="0" max="100" step="5"><span id="volCrowdV" class="small"></span></label><p class="small">경주 중엔 코스마다 다른 곡과 엔진 소리가 나와요. 0이면 꺼져요.</p></div></details>
+    </div>
+    <footer class="club-footer"><button id="btnHome" class="text-button">← 놀자 라운지</button><span>조이콘 스트랩을 꼭 끼고, 주변 공간을 확보해 주세요.</span><span class="footer-signoff">LITTLE FRIENDS, LOVELY GAMES.</span></footer>
+  </main>
+</div>
+
+<dialog id="guideDialog" class="guide-dialog" aria-labelledby="guideTitle"><div class="dialog-heading"><div><p class="eyebrow">LIGHTS ON, LET’S GO!</p><h2 id="guideTitle">처음이어도 괜찮아요.</h2></div><button id="btnGuideClose" class="close-button" aria-label="플레이 가이드 닫기">×</button></div><p class="sub">조이콘을 가로로 잡고(스틱이 왼쪽) 핸들처럼 기울이면 돼요. 화면 속 핸들이 내 손목을 그대로 따라와요. 자동 가속이 켜져 있으면 버튼은 안 눌러도 달려요. 어린아이와 할 땐 차를 고를 때 ‘아이 도움’을 켜 주세요. 굽이에서 알아서 속도를 줄이고, 길 안쪽으로 돌려줘요.</p><div class="guide-steps"><div><span>01</span><h3>핸들처럼 기울이기</h3><p>오른쪽으로 기울이면 오른쪽, 왼쪽이면 왼쪽. 빠를수록 크게 돌아요. 화살표 판이 나오면 급한 굽이니까 브레이크나 드리프트로! 길가 네온 벽에 쿵 부딪히면 느려져요. 반대로 가면 설정에서 ‘핸들 방향 반대로’를 켜요.</p></div><div><span>02</span><h3>드리프트로 니트로 모으기</h3><p>굽이에서 드리프트 버튼을 누른 채로 꺾으면 옆으로 미끄러지며 니트로가 차요. 바퀴 불꽃이 파랑 → 주황으로 바뀌었을 때 놓으면 짧게 한 번 더 슝! 앞차 바로 뒤에 붙거나 아슬아슬하게 스쳐 지나가도 니트로가 차요.</p></div><div><span>03</span><h3>니트로로 슝!</h3><p>니트로 칸이 하나라도 가득 차면 니트로 버튼! 불을 뿜으며 빨라져요. 세 칸까지 모이고, 꾹 누르고 있으면 이어서 나가요. 직선에서 쓰는 게 좋아요. 길 위의 푸른 화살표를 밟아도 빨라져요. 둘이 할 때 많이 뒤처진 차는 조금 더 빨라져서 끝까지 두근두근!</p></div></div><div class="keyboard-guide"><h3><svg aria-hidden="true" class="icon"><use href="#i-wheel"/></svg> 조이콘 (가로로 잡았을 때)</h3><p class="small joy-map">오른쪽 버튼 가속 · 아래 버튼 브레이크 · 위 버튼이나 SR 드리프트 · 왼쪽 버튼이나 SL 니트로 · + / − 일시정지</p><h3><svg aria-hidden="true" class="icon"><use href="#i-keyboard"/></svg> 키보드로 플레이</h3><div class="keyboard-players"><div><span class="badge b1">P1</span><kbd>A</kbd><kbd>D</kbd> 핸들 <kbd>W</kbd> 가속 <kbd>S</kbd> 브레이크 <kbd>Space</kbd> 드리프트 <kbd>Ctrl</kbd> 니트로</div><div><span class="badge b2">P2</span><kbd>←</kbd><kbd>→</kbd> 핸들 <kbd>↑</kbd> 가속 <kbd>↓</kbd> 브레이크 <kbd>/</kbd> 드리프트 <kbd>오른쪽 Ctrl</kbd> 니트로</div></div><p class="small"><kbd>Enter</kbd> 시작 · <kbd>Esc</kbd> 일시정지 · <kbd>F</kbd> 전체화면 · 혼자 할 땐 방향키도 P1</p><p class="small">게임패드: 스틱·방향키 핸들 · A / RT 가속 · B / LT 브레이크 · X / RB 드리프트 · Y / LB 니트로 (닌텐도 패드는 ZR 가속, ZL 브레이크, R 드리프트, L 니트로) · Start 일시정지</p><p class="small">출발 신호 ‘1’이 뜰 때 가속을 밟기 시작하면 로켓 스타트!</p></div></dialog>
+
+<div id="select" class="overlay sel neon-sel hidden">
+  <div class="selection-top"><p class="eyebrow">PICK YOUR RIDE</p><div class="seltitle">오늘 밤, 어떤 차로 달릴까요<span>?</span></div><p class="selection-subtitle">조이콘을 기울여서 고르고, 버튼을 누르면 준비 완료!</p></div>
+  <div class="selbottom">
+    <div class="selcard neon-card" id="selc0"><div class="row card-head"><span class="badge b1">P1</span><b class="nm" id="seln0"></b><span class="st" id="sels0"></span></div><p class="car-desc" id="seld0"></p><ul class="car-stats" id="selb0"></ul><div class="car-paint" id="selp0" aria-hidden="true"></div><div class="row"><button data-p="0" data-d="-1" aria-label="P1 이전 차">←</button><button data-p="0" data-d="1" aria-label="P1 다음 차">→</button><button data-p="0" data-c="1" aria-label="P1 색 바꾸기">색</button><button type="button" class="help-toggle" data-p="0" data-help="1" id="selu0" aria-pressed="false" title="켜면 저절로 달리고, 굽이에서 알아서 줄이고, 길 안쪽으로 돌려줘요">아이 도움 끔</button><button data-p="0" id="selr0" class="ready-button">준비</button></div><div class="small" id="selh0"></div></div>
+    <div class="selmid"><div id="selMsg" class="selmsg" role="status"></div><button id="btnSelBack">← 경주 설정</button></div>
+    <div class="selcard neon-card" id="selc1"><div class="row card-head"><span class="badge b2">P2</span><b class="nm" id="seln1"></b><span class="st" id="sels1"></span></div><p class="car-desc" id="seld1"></p><ul class="car-stats" id="selb1"></ul><div class="car-paint" id="selp1" aria-hidden="true"></div><div class="row"><button data-p="1" data-d="-1" aria-label="P2 이전 차">←</button><button data-p="1" data-d="1" aria-label="P2 다음 차">→</button><button data-p="1" data-c="1" aria-label="P2 색 바꾸기">색</button><button type="button" class="help-toggle" data-p="1" data-help="1" id="selu1" aria-pressed="false" title="켜면 저절로 달리고, 굽이에서 알아서 줄이고, 길 안쪽으로 돌려줘요">아이 도움 끔</button><button data-p="1" id="selr1" class="ready-button">준비</button></div><div class="small" id="selh1"></div></div>
+  </div>
+</div>
+<div id="pause" class="overlay hidden"><div class="panel center pause-panel neon-panel"><span class="pit-stop-icon"><svg aria-hidden="true" class="icon"><use href="#i-wheel"/></svg></span><p class="eyebrow">PIT STOP</p><div class="big">잠깐, 쉬어갈까요?</div><p id="pauseSub" class="sub">차는 그대로 기다리고 있어요.</p><div class="row modal-actions"><button id="btnResume" class="primary">계속 달리기 <span aria-hidden="true">→</span></button><button id="btnRestart">처음부터 다시</button><button id="btnQuit">경주 설정으로</button></div><div class="row help-row"><button type="button" class="help-toggle" data-p="0" data-help="1" id="pauh0" aria-pressed="false" title="켜면 저절로 달리고, 굽이에서 알아서 줄이고, 길 안쪽으로 돌려줘요">P1 아이 도움 끔</button><button type="button" class="help-toggle" data-p="1" data-help="1" id="pauh1" aria-pressed="false" title="켜면 저절로 달리고, 굽이에서 알아서 줄이고, 길 안쪽으로 돌려줘요">P2 아이 도움 끔</button></div><div id="pauseKeys" class="pause-keys"></div><div id="pauseInfo" class="small"></div></div></div>
+<div id="result" class="overlay bottom hidden"><div class="panel center result-panel neon-panel"><p id="resEyebrow" class="eyebrow">ACROSS THE FINISH LINE</p><div id="resTitle" class="big"></div><p id="resRecord" class="result-record hidden"></p><div id="resBody" class="sub"></div><div class="row modal-actions"><button id="btnAgain" class="primary">한 판 더! <span aria-hidden="true">↗</span></button><button id="btnReselect">차 바꾸기</button><button id="btnMenu">경주 설정</button></div><div id="resHint" class="small result-hint">조이콘 버튼 / Enter = 다시 달리기</div></div></div>
+<script src="../../shared/vendor/three.min.js"></script>
+<script src="../../shared/store.js?v=20261224b"></script>
+<script src="../../shared/audio.js?v=20261224b"></script>
+<script src="../../shared/joycon.js?v=20261224b"></script>
+<script src="../../shared/pads.js?v=20261224b"></script>
+<script src="../../shared/couch.js?v=20261224b"></script>
+<script src="../../shared/padtune.js?v=20261224b"></script>
+<script src="track.js?v=20261224b"></script>
+<script src="drive.js?v=20261224b"></script>
+<script src="gfx.js?v=20261224b"></script>
+<script src="land.js?v=20261224b"></script>
+<script src="cars.js?v=20261224b"></script>
+<script src="road.js?v=20261224b"></script>
+<script src="city.js?v=20261224b"></script>
+<script src="coast.js?v=20261224b"></script>
+<script src="aurora.js?v=20261224b"></script>
+<script src="scene.js?v=20261224b"></script>
+<script src="fx.js?v=20261224b"></script>
+<script src="hud.js?v=20261224b"></script>
+<script src="neon.js?v=20261224b"></script>
+<script src="neon-ui.js?v=20261224b"></script>
+</body>
+</html>

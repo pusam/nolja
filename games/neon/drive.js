@@ -12,12 +12,22 @@
 (() => {
   'use strict';
   const ND = window.ND = window.ND || {}, TR = ND.track, { clamp, sample } = TR;
-  const K = { ASSIST: 0.3, GRAV: 25, CARL: 4.5, CARW: 2.0, EDGE: 1.02, MINI: [0.9, 1.9], MINIT: [0.55, 1.05], PADT: 1.0, NMAX: 3, SLIPT: 0.55 };
+  const K = { ASSIST: 0.3, GRAV: 25, CARL: 4.5, CARW: 2.0, EDGE: 1.02, MINI: [0.9, 1.9], MINIT: [0.55, 1.05], PADT: 1.0, NMAX: 3, SLIPT: 0.55, EASE: 0.79, HAND: 0.2 };
 
+  // 차 여섯 대: stat = [최고 속도, 가속, 핸들링, 니트로] (1~5)
+  const CARS = [
+    { id: 'comet', name: '혜성', desc: '골고루 잘하는 차', shape: 'comet', color: '#ff2358', neon: '#19e3ff', stat: [4, 3, 3, 3] },
+    { id: 'bolt', name: '번개', desc: '작고 날쌔서 굽이에 강해요', shape: 'bolt', color: '#ffd21f', neon: '#ff2e9a', stat: [2, 5, 5, 2] },
+    { id: 'blaze', name: '불꽃', desc: '직선에서 으르렁', shape: 'blaze', color: '#ff6a13', neon: '#ffb13b', stat: [5, 2, 2, 4] },
+    { id: 'wave', name: '파도', desc: '미끄러지듯 오래 드리프트', shape: 'wave', color: '#12c4d6', neon: '#7dffb0', stat: [3, 3, 4, 4] },
+    { id: 'wedge', name: '유성', desc: '니트로가 가장 세요', shape: 'wedge', color: '#8a3dff', neon: '#ff2e9a', stat: [4, 2, 2, 5] },
+    { id: 'summit', name: '봉우리', desc: '힘세고 잘 안 밀려요', shape: 'summit', color: '#35e070', neon: '#fff06a', stat: [2, 4, 4, 3] },
+  ];
+  ND.CARS = CARS;
   const specOf = m => { const [t, a, h, n] = ND.CARS[m].stat; return { top: 62.6 + t * 1.5, acc: 17.5 + a * 1.7, grip: 28.5 + h * 1.35, fill: 0.84 + n * 0.06, dur: 1.72 + n * 0.14, mass: 1 }; };
   function makeCar(i, model, human) {
     return { i, model, human, spec: specOf(model), s: 0, d: 0, h: 0, vh: 0, v: 0, dir: 0, slip: 0, steer: 0, drift: 0, driftT: 0, charge: 0, nitro: human >= 0 ? 1 : 0.6, boostT: 0, boostP: 0, boost: 0, draft: 0, draftOn: false, air: false, airT: 0, pad: -9, brakeV: 0, roll: 0, pitch: 0, spin: 0, wallT: -9, bumpT: -9, near: {},
-      ctl: { steer: 0, gas: false, brake: false, drift: false, nitro: false }, prev: { drift: false, nitro: false }, help: false, ai: human < 0, skill: 1, lane: 0, laneT: 0, lineK: 1, band: 1, done: false, finishT: 0, laps: [], lapT: 0, place: i + 1, maxV: 0, driftSum: 0 };
+      ctl: { steer: 0, gas: false, brake: false, drift: false, nitro: false }, prev: { drift: false, nitro: false, held: false }, help: false, ai: human < 0, skill: 1, lane: 0, laneT: 0, lineK: 1, band: 1, done: false, finishT: 0, laps: [], lapT: 0, place: i + 1, maxV: 0, driftSum: 0 };
   }
 
   // 자리마다 낼 만한 빠르기: 굽이에서 버틸 만큼 + 앞 굽이에 맞춰 미리 줄임
@@ -34,8 +44,8 @@
     for (const o of cars) { if (o === c || o.done) continue; const ds = o.s - c.s; if (ds > 0.5 && ds < 13 + Math.max(0, v - o.v) * 1.3 && Math.abs(o.d - c.d) < 2.5) { const side = o.d > 0.8 ? -1 : o.d < -0.8 ? 1 : c.d >= o.d ? 1 : -1; want = clamp(o.d + side * 2.9, -wall, wall); } }
     const err = Math.atan2(want - c.d, look) - c.dir, need = err * 3.4 + v * k * Math.cos(c.dir) / (1 - c.d * k) - K.ASSIST * k * v, w0 = turnMax(c), q = need / w0;
     if (!c.drift) { u.steer = clamp(q, -1, 1); u.drift = Math.abs(q) > 1.12 && v > 26 && Math.abs(k) > 0.0045; } else { const inn = (q * c.drift - 1.15) / 0.75; u.steer = clamp(inn, -1, 1) * c.drift; u.drift = q * c.drift > 0.62; }
-    const pace = sample(tr, tr.pace, c.s + v * 0.12) * c.skill, over = v - pace; u.brake = over > 5; u.gas = !u.brake && over < 1.5;
-    u.nitro = c.nitro >= 1 && c.boostT <= 0 && !c.drift && sample(tr, tr.pace, c.s + 70) * c.skill > 74 && sample(tr, tr.pace, c.s + 150) * c.skill > 66 && Math.sin(now * 0.7 + c.i * 2.1) > 0.1;
+    const sk = c.skill * c.band, pace = sample(tr, tr.pace, c.s + v * 0.12) * sk, over = v - pace; u.brake = over > 5; u.gas = !u.brake && over < 1.5;
+    u.nitro = c.nitro >= 1 && c.boostT <= 0 && !c.drift && sample(tr, tr.pace, c.s + 70) * sk > 60 && sample(tr, tr.pace, c.s + 150) * sk > 52 && Math.sin(now * 0.7 + c.i * 2.1) > 0.1;
   }
 
   function step(cars, tr, dt, now, ev) {
@@ -50,26 +60,29 @@
       // 핸들: 버튼으로 꺾어도 0.1초쯤 부드럽게. 조이콘 기울기는 거의 그대로
       c.steer += clamp(clamp(u.steer, -1, 1) - c.steer, -dt * 10, dt * 10); const st = c.steer;
       // 니트로
-      if (u.nitro && !p.nitro && c.nitro >= 1 && c.boostT < 0.25) { c.nitro -= 1; c.boostT = Math.max(c.boostT, 0) + sp.dur; c.boostP = 1; say('nitro', c); }
+      if (!u.nitro) p.held = false;   // held: 메뉴에서 누르던 버튼 → 한 번 뗄 때까지 니트로가 안 나감
+      if (u.nitro && !p.held && c.nitro >= 1 && c.boostT < (p.nitro ? 0.02 : 0.25)) { c.nitro -= 1; c.boostT += sp.dur; c.boostP = 1; say('nitro', c); }   // 누르고 있으면 다음 칸도 이어서
       // 드리프트 시작·끝
       if (!c.drift && u.drift && Math.abs(st) > 0.22 && c.v > 21 && !c.air && now - c.wallT > 0.35) { c.drift = Math.sign(st); c.driftT = c.charge = 0; say('drift', c); }
       if (c.drift && (!u.drift || c.v < 15 || c.driftT > 0.4 && st * c.drift < -0.92)) endDrift(c, say);
       // 빠르기
       const boosting = c.boostT > 0, top = sp.top * c.band * (1 + (boosting ? 0.25 * c.boostP : 0) + (c.draftOn ? 0.05 : 0)); let a = u.brake ? -36 : u.gas || boosting ? sp.acc * Math.max(0, 1 - Math.pow(c.v / top, 2.4)) * 1.35 : -6; if (boosting && c.v < top) a += 24; if (c.v > top) a = Math.min(a, (top - c.v) * (boosting ? 1 : 0.9)); if (!c.air) a -= slope * 7;
       if (help && !boosting) { const pace = sample(tr, tr.pace, c.s + c.v * 0.2) * 0.93; if (c.v > pace) a = Math.min(a, -22); }
+      if (u.ease && !help && !boosting && !c.drift && !c.air && c.v > sample(tr, tr.pace, c.s + c.v * 0.2) * K.EASE) a = Math.min(a, -20);   // 자동 가속: 급한 굽이 앞에선 발을 살짝 뗌 (드리프트하면 그대로 달림)
       if (c.drift) a -= 1.2 + Math.abs(c.slip) * 7.5; c.v = Math.max(0, c.v + a * dt); c.boostT = Math.max(0, c.boostT - dt); c.brakeV += ((u.brake && c.v > 1 ? 1 : 0) - c.brakeV) * Math.min(1, dt * 14); c.boost += ((boosting ? c.boostP : 0) - c.boost) * Math.min(1, dt * 7); c.maxV = Math.max(c.maxV, c.v);
       // 도는 빠르기
       const w0 = turnMax(c) * (c.air ? 0.2 : 1); let w = st * w0;
       if (c.drift) { const inn = st * c.drift; c.driftT += dt; w = c.drift * w0 * (1.15 + 0.75 * inn); c.charge += dt * (0.55 + Math.abs(c.slip) * 0.9); c.driftSum += dt; c.nitro = Math.min(K.NMAX, c.nitro + (0.1 + 0.5 * Math.abs(c.slip)) * dt * sp.fill); }
       const slipT = c.drift ? c.drift * (0.30 + 0.27 * Math.max(-0.5, st * c.drift)) * Math.min(1, c.v / 38) : st * 0.055 * Math.min(1, c.v / 40); c.slip += (slipT - c.slip) * Math.min(1, dt * (c.drift ? 5.5 : 6.5));
       const as = help ? 0.96 : K.ASSIST, den = Math.max(0.35, 1 - c.d * k), roadW = c.v * k * Math.cos(c.dir) / den; w += as * k * c.v;
-      c.dir += (w - roadW) * dt; if (!c.air) { const lazy = 1 - Math.min(1, Math.abs(st) * 1.3); c.dir -= c.dir * lazy * (help ? 3 : 1.5) * dt; if (help) { const lim = tr.W * 0.55, out = Math.abs(c.d) - lim; if (out > 0) c.dir -= Math.sign(c.d) * out * 0.35 * dt + c.dir * 1.2 * dt; } } c.dir = clamp(c.dir, -0.95, 0.95);
+      c.dir += (w - roadW) * dt; if (!c.air) { const lazy = 1 - Math.min(1, Math.abs(st) * 1.3); c.dir -= c.dir * lazy * (help ? 3 : 1.5) * dt; if (help) { const lim = tr.W * 0.55, out = Math.abs(c.d) - lim; if (out > 0) c.dir -= Math.sign(c.d) * out * 0.35 * dt + c.dir * 1.2 * dt; } } if (!help && !c.ai && !c.air) { const sd = Math.sign(c.d), out = Math.abs(c.d) - tr.W * 0.6; if (out > 0 && c.dir * sd > 0) c.dir -= sd * Math.min(out, 3.5) * K.HAND * dt; }   // 벽 쪽으로 가고 있으면 아주 살짝 돌려 줌 (사람 차만)
+        c.dir = clamp(c.dir, -0.95, 0.95);
       // 나아감
       const ds = c.v * Math.cos(c.dir) / den * dt; c.s += ds; c.d += c.v * Math.sin(c.dir) * dt; c.spin += c.v * dt / 0.355;
       // 벽
       if (Math.abs(c.d) > W) {
         const sd = Math.sign(c.d), hit = c.v * Math.sin(c.dir) * sd; c.d = sd * W;
-        if (hit > 0) { if (hit > 2.2) { c.v *= 1 - Math.min(help ? 0.12 : 0.34, (hit - 1) * (help ? 0.008 : 0.019)); say('wall', c, hit); if (hit > 7 && c.drift) endDrift(c, say, true); c.wallT = now; c.dir = -c.dir * 0.22; } else { c.dir = Math.min(0, c.dir * sd) * sd - sd * 0.012; c.v -= c.v * 0.10 * dt; say('scrape', c, hit); } }
+        if (hit > 0) { if (hit > 2.2) { c.v *= 1 - Math.min(help ? 0.12 : 0.3, (hit - 1) * (help ? 0.008 : 0.016)); say('wall', c, hit); if (hit > 7 && c.drift) endDrift(c, say, true); c.wallT = now; c.dir = -c.dir * 0.22; } else { c.dir = Math.min(0, c.dir * sd) * sd - sd * 0.012; c.v -= c.v * 0.10 * dt; say('scrape', c, hit); } }
       }
       // 점프대 · 뜨기 · 내려앉기
       const L = TR.lift(tr, c.s, c.d); if (!c.air) { if (L > 0) { c.vh = (L - c.h) / dt; c.h = L; c.pitch += (0.12 - c.pitch) * Math.min(1, dt * 12); } else if (c.h > 0.35) { c.air = true; c.airT = 0; c.vh = clamp(c.vh, 2, 11); say('jump', c, c.vh); if (c.drift) endDrift(c, say, true); } else { c.h = 0; c.vh = 0; } }

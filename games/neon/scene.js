@@ -23,7 +23,7 @@
     S.worldMat = GX.worldMat(); S.glowMat = GX.glowMat();
     S.sky = sky(); S.scene.add(S.sky);
     S.add = new GX.Sprites(900, true); S.smoke = new GX.Sprites(260, false); S.add.mesh.renderOrder = 30; S.smoke.mesh.renderOrder = 25; S.scene.add(S.smoke.mesh, S.add.mesh);
-    S.shade = new Decals(12, false); S.glowQ = new Decals(24, true); S.shade.mesh.renderOrder = -4; S.glowQ.mesh.renderOrder = -3; S.scene.add(S.shade.mesh, S.glowQ.mesh);
+    S.shade = new Decals(12, false); S.glowQ = new Decals(26, true); S.shade.mesh.renderOrder = -4; S.glowQ.mesh.renderOrder = -3; S.scene.add(S.shade.mesh, S.glowQ.mesh);
     S.trails = new Trails(8, 26); S.trails.mesh.renderOrder = 20; S.scene.add(S.trails.mesh);
     S.wind = wind(); S.wind.renderOrder = 28; S.scene.add(S.wind);
   }
@@ -67,9 +67,9 @@ void main() {
   class Trails {
     constructor(max, seg) {
       this.max = max; this.seg = seg; this.list = Array.from({ length: max }, () => ({ pts: [], on: 0, col: [1, 0, 0] })); const g = new THREE.BufferGeometry(), n = max * seg * 2, ix = [];
-      const at = (name, k) => { const a = new THREE.BufferAttribute(new Float32Array(n * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; }; this.P = at('position', 3); this.C = at('aC', 4);
+      const at = (name, k) => { const a = new THREE.BufferAttribute(new Float32Array(n * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; }; this.P = at('position', 3); this.C = at('aC', 4); g.setAttribute('aE', new THREE.BufferAttribute(new Float32Array(n).map((_, i) => i % 2 ? 1 : -1), 1));   // aE: 줄의 왼쪽 -1 · 오른쪽 1 (가장자리로 갈수록 옅게)
       for (let m = 0; m < max; m++) for (let i = 0; i + 1 < seg; i++) { const o = (m * seg + i) * 2; ix.push(o, o + 1, o + 3, o, o + 3, o + 2); } g.setIndex(ix);
-      this.mesh = still(new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 aC; varying vec4 vC; void main() { vC = aC; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec4 vC; void main() { gl_FragColor = vec4(vC.rgb * vC.a, 1.0); }' })));
+      this.mesh = still(new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 aC; attribute float aE; varying vec4 vC; varying float vE; void main() { vec4 q = viewMatrix * vec4(position, 1.0); vC = aC; vC.a *= smoothstep(1.5, 6.0, -q.z); vE = aE; gl_Position = projectionMatrix * q; }', fragmentShader: 'varying vec4 vC; varying float vE; void main() { float s = 1.0 - vE * vE; gl_FragColor = vec4(vC.rgb * vC.a * s * s * 1.5, 1.0); }' })));
     }
     clear() { for (const t of this.list) { t.pts.length = 0; t.on = 0; } }
     // k번째 줄의 끝을 p로. wide: 줄의 반너비 방향·크기, on 0~1 밝기
@@ -138,13 +138,16 @@ void main() {
   }
 
   // ---------- 차 ----------
+  const garage = [];
   function setCars(list) {
-    for (const c of S.cars) { S.scene.remove(c.mesh, c.mirror); c.mesh.material.dispose(); c.mirror.material.dispose(); }
-    setup(); S.cars = list.map((o, i) => {
-      const model = ND.cars.model(o.model), mat = ND.cars.material(), mm = ND.cars.material(); mat.uniforms.uPaint.value.set(...GX.hex(o.paint)); mat.uniforms.uNeon.value.set(...GX.hex(o.neon));
-      mm.uniforms = Object.assign({}, mat.uniforms, { uAlpha: u(0.3) }); mm.transparent = true; mm.depthWrite = false; mm.depthFunc = THREE.GreaterDepth; mm.blending = THREE.AdditiveBlending;
+    setup(); garage.forEach((c, i) => { if (i >= list.length) c.mesh.visible = c.mirror.visible = false; });
+    S.cars = list.map((o, i) => {   // 차 그림틀은 한 번 만들면 계속 씀 (버리면 칠 셰이더를 다시 만드느라 멈칫함)
+      const model = ND.cars.model(o.model), was = garage[i]; if (was) { was.model = model; was.mesh.geometry = was.mirror.geometry = model.geo; was.mesh.visible = was.mirror.visible = true; was.mesh.material.uniforms.uPaint.value.set(...GX.hex(o.paint)); was.mesh.material.uniforms.uNeon.value.set(...GX.hex(o.neon)); was.neon = GX.hex(o.neon); was.paint = GX.hex(o.paint); was.st = null; return was; }
+      const mat = ND.cars.material(), mm = ND.cars.material(); mat.uniforms.uPaint.value.set(...GX.hex(o.paint)); mat.uniforms.uNeon.value.set(...GX.hex(o.neon));
+      mm.uniforms = Object.assign({}, mat.uniforms, { uAlpha: u(0.3) }); mm.transparent = false;   // 비치는 재질이지만 길 바로 다음, 차·풍경보다 먼저 그려야 다른 차 몸통 위로 안 겹쳐 보임
+      mm.depthWrite = false; mm.depthFunc = THREE.GreaterDepth; mm.blending = THREE.AdditiveBlending;
       const mesh = new THREE.Mesh(model.geo, mat), mirror = new THREE.Mesh(model.geo, mm); mirror.renderOrder = -5; for (const m of [mesh, mirror]) { m.matrixAutoUpdate = false; S.scene.add(m); }
-      return { i, model, mesh, mirror, neon: GX.hex(o.neon), paint: GX.hex(o.paint), F: [0, 0, -1], X: [1, 0, 0], Y: [0, 1, 0], P: [0, 0, 0], G: [0, 0, 0], fr: TR.newFrame(), st: null };
+      return garage[i] = { i, model, mesh, mirror, neon: GX.hex(o.neon), paint: GX.hex(o.paint), F: [0, 0, -1], X: [1, 0, 0], Y: [0, 1, 0], P: [0, 0, 0], G: [0, 0, 0], fr: TR.newFrame(), st: null };
     });
   }
   // 차 하나를 길 위에. 돌려주는 값은 월드 자리 (불꽃·카메라가 씀)
@@ -172,6 +175,14 @@ void main() {
     const cam = cs.cam; cam.position.set(...pos); cam.up.set(...cs.up); cam.lookAt(look[0], look[1], look[2]); if (o.roll) cam.rotateZ(o.roll); cam.fov = (o.wide ? 46 : 62) + sp * (o.wide ? 5 : 7) + cs.kick * (o.wide ? 8 : 12); cs.snap = false; cs.speed = sp; return cs;
   }
 
+  // 차 둘레를 도는 카메라 (차 고르기 · 출발 전 · 결승선 뒤). a 앞에서부터 돈 각도 · R 거리 · h 높이 · y 보는 높이 · fov · pan 차를 화면 왼쪽으로(rad). mix 0~1: chase가 놓은 카메라와 섞는 만큼
+  const VA = new THREE.Vector3(), QA = new THREE.Quaternion();
+  function orbit(cs, i, o, mix = 1) {
+    const c = S.cars[i], cam = cs.cam, part = mix < 1; if (part) { VA.copy(cam.position); QA.copy(cam.quaternion); } const f0 = cam.fov, C = Math.cos(o.a) * o.R, D = Math.sin(o.a) * o.R, f = c.fr, F = c.F, X = c.X;
+    cam.position.set(c.P[0] + F[0] * C + X[0] * D + f.u[0] * o.h, c.P[1] + (F[1] * C + X[1] * D) * 0.6 + o.h, c.P[2] + F[2] * C + X[2] * D + f.u[2] * o.h); cam.up.set(0, 1, 0); cam.lookAt(c.P[0], c.P[1] + o.y, c.P[2]); if (o.pan) cam.rotateY(-o.pan); cam.fov = o.fov;
+    if (part) { cam.position.lerpVectors(VA, cam.position, mix); cam.quaternion.slerpQuaternions(QA, cam.quaternion.clone(), mix); cam.fov = f0 + (o.fov - f0) * mix; } else { cs.snap = true; cs.kick = 0; cs.speed = 0; } return cs;
+  }
+
   // ---------- 그리기 ----------
   const V = new THREE.Vector3();
   function draw(view, target) {
@@ -187,7 +198,7 @@ void main() {
   }
   function effects() {   // 그림자 · 차 밑 네온 · 전조등과 미등의 번진 빛
     S.shade.begin(); S.glowQ.begin();
-    for (const c of S.cars) { if (!c.st || c.st.hide) continue; const h = c.st.h, f = c.fr, o = c.G.map((v, k) => v + f.u[k] * 0.03), k = 1 / (1 + h * 0.7), flat = c.F.map((v, q) => v), a = c.model.len / 2; S.shade.put(o, flat, c.X, a * 1.22, 1.35, [0, 0, 0.01], 0.86 * k); S.glowQ.put(o, flat, c.X, a * 1.75, 2.5, c.neon, 0.62 * k); for (const t of c.model.tail) { const p = local(c, t[0], 0, t[2] + 1.6), g = p.map((v, q) => v + (c.G[q] - c.P[q]) * 1 + f.u[q] * 0.03); S.glowQ.put(g, flat, c.X, 2.6, 0.85, [1, 0.05, 0.1], (0.13 + 0.6 * (c.st.brake || 0)) * k); } }
+    for (const c of S.cars) { if (!c.st || c.st.hide) continue; const h = c.st.h, f = c.fr, o = c.G.map((v, k) => v + f.u[k] * 0.03), k = 1 / (1 + h * 0.7), flat = c.F.map((v, q) => v), a = c.model.len / 2; S.shade.put(o, flat, c.X, a * 1.22, 1.35, [0, 0, 0.01], 0.86 * k); S.glowQ.put(o, flat, c.X, a * 1.75, 2.5, c.neon, 0.62 * k); for (const t of c.model.tail) { const p = local(c, t[0], 0, t[2] + 1.6), g = p.map((v, q) => v + (c.G[q] - c.P[q]) * 1 + f.u[q] * 0.03); S.glowQ.put(g, flat, c.X, 2.6, 0.85, [1, 0.05, 0.1], (0.13 + 0.6 * (c.st.brake || 0)) * k); } if (c.jet) S.glowQ.put(o.map((v, q) => v - flat[q] * (a + 1.7)), flat, c.X, 3.4, 1.9, c.jet, 0.75 * c.jet[3] * k); }   // jet: 배기구 불길이 길에 비친 빛 (fx.js)
     S.shade.end(); S.glowQ.end();
   }
   // views: [{ cs, x, y, w, h (0~1, 아래에서부터), car, other }]
@@ -210,6 +221,6 @@ void main() {
   }
   S.dropPost = () => { if (PP) PP.dispose(); };
 
-  Object.assign(S, { load, setCars, place, local, newCam, chase, render });
+  Object.assign(S, { load, setCars, place, local, newCam, chase, orbit, render });
   ND.scene = S;
 })();

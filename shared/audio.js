@@ -7,7 +7,7 @@
  *            point() · tick() · ready()
  *  - 관중:   ambience(켜기) 웅성거림 · applause(세기 0~1) 박수 · ooh() 감탄 · groan() 아쉬움 · cheer(초) 함성
  *            nature(종류) 카트 코스 주변 소리 'meadow' 새·산들바람 · 'beach' 파도·갈매기 · 'snow' 바람·풍경 · 'candy' 반짝반짝 · 'lava' 용암 부글부글·우르릉 · 'deep' 물방울 뽀글·고래 · 'space' 기지 기계 삐빅 · 'canyon' 협곡 바람·매·곡괭이 · 'city' 도시 차 소리·경적 · 'alley' 볼링장 (null이면 끔)
- *  - 음악:   music(켜기, 곡) 곡 'menu' 밝은 배경 음악 · 'race' 신나는 레이스 곡 · 코스 곡 'beach' 'snow' 'candy' 'lava' 'forest' 'coast' 'coaster' 'canyon' 'city' 'aurora' 'jungle' 'haunted' 'space' 'deep' 'sky' · 볼링 'bowling' (계속 반복) · tempo(배) 빠르기
+ *  - 음악:   music(켜기, 곡) 곡 'menu' 밝은 배경 음악 · 'race' 신나는 레이스 곡 · 코스 곡 'beach' 'snow' 'candy' 'lava' 'forest' 'coast' 'coaster' 'canyon' 'city' 'aurora' 'jungle' 'haunted' 'space' 'deep' 'sky' · 볼링 'bowling' · 네온 'garage' 'neon' 'sunset' 'frost' (계속 반복) · tempo(배) 빠르기
  *            jingle(크게) 이겼을 때 짧은 축하
  *  - 카트:   engine(id, 속도 0~1.4, 부스트 0~1, 드리프트 0~1) 엔진·타이어 소리 (계속, engine(id, null)이면 끔) · enginesOff()
  *            countdown(숫자, 0이면 출발) · boost() · spark(단계) · itemBox() · roulette() · itemGet() · zap() · crash()
@@ -17,6 +17,7 @@
  *                    horn() 나팔 · ufo() UFO · ghost() 유령 · steal() 훔침 · plane() 비행기 · boomerang() 부메랑 · cloud() 먹구름
  *                    shrink() 작아짐 · squash() 납작 · wood() 바리케이드 · powWarn() 쿵 블록 경고 · thud() 쿵 · bubble() 물방울
  *            코스 장애물: hazard(종류, 가까움 0~1) 앞에 장애물이 나타날 때 짧게 알림 (HAZ_CUES: 양·유령·운석·불기둥 등 종류마다 다른 소리)
+ *  - 네온:   motor(id, { rpm 0~1.1, load 0~1, boost, slide, wind, scrape 0~1, shift 기어 바뀜 }) 스포츠카 엔진·타이어·바람·긁힘 (계속, motor(id, null)이면 끔) · nitro() 니트로 "콰아"
  *  - 볼링:   roll(빠르기 m/s, 도랑) 공 굴러가는 소리 (계속, roll(null)이면 끔) · pin(세기) 핀 "딱" · pinCrash(세기) "와장창"
  *            bumper(세기) 범퍼 "퉁" · gutter() 도랑 "덜컹" · ballDrop() 공 내려놓기 "쿵" · sweep() 핀 정리 기계
  * ============================================================ */
@@ -318,6 +319,10 @@
       if (m.next < this.ctx.currentTime - 0.05) m.next = this.ctx.currentTime + 0.05;   // 타이머가 오래 멈췄으면 밀린 음은 건너뜀
       while (m.next < this.ctx.currentTime + 0.15) { this.beat(m.step, m.next, m.out, m.song, m.rate); m.next += sixteenth; m.step = (m.step + 1) % len; }
     },
+    warm(out, lead) {   // 톱니파를 부드럽게 거르는 필터 (곡마다 둘: 베이스·화음용 · 멜로디용)
+      const k = lead ? 'warmLead' : 'warm'; if (out[k]) return out[k];
+      const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lead ? 3400 : 1150; f.Q.value = 0.8; f.connect(out); return out[k] = f;
+    },
     beat(step, t, out, song = SONGS.menu, rate = 1) {
       const bar = step >> 4, s = step & 15, chord = song.chords[bar], q = 60 / song.bpm / rate;
       if (song.style === 'drive') {
@@ -403,6 +408,15 @@
         if (s === 0 || s === 8) this.tone(t, 110, 46, 0.14, 0.17, 'sine', out);
         if (s === 4 || s === 12) this.noise(t, 0.12, 2600, 0.9, 0.04, out);
         if (s % 2 === 1) this.noise(t, 0.03, 9000, 1, 0.012, out, 'highpass');
+      } else if (song.style === 'retro') {   // 네온 드리프트 (신스웨이브): 16분음표로 달리는 베이스 · 킥이 빠질 때 부풀어 오르는 화음 · 반짝이는 아르페지오 · 넓게 터지는 스네어 "팡"
+        const v = song.v, warm = this.warm(out);
+        if (!v.calm || s % 2 === 0) { const n = chord.bass - 12 + (s % 4 === 2 || s === 15 ? 12 : 0), g = s % 4 ? 1 : 0.6; this.tone(t, mtof(n), mtof(n), q * (v.calm ? 0.42 : 0.23), 0.2 * g, 'sawtooth', warm, 0.005); }
+        if (s % 4 === 1) for (const n of chord.keys) this.tone(t, mtof(n), mtof(n), q * 0.78, 0.045, 'sawtooth', warm, q * 0.4);
+        if (!v.calm || s % 2 === 0) { const n = chord.keys[[0, 1, 2, 1, 2, 0, 1, 2][(v.calm ? s >> 1 : s) & 7]] + v.up + (s >= 12 ? 12 : 0); this.tone(t, mtof(n), mtof(n), 0.13, v.arp, v.wave, out, 0.002); }
+        if (v.calm ? s === 0 || s === 10 : s % 4 === 0) this.tone(t, 150, 42, 0.16, v.calm ? 0.17 : 0.25, 'sine', out);
+        if (s === 4 || s === 12) { const g = v.calm ? 0.55 : 1; this.noise(t, 0.16, 1900, 0.6, 0.085 * g, out); this.noise(t + 0.02, 0.34, 3000, 0.5, 0.026 * g, out); this.tone(t, 215, 150, 0.1, 0.07 * g, 'triangle', out); }
+        if (s % 4 === 2) this.noise(t, 0.08, 9000, 0.8, v.calm ? 0.01 : 0.024, out, 'highpass'); else if (s % 2 === 1 && !v.calm) this.noise(t, 0.02, 10000, 1, 0.013, out, 'highpass');
+        if (bar === 7 && s >= 12 && !v.calm) this.noise(t, 0.09, 1500 + 250 * (s - 12), 0.8, 0.05, out);   // 여덟 마디 끝: 다시 처음으로 "두구두구"
       } else if (song.style === 'jungle') {   // 정글 유적: "둥 · 둥둥" 베이스 · 낮은·중간 탐탐 · 손뼉 · 엇박 마림바 화음 · 봉고 "톡" · 셰이커
         if (s === 0 || s === 3 || s === 6 || s === 10) { const n = chord.bass - 12; this.tone(t, mtof(n), mtof(n), q * 0.4, 0.2, 'triangle', out, 0.004); }
         if (s === 0 || s === 6 || s === 8) this.tone(t, 140, 70, 0.16, 0.2, 'sine', out);
@@ -483,6 +497,11 @@
           this.tone(t, f, f, d, 0.08, 'sine', out, 0.004);
           this.tone(t, f * 2, f * 2, d * 0.6, 0.02, 'sine', out, 0.004);
           this.tone(t, f * 4.01, f * 4.01, 0.12, 0.01, 'sine', out, 0.002);
+        } else if (song.style === 'retro') {   // 살짝 어긋난 톱니파 둘(또는 유리 종) + 점8분음표 뒤에 따라오는 메아리
+          const d = Math.min(0.7, len * q / 4 + 0.1), v = song.v, warm = this.warm(out, 1);
+          if (v.lead === 'bell') { this.tone(t, f, f, d + 0.2, 0.075, 'sine', out, 0.003); this.tone(t, f * 2, f * 2, d * 0.7, 0.022, 'sine', out, 0.003); this.tone(t, f * 3.01, f * 3.01, 0.14, 0.012, 'sine', out, 0.002); }
+          else { this.tone(t, f, f, d, 0.05, 'sawtooth', warm, 0.012); this.tone(t, f * 1.007, f * 1.007, d, 0.042, 'sawtooth', warm, 0.012); this.tone(t, f / 2, f / 2, d, 0.03, 'square', warm, 0.012); }
+          this.tone(t + q * 0.75, f, f, d * 0.8, 0.02, v.lead === 'bell' ? 'sine' : 'triangle', out, 0.01);
         } else if (song.style === 'disco') {   // 전자 피아노: 톡 치고 울리는 사인 + 맑은 배음
           const d = Math.min(0.45, len * q / 4 + 0.1);
           this.tone(t, f, f, d, 0.08, 'sine', out, 0.003);
@@ -545,6 +564,51 @@
       e.f.frequency.setTargetAtTime(350 + 1500 * k + 900 * b, t, 0.08);
       e.out.gain.setTargetAtTime(0.045 + 0.04 * k + 0.03 * b, t, 0.1);
       e.sq.gain.setTargetAtTime(drift > 0 ? 0.035 + 0.035 * clamp(drift, 0, 1) : 0.0001, t, 0.05);
+    },
+    // ---------- 네온 드리프트 ----------
+    // 스포츠카 엔진: 톱니파 둘(불꽃 터지는 높이와 그 1.5배)과 반 높이 네모파를 저역 통과로 걸러 으르렁. 액셀을 밟을수록(load) 밝아지고 회전수(rpm)만큼 높아짐
+    // 잡음 하나를 네 갈래로 걸러 타이어 "끼익"(slide) · 바람 "쏴"(wind) · 니트로 불길(boost) · 난간 긁는 소리(scrape). 매 장면 불러도 값은 0.05초마다만 바꿈
+    motor(id, o) {
+      if (!this.ctx) return;
+      const c = this.ctx, t = c.currentTime, all = this.mot || (this.mot = {});
+      let e = all[id];
+      if (!o || !Number.isFinite(o.rpm) || !this.live()) {
+        if (e) {
+          delete all[id];
+          e.out.gain.cancelScheduledValues(t); e.out.gain.setValueAtTime(Math.max(0.0001, e.out.gain.value), t); e.out.gain.linearRampToValueAtTime(0.0001, t + 0.2);
+          for (const n of e.nodes) n.stop(t + 0.25);
+        }
+        return;
+      }
+      if (!e) {
+        const out = c.createGain(); out.gain.value = 0.0001; out.connect(this.bus.sfx);
+        const amp = c.createGain(); amp.gain.value = 0.0001; amp.connect(out);
+        const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 400; f.Q.value = 1.6; f.connect(amp);
+        const osc = (type, g0) => { const n = c.createOscillator(), g = c.createGain(); n.type = type; n.frequency.value = 60; g.gain.value = g0; n.connect(g).connect(f); n.start(t); return n; };
+        const o1 = osc('sawtooth', 0.8), o2 = osc('sawtooth', 0.42), o3 = osc('square', 0.5);
+        const src = c.createBufferSource(); src.buffer = this.buf; src.loop = true; src.start(t, Math.random() * 0.5);
+        const band = (type, fr, q) => { const b = c.createBiquadFilter(), g = c.createGain(); b.type = type; b.frequency.value = fr; b.Q.value = q; g.gain.value = 0.0001; src.connect(b).connect(g).connect(out); return { b, g }; };
+        const lfo = c.createOscillator(), depth = c.createGain(), slide = band('bandpass', 1900, 7); lfo.frequency.value = 9; depth.gain.value = 170; lfo.connect(depth).connect(slide.b.frequency); lfo.start(t);
+        out.gain.setTargetAtTime(0.72, t, 0.12);   // 카트 엔진과 귀에 들리는 크기가 같게
+        e = all[id] = { out, amp, f, o1, o2, o3, slide, wind: band('bandpass', 900, 0.6), jet: band('lowpass', 700, 0.8), scrape: band('bandpass', 3600, 2.2), nodes: [o1, o2, o3, lfo, src], at: -1 };
+      }
+      if (o.shift) { this.noise(t, 0.09, 1500, 0.8, 0.05); e.amp.gain.setTargetAtTime(0.015, t, 0.012); e.at = t + 0.03; return; }   // 기어 바꿈 "푸슉": 소리가 잠깐 빠졌다가 낮은 회전수로 돌아옴
+      if (t - e.at < 0.05) return;
+      e.at = t;
+      const r = clamp(o.rpm, 0, 1.2), l = clamp(o.load || 0, 0, 1), b = clamp(o.boost || 0, 0, 1), w = clamp(o.wind || 0, 0, 1.2), f0 = 44 + 128 * r + 16 * b, to = (p, v, k) => p.setTargetAtTime(v, t, k);
+      to(e.o1.frequency, f0, 0.035); to(e.o2.frequency, f0 * 1.503, 0.035); to(e.o3.frequency, f0 / 2, 0.035);
+      to(e.f.frequency, 240 + (420 + 1500 * r) * (0.35 + 0.65 * l) + 900 * b, 0.05);
+      to(e.amp.gain, 0.05 + 0.04 * r * (0.4 + 0.6 * l) + 0.02 * b, 0.06);
+      const s = clamp(o.slide || 0, 0, 1); to(e.slide.g.gain, s > 0 ? 0.045 + 0.065 * s : 0.0001, 0.05); to(e.slide.b.frequency, 1500 + 700 * s, 0.1);
+      to(e.wind.g.gain, 0.0001 + 0.045 * w * w, 0.15); to(e.wind.b.frequency, 500 + 1100 * w, 0.15);
+      to(e.jet.g.gain, 0.0001 + 0.12 * b, b > 0.05 ? 0.05 : 0.2); to(e.jet.b.frequency, 500 + 900 * b, 0.08);
+      to(e.scrape.g.gain, o.scrape ? 0.07 : 0.0001, 0.03);
+    },
+    nitro() {   // 니트로 "콰아앙": 낮은 폭발 + 위로 쓸려 올라가는 불길 + 터빈
+      if (!this.live()) return;
+      const t = this.ctx.currentTime, f = this.noise(t, 0.85, 320, 0.7, 0.26);
+      f.frequency.exponentialRampToValueAtTime(2600, t + 0.7);
+      this.tone(t, 150, 46, 0.32, 0.26); this.tone(t, 170, 900, 0.6, 0.055, 'sawtooth'); this.tone(t + 0.03, 1200, 3100, 0.55, 0.018, 'triangle', null, 0.08);
     },
     enginesOff() { for (const id of Object.keys(this.eng || {})) this.engine(id, null); },
     countdown(n) {   // 출발 신호: "삐 · 삐 · 삐 · 삐잉!"
@@ -1131,6 +1195,57 @@
     [[0, 81, 2], [2, 77, 2], [4, 72, 2], [6, 77, 2], [8, 81, 2], [10, 84, 2], [12, 81, 4]],
     [[0, 79, 2], [2, 77, 2], [4, 74, 2], [6, 71, 2], [8, 74, 2], [10, 77, 2], [12, 79, 2], [14, 83, 2]],
   ];
+  // ---------- 네온 드리프트 곡 (신스웨이브) ----------
+  const NEON_CHORDS = [   // Am-F-C-G-Am-F-Dm-E
+    { bass: 45, keys: [60, 64, 69] }, { bass: 41, keys: [60, 65, 69] }, { bass: 48, keys: [60, 64, 67] }, { bass: 43, keys: [59, 62, 67] },
+    { bass: 45, keys: [60, 64, 69] }, { bass: 41, keys: [57, 60, 65] }, { bass: 50, keys: [57, 62, 65] }, { bass: 40, keys: [56, 59, 64] },
+  ];
+  const NEON_MELODY = [
+    [[0, 81, 3], [3, 76, 3], [6, 81, 2], [8, 83, 2], [10, 84, 2], [12, 83, 2], [14, 81, 2]],
+    [[0, 84, 6], [6, 83, 2], [8, 81, 4], [12, 77, 4]],
+    [[0, 79, 3], [3, 76, 3], [6, 79, 2], [8, 81, 2], [10, 83, 2], [12, 84, 4]],
+    [[0, 86, 6], [6, 84, 2], [8, 83, 4], [12, 79, 4]],
+    [[0, 81, 3], [3, 76, 3], [6, 81, 2], [8, 83, 2], [10, 84, 2], [12, 86, 2], [14, 88, 2]],
+    [[0, 89, 6], [6, 88, 2], [8, 84, 4], [12, 81, 4]],
+    [[0, 86, 3], [3, 84, 3], [6, 81, 2], [8, 86, 3], [11, 84, 3], [14, 81, 2]],
+    [[0, 83, 6], [6, 80, 2], [8, 83, 2], [10, 86, 2], [12, 88, 4]],
+  ];
+  const SUNSET_CHORDS = [   // F-G-Em-Am-Dm-G-C-C (바닷바람처럼 넓은 화음)
+    { bass: 41, keys: [60, 64, 69] }, { bass: 43, keys: [59, 62, 67] }, { bass: 40, keys: [59, 62, 67] }, { bass: 45, keys: [60, 64, 67] },
+    { bass: 50, keys: [57, 60, 65] }, { bass: 43, keys: [59, 62, 65] }, { bass: 48, keys: [59, 64, 67] }, { bass: 48, keys: [60, 64, 67] },
+  ];
+  const SUNSET_MELODY = [
+    [[0, 76, 4], [4, 81, 2], [6, 79, 4], [10, 76, 2], [12, 72, 4]],
+    [[0, 74, 4], [4, 79, 2], [6, 77, 4], [10, 74, 2], [12, 71, 4]],
+    [[0, 71, 2], [2, 74, 2], [4, 79, 6], [10, 76, 2], [12, 74, 4]],
+    [[0, 72, 6], [6, 76, 2], [8, 81, 6], [14, 79, 2]],
+    [[0, 77, 4], [4, 81, 2], [6, 84, 4], [10, 81, 2], [12, 77, 4]],
+    [[0, 79, 3], [3, 83, 3], [6, 86, 4], [10, 83, 2], [12, 79, 4]],
+    [[0, 84, 6], [6, 83, 2], [8, 79, 4], [12, 76, 4]],
+    [[0, 79, 2], [2, 76, 2], [4, 72, 4], [8, 74, 2], [10, 76, 2], [12, 79, 4]],
+  ];
+  const FROST_CHORDS = [   // Em-C-G-D-Em-C-Am-B
+    { bass: 40, keys: [59, 64, 67] }, { bass: 48, keys: [60, 64, 67] }, { bass: 43, keys: [59, 62, 67] }, { bass: 50, keys: [57, 62, 66] },
+    { bass: 40, keys: [59, 64, 67] }, { bass: 48, keys: [60, 64, 67] }, { bass: 45, keys: [57, 60, 64] }, { bass: 47, keys: [59, 63, 66] },
+  ];
+  const FROST_MELODY = [
+    [[0, 83, 2], [2, 79, 2], [4, 76, 2], [6, 79, 2], [8, 83, 3], [11, 84, 3], [14, 83, 2]],
+    [[0, 79, 6], [6, 76, 2], [8, 79, 2], [10, 83, 2], [12, 84, 4]],
+    [[0, 86, 3], [3, 83, 3], [6, 79, 2], [8, 83, 3], [11, 81, 3], [14, 79, 2]],
+    [[0, 81, 6], [6, 78, 2], [8, 81, 2], [10, 86, 2], [12, 90, 4]],
+    [[0, 91, 3], [3, 88, 3], [6, 83, 2], [8, 88, 3], [11, 86, 3], [14, 83, 2]],
+    [[0, 84, 6], [6, 83, 2], [8, 79, 4], [12, 76, 4]],
+    [[0, 81, 2], [2, 84, 2], [4, 88, 4], [8, 86, 2], [10, 84, 2], [12, 81, 4]],
+    [[0, 83, 4], [4, 87, 4], [8, 90, 4], [12, 87, 2], [14, 83, 2]],
+  ];
+  const GARAGE_CHORDS = [   // Am7-Em7-F-G-Am7-Em7-Dm7-E (차고에서 고를 때: 느긋하게)
+    { bass: 45, keys: [60, 64, 67] }, { bass: 40, keys: [59, 62, 67] }, { bass: 41, keys: [57, 60, 64] }, { bass: 43, keys: [59, 62, 67] },
+    { bass: 45, keys: [60, 64, 67] }, { bass: 40, keys: [59, 62, 67] }, { bass: 50, keys: [57, 60, 65] }, { bass: 40, keys: [56, 59, 62] },
+  ];
+  const GARAGE_MELODY = [
+    [[0, 76, 6], [8, 79, 3], [11, 76, 5]], [[0, 74, 6], [8, 71, 6]], [[0, 72, 6], [8, 76, 3], [11, 72, 5]], [[0, 74, 10]],
+    [[0, 76, 6], [8, 79, 3], [11, 81, 5]], [[0, 79, 6], [8, 74, 6]], [[0, 77, 4], [4, 76, 4], [8, 74, 4], [12, 72, 4]], [[0, 71, 10], [12, 68, 4]],
+  ];
   // db: 곡마다 크기 맞춤. 귀에 들리는 크기를 재서 (A 보정 + 낮은 소리가 약한 TV 스피커) 곡끼리 같게 · 카트 엔진보다 8dB쯤 작게
   //     (맞추기 전엔 곡끼리 7dB 달라서 협곡·우주 곡은 엔진 소리에 묻혔음. 새 곡을 넣으면 'race'와 견주어 정하기)
   const SONGS = {
@@ -1152,6 +1267,11 @@
     space: { bpm: 154, db: 8.2, style: 'synth', chords: SPACE_CHORDS, melody: SPACE_MELODY },
     deep: { bpm: 128, db: 4.8, style: 'surf', chords: DEEP_CHORDS, melody: DEEP_MELODY },
     sky: { bpm: 156, db: 4.6, style: 'aurora', chords: SKY_CHORDS, melody: SKY_MELODY },
+    // v: 네온 곡의 악기 (arp 아르페지오 크기 · up 높이 · wave 음색 · lead 멜로디 · calm 느긋하게)
+    neon: { bpm: 134, db: 5.6, style: 'retro', chords: NEON_CHORDS, melody: NEON_MELODY, v: { arp: 0.02, up: 12, wave: 'square', lead: 'saw' } },
+    sunset: { bpm: 122, db: 6.4, style: 'retro', chords: SUNSET_CHORDS, melody: SUNSET_MELODY, v: { arp: 0.022, up: 12, wave: 'triangle', lead: 'saw' } },
+    frost: { bpm: 140, db: 2.6, style: 'retro', chords: FROST_CHORDS, melody: FROST_MELODY, v: { arp: 0.02, up: 24, wave: 'sine', lead: 'bell' } },
+    garage: { bpm: 104, db: 8, style: 'retro', chords: GARAGE_CHORDS, melody: GARAGE_MELODY, v: { arp: 0.022, up: 12, wave: 'triangle', lead: 'saw', calm: true } },
   };
   A.SONGS = SONGS;   // (테스트에서 곡 목록 확인용)
 

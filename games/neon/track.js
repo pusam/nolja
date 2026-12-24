@@ -20,13 +20,13 @@
   //  놓을 것: free 이음새(길이를 저절로 맞춤) · tunnel 굴 · ramp [들머리에서 몇 m, 길이, 높이, 왼쪽, 오른쪽] 점프대 · pads [[몇 m, 옆]] 부스트 발판 · gates [몇 m] 네온 문
   const S = (len, y, o = {}) => Object.assign({ len, ang: 0, y }, o), R = (ang, rad, y, o = {}) => Object.assign({ len: Math.abs(ang) * Math.PI / 180 * rad, ang: ang * Math.PI / 180, y }, o);
   const TRACKS = [
-    { id: 'city', name: '네온 시티', en: 'NEON CITY', hint: '비 갠 밤거리 · 직각 골목과 고가도로', theme: 'city', half: 9, start: [0, 0, 0],
+    { id: 'city', name: '네온 시티', en: 'NEON CITY', hint: '비 갠 밤거리 · 직각 골목과 고가도로', theme: 'city', song: 'neon', amb: 'city', half: 9, start: [0, 0, 0],
       segs: [S(330, 0, { free: 1, pads: [[130, 0], [250, -4]], gates: [180] }), R(90, 56, 0.5), S(70, 1, { gates: [35] }), R(-90, 58, 2), S(60, 3, { pads: [[30, 4]] }), R(90, 66, 5), S(120, 7, { gates: [60] }), R(100, 54, 9), S(150, 10, { tunnel: 1, pads: [[60, 0]] }), R(-55, 70, 11), S(40, 11.5), R(135, 62, 13),
         S(110, 14, { gates: [30], ramp: [64, 16, 1.7, -4.2, 4.2] }), R(-38, 92, 14), R(38, 92, 14), S(190, 14, { free: 1, pads: [[60, -5], [60, 5]], gates: [110] }), R(-90, 54, 12), S(110, 9, { gates: [60] }), R(-60, 64, 7.5), R(75, 60, 6), S(50, 5, { pads: [[20, 0]] }), R(-105, 58, 3), S(80, 1, { gates: [40] }), R(-90, 66, 0)] },
-    { id: 'coast', name: '선셋 코스트', en: 'SUNSET COAST', hint: '노을 지는 섬 한 바퀴 · 시원한 굽이와 바위 굴', theme: 'coast', half: 9, start: [0, 0, 3],
+    { id: 'coast', name: '선셋 코스트', en: 'SUNSET COAST', hint: '노을 지는 섬 한 바퀴 · 시원한 굽이와 바위 굴', theme: 'coast', song: 'sunset', amb: 'beach', half: 9, start: [0, 0, 3],
       segs: [S(260, 3, { free: 1, pads: [[110, 4]], gates: [170] }), R(-55, 88, 5), S(60, 7), R(70, 74, 10, { gates: [50] }), S(90, 14, { pads: [[40, 0]] }), R(-110, 72, 19), S(80, 22, { gates: [30] }), R(-62, 96, 24), S(150, 24, { tunnel: 1, pads: [[70, -4]] }), R(64, 70, 21), S(60, 18, { ramp: [30, 16, 1.7, -8, 0] }), S(70, 15), R(-88, 62, 11, { gates: [70] }), S(70, 9, { pads: [[20, 4]] }),
         R(60, 78, 7), R(-128, 60, 5), S(170, 5, { free: 1, pads: [[60, 0]], gates: [110] }), R(75, 82, 6), S(50, 7), R(-96, 66, 7, { gates: [60] }), S(60, 6), R(-90, 88, 3)] },
-    { id: 'aurora', name: '오로라 고개', en: 'AURORA PASS', hint: '눈 덮인 산길 · 꼬부랑 고개와 얼음 굴', theme: 'aurora', half: 8.5, start: [0, 0, 0],
+    { id: 'aurora', name: '오로라 고개', en: 'AURORA PASS', hint: '눈 덮인 산길 · 꼬부랑 고개와 얼음 굴', theme: 'aurora', song: 'frost', amb: 'snow', half: 8.5, start: [0, 0, 0],
       segs: [S(340, 0, { free: 1, pads: [[130, 0], [260, 4]], gates: [190] }), R(-72, 70, 3), S(70, 6, { gates: [35] }), R(64, 61, 10), S(45, 13), R(-152, 41, 19), S(160, 27, { pads: [[50, -4]], gates: [100] }), R(166, 41, 34), S(170, 41, { pads: [[60, 4]], gates: [120] }), R(-126, 44, 46), S(165, 50, { tunnel: 1, pads: [[80, 0]] }), R(-82, 87, 50),
         S(115, 48, { ramp: [50, 18, 2.0, -4.4, 4.4], pads: [[14, 0]] }), R(32, 71, 44), S(75, 40, { gates: [40] }), R(-93, 60, 34), S(267, 20, { free: 1, pads: [[70, -4], [190, 4]], gates: [130] }), R(64, 55, 15), S(90, 9, { pads: [[30, 4]] }), R(-66, 65, 4, { gates: [40] }), S(45, 1.5), R(-95, 72, 0)] },
   ];

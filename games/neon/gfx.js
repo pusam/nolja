@@ -222,21 +222,21 @@ void main() { vec4 m = viewMatrix * vec4(position, 1.0); float d = length(m.xyz)
       this.A = at('aP', 4); this.B = at('aD', 4); this.C = at('aC', 4); g.instanceCount = 0;
       this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
         uniforms: { uSoft: u(add ? 0 : 1) }, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
-        vertexShader: `attribute vec4 aP, aD, aC; varying vec4 vC; varying vec2 vQ;
+        vertexShader: `attribute vec4 aP, aD, aC; varying vec4 vC; varying vec2 vQ; varying float vH;
 void main() {
-  vec4 a = viewMatrix * vec4(aP.xyz, 1.0); vec3 dir = (viewMatrix * vec4(aD.xyz, 0.0)).xyz; float len = length(aD.xyz); vec2 q = position.xy;
+  vec4 a = viewMatrix * vec4(aP.xyz, 1.0), a0 = a; vec3 dir = (viewMatrix * vec4(aD.xyz, 0.0)).xyz; float len = length(aD.xyz); vec2 q = position.xy;
   if (len > 0.001) { vec4 b = a + vec4(dir, 0.0); vec2 p0 = a.xy / max(-a.z, 0.1), p1 = b.xy / max(-b.z, 0.1), l = p1 - p0; float m = length(l); l = m > 1e-5 ? l / m : vec2(0.0, 1.0); vec4 c = q.y > 0.0 ? b : a; c.xy += (vec2(l.y, -l.x) * q.x + l * q.y) * aP.w; a = c; }
   else a.xy += q * aP.w;
-  vQ = q; vC = aC; gl_Position = projectionMatrix * a;
+  vQ = q; vC = aC; vH = aP.y + dot(viewMatrix[1].xyz, a.xyz - a0.xyz) - aD.w; gl_Position = projectionMatrix * a;   // vH: 바닥에서의 높이 (바닥에 닿는 데서 뚝 잘려 보이지 않게)
 }`,
-        fragmentShader: add ? `varying vec4 vC; varying vec2 vQ; void main() { float r = max(1.0 - length(vQ), 0.0); gl_FragColor = vec4(mix(vC.rgb, vec3(1.0), r * r * 0.6) * r * r * vC.a * 1.6, 1.0); }`
-          : `varying vec4 vC; varying vec2 vQ; void main() { float r = max(1.0 - length(vQ), 0.0); gl_FragColor = vec4(vC.rgb, r * r * (3.0 - 2.0 * r) * vC.a); }` }));
+        fragmentShader: add ? `varying vec4 vC; varying vec2 vQ; varying float vH; void main() { float r = max(1.0 - length(vQ), 0.0); gl_FragColor = vec4(mix(vC.rgb, vec3(1.0), r * r * 0.6) * r * r * vC.a * 1.6 * smoothstep(0.0, 0.3, vH), 1.0); }`
+          : `varying vec4 vC; varying vec2 vQ; varying float vH; void main() { float r = max(1.0 - length(vQ), 0.0); gl_FragColor = vec4(vC.rgb, r * r * (3.0 - 2.0 * r) * vC.a * smoothstep(0.0, 0.45, vH)); }` }));
       this.mesh.frustumCulled = false;
     }
     begin() { this.n = 0; }
-    put(x, y, z, size, r, g, b, a, dx = 0, dy = 0, dz = 0) {
+    put(x, y, z, size, r, g, b, a, dx = 0, dy = 0, dz = 0, floor = -9999) {   // floor: 바닥 높이 (그 가까이에서 옅어짐)
       if (this.n >= this.max) return; const i = this.n++ * 4, A = this.A.array, B = this.B.array, C = this.C.array;
-      A[i] = x; A[i + 1] = y; A[i + 2] = z; A[i + 3] = size; B[i] = dx; B[i + 1] = dy; B[i + 2] = dz; C[i] = r; C[i + 1] = g; C[i + 2] = b; C[i + 3] = a;
+      A[i] = x; A[i + 1] = y; A[i + 2] = z; A[i + 3] = size; B[i] = dx; B[i + 1] = dy; B[i + 2] = dz; B[i + 3] = floor; C[i] = r; C[i + 1] = g; C[i + 2] = b; C[i + 3] = a;
     }
     end() { const n = this.n; this.mesh.geometry.instanceCount = n; this.mesh.visible = n > 0; if (n) for (const a of [this.A, this.B, this.C]) { a.updateRange.offset = 0; a.updateRange.count = n * 4; a.needsUpdate = true; } }
   }

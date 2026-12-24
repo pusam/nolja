@@ -6,7 +6,7 @@
  *  차 한 대 = 그리기 한 번 (바퀴도 같은 덩어리에 있고 셰이더에서 굴림·꺾임)
  *
  *  차 자리: x 오른쪽 · y 위 · z 뒤 (앞은 -z), 원점은 길바닥의 차 한가운데
- *  ND.CARS        차 목록 (이름 · 능력치 · 모양)
+ *  (차 목록 ND.CARS는 drive.js)
  *  ND.cars.model(번호)  { geo, wheels, lights … }   ND.cars.material()  칠 셰이더
  * ============================================================ */
 (() => {
@@ -168,14 +168,7 @@
   }
 
   // 차 여섯 대: 능력치 1~5 (최고속도 · 가속 · 핸들 · 니트로)
-  const CARS = [
-    { id: 'comet', name: '혜성', desc: '골고루 잘하는 차', shape: 'comet', color: '#ff2358', neon: '#19e3ff', stat: [4, 3, 3, 3] },
-    { id: 'bolt', name: '번개', desc: '작고 날쌔서 굽이에 강해요', shape: 'bolt', color: '#ffd21f', neon: '#ff2e9a', stat: [2, 5, 5, 2] },
-    { id: 'blaze', name: '불꽃', desc: '직선에서 으르렁', shape: 'blaze', color: '#ff6a13', neon: '#ffb13b', stat: [5, 2, 2, 4] },
-    { id: 'wave', name: '파도', desc: '미끄러지듯 오래 드리프트', shape: 'wave', color: '#12c4d6', neon: '#7dffb0', stat: [3, 3, 4, 4] },
-    { id: 'wedge', name: '유성', desc: '니트로가 가장 세요', shape: 'wedge', color: '#8a3dff', neon: '#ff2e9a', stat: [4, 2, 2, 5] },
-    { id: 'summit', name: '봉우리', desc: '힘세고 잘 안 밀려요', shape: 'summit', color: '#35e070', neon: '#fff06a', stat: [2, 4, 4, 3] },
-  ];
+  const CARS = ND.CARS;   // 이름 · 능력치 · 색은 drive.js
   const cache = {};
   const model = i => cache[i] || (cache[i] = build(SHAPES[CARS[i].shape]));
 
@@ -215,5 +208,5 @@ void main() {
 }` });
   }
 
-  ND.CARS = CARS; ND.cars = { model, material, build, SHAPES, M };
+  ND.cars = { model, material, build, SHAPES, M };
 })();
