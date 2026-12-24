@@ -727,7 +727,8 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   assert(trail, '빠르게 휘두르면 라켓 끝 궤적이 남음');
   ST.settings.lefty[0] = true;
   drive(toward(-90, 10, 0.4), 0.6);
-  assert(live() && live().r.x < -0.85, '왼손잡이는 거울처럼: 오른쪽으로 돌리면 화면 속(오른손) 라켓은 왼쪽(백핸드 쪽)으로');
+  const lw = pl.prop.localToWorld(new sandbox.THREE.Vector3(0, 0.55, 0));   // 라켓 머리 (왼손은 몸을 가로질러 뻗어서 손은 몸 가운데쯤)
+  assert(live() && live().r.x < -0.85 && lw.x > p1.x + 0.3 && pl.root.scale.x < 0, `왼손잡이도 오른쪽으로 돌리면 화면 속 라켓도 오른쪽으로 (캐릭터가 왼손에 쥐고, 몸 기준으로는 백핸드 쪽 · 3D 라켓 x ${(lw.x - p1.x).toFixed(2)}m)`);
   ST.settings.lefty[0] = false;
   ST.applyQuality('2d'); drive(toward(0, 10, 0.4), 0.5); ST.applyQuality('mid'); ST.render();
   assert(draw.nan === 0 && !ST.players[1].live, '2D 그래픽에서도 조이콘 라켓을 그림 · 조이콘 없는 P2는 원래 스윙 그대로');
@@ -1154,7 +1155,7 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
 {
   const S = ST.settings, keep = { ...S }; let sd = 5; const R = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }, N = () => Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R());
   Object.assign(S, { mode: '2p', gamesToWin: 2, help: [false, false], sideCheck: true, latencyMs: 0 });
-  const dir = (p, s) => (p === 0 ? 1 : -1) * (s.side === 'bh' && s.hit.z <= 1.85 ? -1 : 1);   // 일찍 치면 왼쪽(-)인가 오른쪽인가
+  const dir = (p, s) => (s.side === 'bh' && s.hit.z <= 1.85 ? -1 : 1);   // 일찍 치면 화면 왼쪽(-)인가 오른쪽인가 (둘 다 라켓이 화면 오른쪽)
   // who: 사람마다 받은 공을 얼마나 어긋나게(판정 창의 몇 배) 칠지 정함. 서브는 꼭대기에서
   const rally = (who, sec, onHit) => {
     let seen = null, plan = null, stage = '', at = 0; const t0 = now;
@@ -1178,6 +1179,43 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   }
   const all = pts[0] + pts[1], best = ((how['위너!'] || 0) + (how['필살 샷!'] || 0)) / all;
   assert(best > 0.15 && pts[0] / all > 0.33 && hits / all < 19, `잘 치는 둘은 못 따라가는 공으로 점수가 남 (${(best * 100).toFixed(0)}% · 랠리 평균 ${(hits / all).toFixed(0)}번 · 빈 쪽을 노린 사람 점수 ${(pts[0] / all * 100).toFixed(0)}%)`);
+  Object.assign(S, keep); ST.toMenu(); step(0.2, { render: false });
+}
+
+// 24) 누구든 화면에 보이는 대로: 공이 화면 오른쪽에 오면 오른쪽에서, 왼쪽에 오면 왼쪽에서 휘두르면 맞음 (예전엔 건너편 P2와 '왼손으로 쳐요'를 켠 사람은 좌우를 뒤집어 생각해야 했음)
+{
+  const S = ST.settings, keep = { ...S }, J = ST.joycon; Object.assign(S, { mode: '2p', help: [false, false], sideCheck: true, guide: true, latencyMs: 0 });
+  const ball = (who, x) => {   // who에게 화면 x쪽으로 공을 보내고, 몸보다 어느 쪽에 오나
+    Object.assign(G, { state: 'rally', rally: 1, stateT: ST.T(), points: [0, 0], cpuSwing: null }); const p = ST.players[who]; p.x = p.tx = 0; p.flash = '';
+    return G.shot = ST.makeShot(1 - who, { x: 0, y: who ? 1.8 : 22, z: 1 }, { x, y: who ? 18.6 : 5 }, 1.15, 'drive', false, 0.2);
+  };
+  const said = (who, x, from) => {   // 오른쪽에서(+1)·왼쪽에서(-1) 휘두름. 오른쪽에서 치면 위에서 볼 때 반시계 = 조이콘이 'fh'라고 알려 줌
+    const s = ball(who, x), cues = []; draw.log = [];
+    while (ST.T() < s.hit.t) { now += 1 / 60; ST.update(); if (s.hit.t - ST.T() < 0.5) ST.render(); }
+    for (const o of draw.log) if (/포핸드|백핸드/.test(o.text)) cues.push(o.text); draw.log = null;
+    ST.doSwing(who, 0.6, ST.T(), 0.5, ST.handSide(who, from > 0 ? 'fh' : 'bh')); return { ok: G.shot !== s && G.shot.hitter === who && ST.players[who].flash !== '반대쪽!', close: s.close, cue: cues[0] || '' };
+  };
+  const line = [], bad = [], cues = [];
+  for (const who of [0, 1]) for (const left of [false, true]) {
+    S.lefty = [false, false]; S.lefty[who] = left; ST.startMatch(); step(0.2, { render: false });
+    const r = said(who, 1.7, 1), l = said(who, -1.7, -1), wrong = said(who, 1.7, -1), near = [said(who, 0.2, 1), said(who, 0.2, -1)];
+    line.push(`P${who + 1} ${left ? '왼손' : '오른손'} ${r.ok ? '○' : '✕'}${l.ok ? '○' : '✕'}`); cues.push(r.cue, l.cue);
+    if (!(r.ok && l.ok && !wrong.ok && !r.close && !l.close)) bad.push('쪽'); if (!(near.every(n => n.ok && n.close))) bad.push('몸 쪽'); if (r.cue !== (left ? '백핸드 →' : '포핸드 →') || l.cue !== (left ? '← 포핸드' : '← 백핸드')) bad.push('안내');
+  }
+  assert(!bad.length, `공이 보이는 쪽에서 휘두르면 맞고, 몸으로 바로 오는 공은 어느 쪽이든 됨 (${line.join(' · ')}${bad.length ? ' · 틀린 것 ' + bad.join() : ''} · 안내 ${cues.slice(4, 6).join(' ')})`);
+  // 조이콘을 화면 오른쪽·왼쪽으로 뻗으면 라켓도 그쪽으로 (건너편에서 이쪽을 보고 선 P2도, 고르기 화면에서도)
+  const RAD = Math.PI / 180, SIM = require(path.join(__dirname, 'joysim.js')), jc = J.list.find(j => j.player === 1) || { ok: true, name: '조이콘 (R)', kind: 'R', player: 1, gyro: 0, armed: true, swinging: false, swingStart: 0, peak: 0, peakT: 0, cool: 0, prevBtn: 0, simple: 0, lastReport: 0, lastPow: 0, lastSwingT: -9, device: { opened: false } };
+  const had = J.list.slice(), single = J.single; J.single = false; J.list.length = 0; J.list.push(jc); const tip = [];
+  const turn = (a, b, dur) => { const reps = SIM.reports(t => { const u = Math.min(1, t / 0.3), y = (a + (b - a) * u * u * (3 - 2 * u)) * RAD, top = [Math.cos(y), Math.sin(y), 0]; return { top, face: [0, 0, 1], p: [0.6 * top[0], 0.6 * top[1], 1.4] }; }, dur, { kind: 'R' }); let k = 0; for (const r of reps) { now += 0.015; J.report(jc, { reportId: 0x30, data: r }); if (++k % 2) { ST.update(); ST.render(); } } };
+  for (const at of ['경기', '고르기']) for (const left of [false, true]) {
+    S.lefty = [false, left]; if (at === '경기') ST.startMatch(); else { ST.toMenu(); ST.openSelect(); }
+    jc.player = 1; delete jc.tnYaw; delete jc.tnOk; turn(0, 0, 1.0); const got = [];   // (하나뿐인 조이콘은 P1 자리로 가므로 P2로)
+    for (const y of [-80, 80]) { turn(0, y, 0.45); const w = G3.players[1].prop.localToWorld(new sandbox.THREE.Vector3(0, 0.55, 0)); got.push(w.x - G3.players[1].root.position.x); turn(y, 0, 0.45); }
+    tip.push([at, left, got]);
+  }
+  assert(tip.every(([, , g]) => g[0] > 0.3 && g[1] < -0.3), `P2도 손을 뻗은 쪽으로 화면 속 라켓이 감 (${tip.map(([a, l, g]) => `${a} ${l ? '왼손' : '오른손'} ${g.map(v => v.toFixed(1)).join('/')}`).join(' · ')})`);
+  J.list.length = 0; J.list.push(...had); J.single = single; S.lefty = [false, false]; S.mode = 'cpu'; ST.startMatch(); step(0.1); const cpu = ball(1, -1.7).side, cs = G3.players[1].root.scale.x; S.mode = '2p';
+  assert(cpu === 'fh' && cs > 0, '컴퓨터는 예전처럼 오른손으로');
   Object.assign(S, keep); ST.toMenu(); step(0.2, { render: false });
 }
 

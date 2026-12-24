@@ -43,7 +43,7 @@ const settings = {
   latencyMs: P0.latencyMs,
   quality: P0.quality,
   chars: P0.chars,
-  lefty: S.get('tennis.lefty', [false, false]),   // P1·P2 왼손잡이: 조이콘 포핸드·백핸드 방향을 반대로 봄
+  lefty: S.get('tennis.lefty', [false, false]),   // P1·P2 왼손잡이: 캐릭터도 왼손으로 치고, 포핸드·백핸드가 거울처럼 바뀜
   sideCheck: S.get('tennis.sideCheck', true),    // 끄면 반대쪽으로 휘둘러도 제대로 맞음 (아이들과 할 때)
   voice: S.get('tennis.voice', true),            // 심판 목소리 (점수·아웃·폴트 부르기)
   help: S.get('tennis.help', [false, false]),    // P1·P2 아이 도움 (볼링의 범퍼처럼 사람마다 켬)
@@ -119,7 +119,9 @@ function setDemoPaused(on) {
 const C = { halfW: 4.115, dblHalfW: 5.485, len: 23.77, net: 11.885, netH: 0.914, svc: 6.40, g: 9.8 };
 const BASE = [-0.9, C.len + 0.9];              // 기본 서는 깊이
 const BACK_LIMIT = [-2.2, C.len + 2.2];        // 최대로 물러나는 깊이
-const RACKET_SIDE = [1, -1];                   // 오른손잡이: 공이 몸 오른쪽에 오도록 (월드 x 기준)
+// 라켓을 쥔 쪽 (화면·월드의 x, 오른쪽이 +): 화면에서 그 사람 손과 같은 쪽. 이쪽을 보고 선 캐릭터(건너편 P2 · 고르기 · 결과)는 거울에 비친 것처럼 반대 손에 쥠
+//  → 누구든 공이 화면 오른쪽에 오면 오른쪽에서, 왼쪽에 오면 왼쪽에서 휘두르면 됨. 컴퓨터는 오른손
+const racketX = i => (isCPU(i) ? i === 0 : !settings.lefty[i]) ? 1 : -1;
 
 // ---------- 선수 ----------
 function makePlayer(i) {
@@ -294,7 +296,7 @@ function computeIntercept(s) {
     if (i < i1) {
       const cand = at(i);
       const okY = s.receiver === 1 ? (cand.y > C.net + 4 && cand.y < BACK_LIMIT[1]) : (cand.y < C.net - 4 && cand.y > BACK_LIMIT[0]);
-      const sx = cand.x - RACKET_SIDE[s.receiver] * 0.35;
+      const sx = cand.x - racketX(s.receiver) * 0.35;
       if (okY && Math.hypot(sx - r.x, cand.y - r.y) <= r.speed * Math.max(0, cand.t - now - REACT)) { hit = cand; speed = hSpeed(i); }
     }
   }
@@ -311,10 +313,11 @@ function computeIntercept(s) {
     hit = at(ih); hit.z = Math.max(0.2, hit.z); speed = hSpeed(ih);
   }
   s.hit = hit;
-  // 포핸드·백핸드: 지금 선 자리에서 공이 라켓 쪽(오른쪽)으로 오면 포핸드, 반대쪽이면 백핸드. 높은 공은 머리 위로
-  s.side = hit.z > 1.8 || (hit.x - r.x) * RACKET_SIDE[s.receiver] > -0.3 ? 'fh' : 'bh';
+  // 포핸드·백핸드: 지금 선 자리에서 공이 라켓 쪽으로 오면 포핸드, 반대쪽이면 백핸드. 높은 공은 머리 위로. 몸 쪽으로 바로 오는 공(close)은 어느 쪽으로 쳐도 됨
+  const rx = racketX(s.receiver);
+  s.side = hit.z > 1.8 || (hit.x - r.x) * rx > -0.3 ? 'fh' : 'bh'; s.close = Math.abs(hit.x - r.x) < 0.5;
   const off = hit.z > 1.8 ? 0.35 : 0.7;
-  s.stand = { x: hit.x - RACKET_SIDE[s.receiver] * off * (s.side === 'fh' ? 1 : -1), y: hit.y };
+  s.stand = { x: hit.x - rx * off * (s.side === 'fh' ? 1 : -1), y: hit.y };
   const dist = Math.hypot(s.stand.x - r.x, s.stand.y - r.y);
   s.reachable = !s.out && s.netT == null && dist <= r.speed * Math.max(0, hit.t - now - REACT) + 0.35;
   s.W = clamp(0.26 - speed * 0.0076, 0.13, 0.23);   // 판정 창(±초): 빠른 공일수록 좁음 (speed = 타점에서 공의 수평 속도 m/s)
@@ -348,7 +351,7 @@ function startServe(again = false) {
 function tossBall(pi) {
   const p = players[pi], t = T();
   game.serveStage = 'toss';
-  game.toss = { t0: t, x: p.x + RACKET_SIDE[pi] * 0.25, y: p.y + (pi === 0 ? 0.3 : -0.3) };
+  game.toss = { t0: t, x: p.x + racketX(pi) * 0.25, y: p.y + (pi === 0 ? 0.3 : -0.3) };
   sfx.toss();
   if (isCPU(pi)) {   // CPU는 꼭대기 근처에서 침 (실력별 오차)
     const lv = game.demo ? 2 : settings.cpuLevel;
@@ -472,7 +475,7 @@ function learnDown(jc, a = spinAxis(jc)) {   // a: 친 것으로 정해진 스�
   const x = b.x + 0.4 * (a.x - b.x), y = b.y + 0.4 * (a.y - b.y), z = b.z + 0.4 * (a.z - b.z), n = Math.hypot(x, y, z) || 1; jc.tnDown = { x: x / n, y: y / n, z: z / n, peak: Math.max(b.peak * 0.8, a.peak) };
 }
 const slowToss = () => game.serveStage === 'ready' && T() - game.stateT > 4;   // 토스를 4초 넘게 못 던지고 있음 → 살살 휘둘러도 던짐 (늘 그러면 손만 움직여도 던져 버림)
-const anySide = pi => helped(pi) || !settings.sideCheck;   // 포핸드·백핸드를 안 가리는 사람 (아이 도움 · 판정 끄기)
+const anySide = pi => helped(pi) || !settings.sideCheck || !!(game.shot && game.shot.close);   // 포핸드·백핸드를 안 가릴 때 (아이 도움 · 판정 끄기 · 몸 쪽으로 오는 공)
 // 살살 휘두른 것도 제때면 맞음 (아이·어르신). 천천히 흔들고만 있어도 맞지는 않게, 공이 온 뒤 처음으로 그쪽으로 휘두른 것만. 뒤로 빼거나 들어 올리는 중이면 아직 아님. 아이 도움을 켰으면 흔들고만 있어도 맞음
 function faintOk(pi, side, at, jc) {
   const s = game.shot;
@@ -553,8 +556,8 @@ function hitBall(pi, u, pow, spin, side, tc = T(), kept = false) {   // kept: �
   const sp = kind === 'smash' ? 0.1 : spin;
   if (kind === 'smash') p.anim = 'smash';
   const special = game.rally >= 8 && perfect && kind !== 'lob';
-  // 방향: 포핸드는 일찍(u<0) 치면 치는 사람 기준 왼쪽, 늦으면 오른쪽. 백핸드는 반대 (일찍 맞히면 오른쪽 대각선)
-  const dirSign = (pi === 0 ? 1 : -1) * (s.side === 'bh' && from.z <= 1.85 ? -1 : 1);
+  // 방향: 라켓이 화면 오른쪽이면 포핸드는 일찍(u<0) 치면 화면 왼쪽, 늦으면 오른쪽. 백핸드는 반대 (일찍 맞히면 오른쪽 대각선)
+  const dirSign = racketX(pi) * (s.side === 'bh' && from.z <= 1.85 ? -1 : 1);
   //  조금만 어긋나게 쳐도 꽤 벌어지고('나이스' 안에서 2m까지) 많이 어긋나도 옆줄 안에 떨어짐: 상대가 끌려 나간 빈 쪽을 노릴 수 있게.
   //  반대쪽으로 휘두른 공과 너무 일찍 휘둘러 붙잡아 둔 공은 어긋난 만큼 흔들려서 옆으로 나가기도 함 (버튼만 마구 눌러서 구석을 찌르지는 못하게)
   const spread = kind === 'smash' ? 3.2 : kind === 'lob' ? 2.7 : 3.7;
@@ -1348,7 +1351,7 @@ function currentBall(t) {
   if (game.state === 'serve') {   // 토스한 공, 아니면 서브 전 공 튀기기
     if (game.serveStage === 'toss') return { x: game.toss.x, y: game.toss.y, z: Math.max(0, tossZ(t - game.toss.t0)) };
     const p = players[game.server];
-    return { x: p.x + RACKET_SIDE[game.server] * 0.45, y: p.y + (game.server === 0 ? -0.15 : -0.25), z: Math.abs(Math.sin(t * 3.2)) * 1.0 };
+    return { x: p.x + racketX(game.server) * 0.45, y: p.y + (game.server === 0 ? -0.15 : -0.25), z: Math.abs(Math.sin(t * 3.2)) * 1.0 };
   }
   return game.shot ? ballPos(game.shot, t) : null;
 }
@@ -1362,13 +1365,13 @@ function guideInfo(t) {
   if (dtv > 1.1 || dtv < -s.W) return null;
   return { x: s.hit.x, y: s.hit.y, r: 0.3 + Math.max(0, dtv) * 1.7, inWin: Math.abs(dtv) <= s.W, side: s.side, high: s.hit.z > 1.85, pi: s.receiver };
 }
-// 가이드 원 위에 어느 쪽으로 칠지 알려줌 (pt = 원 중심의 화면 좌표). P2는 카메라를 보고 서서 좌우가 반대
+// 가이드 원 위에 어느 쪽으로 칠지 알려줌 (pt = 원 중심의 화면 좌표)
 function drawSideCue(g, gi, pt) {
   if (!pt) return;
   const name = gi.high ? '스매시' : gi.side === 'bh' ? '백핸드' : '포핸드';
-  const left = !gi.high && (gi.side === 'bh') === (gi.pi === 0);
+  const dir = racketX(gi.pi) * (!gi.high && gi.side === 'bh' ? -1 : 1), left = dir < 0;
   g.font = `800 26px ${FONT}`;
-  const tx = gi.high ? name : left ? `← ${name}` : `${name} →`, dir = gi.high ? (gi.pi === 0 ? 1 : -1) : left ? -1 : 1;
+  const tx = gi.high ? name : left ? `← ${name}` : `${name} →`;
   pill(g, tx, pt.x + dir * (g.measureText(tx).width / 2 + 24 + clamp(0.45 * pt.s, 26, 60)), pt.y - clamp(0.2 * pt.s, 0, 20), '#fff9e8', gi.inWin ? 1 : 0.85);
 }
 
@@ -1481,7 +1484,7 @@ function groundShadow(g, x, y, r, a) {
 function drawPlayer2D(g, p) {
   const t = T(), ch = charOf(p.i);
   const front = p.i === 1 || game.state === 'select' || game.state === 'matchEnd';   // 카메라를 바라봄
-  const hand = front ? -1 : 1;            // 화면에서 라켓 손 방향
+  const hand = racketX(p.i);              // 화면에서 라켓 손 방향
   const moving = isMoving(p);
   const won = game.state === 'matchEnd' && p.i === game.winner;
   const bob = won ? Math.abs(Math.sin(t * 6.5)) * 0.3 : moving ? Math.abs(Math.sin(t * 13)) * 0.06 : 0;
@@ -1892,7 +1895,7 @@ function prepFor(p, t) {
 //  라켓 방향 = 조이콘이 가리키는 쪽 (어깨 버튼 쪽 끝. 라켓처럼 세워 쥐어도 그대로, 거꾸로 쥔 것만 뒤집음). 앞 = 조이콘이 조용할 때 가리키는 가로 방향 (천천히 따라감)
 //  앞은 조이콘마다 늘 기억해 둠: 한 사람이 둘(L·R)을 연결해 두고 다른 쪽으로 치기 시작해도, 휘두르는 도중의 방향을 앞으로 알지 않게
 //  팔은 라켓 쪽으로 뻗되 조금 아래로, 서브 토스·스매시를 기다릴 땐 머리 위로. 상체는 라켓이 옆으로 갈수록 그쪽으로 틂
-//  왼손잡이와, 카메라를 보고 선 화면(캐릭터 고르기·결과)은 거울처럼 좌우를 바꿈
+//  손을 화면 오른쪽으로 움직이면 라켓도 화면 오른쪽으로 (캐릭터가 이쪽을 보고 서 있어도 거울처럼: racketX)
 const LV = { A: { x: 0, y: 0, z: 0 }, W: { x: 0, y: 0, z: 0 } };
 //  내려놓고 패드·키보드로 치는 중이면 따라가지 않음 (팔이 굳어 있지 않게)
 const liveJoy = p => { if (isCPU(p.i)) return null; const mine = JC.list.filter(j => j.ok && j.q && j.player === p.i && !JC.laid(j, PADS.usedAt(p.i))); return mine.includes(p.motionJc) ? p.motionJc : mine[0] || null; };
@@ -1913,8 +1916,8 @@ function updateLive(p, dt, t) {
   if (p.live && p.live.jc !== jc) p.live = null;
   const L = p.live || (p.live = { jc, ov: 0, speed: 0, pose: null, root: null });
   const A = JC.tipWorld(jc, LV.A), W = JC.rateWorld(jc, LV.W), wn = Math.hypot(W.x, W.y, W.z);
-  const c = Math.cos(jc.tnYaw), s = Math.sin(jc.tnYaw), mirror = settings.lefty[p.i] !== (game.state === 'select' || game.state === 'matchEnd');
-  const rx = (A.x * s - A.y * c) * (mirror ? -1 : 1), ry = A.z, rz = -(A.x * c + A.y * s);   // 몸 기준: x 오른쪽 · y 위 · z 뒤
+  const c = Math.cos(jc.tnYaw), s = Math.sin(jc.tnYaw);
+  const rx = (A.x * s - A.y * c) * racketX(p.i), ry = A.z, rz = -(A.x * c + A.y * s);   // 몸 기준: x 라켓 손 쪽 · y 위 · z 뒤
   const serving = game.state === 'serve' && game.server === p.i && game.serveStage === 'toss', prep = prepFor(p, t);
   L.ov += ((serving || (prep && prep.anim === 'smash') ? 1 : 0) - L.ov) * Math.min(1, dt * 6);
   const ov = L.ov, reach = lerp(0.9, 0.7, ov);
@@ -1945,7 +1948,7 @@ function armPose(p, t, f) {
 function syncPlayer3D(p, t) {
   const pl = G3.players[p.i]; if (!pl) return;
   const ch = pl.ch, st = game.state, SH = NC.shoulders();
-  const faceCam = st === 'select' || st === 'matchEnd';
+  const faceCam = p.i === 1 || st === 'select' || st === 'matchEnd';   // 이쪽을 보고 섬
   const won = st === 'matchEnd' && p.i === game.winner, lost = st === 'matchEnd' && p.i !== game.winner;
   const ready = st === 'select' && sel[p.i].ready;
   const moving = isMoving(p), ph = t * 13;
@@ -1953,9 +1956,9 @@ function syncPlayer3D(p, t) {
   if (won) lift = Math.abs(Math.sin(t * 6.5)) * 0.32;
   else if (ready) lift = Math.abs(Math.sin(t * 5)) * 0.07;
   pl.root.position.set(p.x, lift, -p.y);
-  pl.root.rotation.y = faceCam ? Math.PI : (p.i === 0 ? 0 : Math.PI);
+  pl.root.rotation.y = faceCam ? Math.PI : 0;
   const pu = t - pl.popT, pop = pu >= 0 && pu < 0.8 ? 1 + 0.22 * Math.exp(-7 * pu) * Math.sin(18 * pu) : 1;
-  pl.root.scale.set(ch.w * pop, ch.h * pop, ch.w * pop);
+  pl.root.scale.set(ch.w * pop * racketX(p.i) * (faceCam ? -1 : 1), ch.h * pop, ch.w * pop);   // 좌우를 뒤집어 라켓 쥔 손을 바꿈
   const stride = moving ? Math.sin(ph) * 0.55 : 0;
   pl.legs[0].rotation.x = stride; pl.legs[1].rotation.x = -stride;
   const pose = armPose(p, t, { won, lost, ready });
