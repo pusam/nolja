@@ -1084,6 +1084,7 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   const N = sandbox.Nolja, S = ST.settings, keep = { ...S }, get = N.store.get, count = t => (/P1<\/span> <b>(\d+) : (\d+)<\/b>/.exec(t) || []).slice(1).join(':');
   let clock = new Date(2026, 11, 24, 20, 0).getTime();
   sandbox.Date = class extends Date { constructor(...a) { super(...(a.length ? a : [clock])); } static now() { return clock; } };
+  N.store.get = () => null; N.versus.wins('tennis'); N.store.get = get;   // 앞에서 시험하며 이긴 판은 비움 (진짜 오늘이 12월 24일이면 같은 날로 세서 틀렸음)
   const finish = w => { ST.startMatch(); step(0.2, { render: false }); G.games = w ? [0, 1] : [1, 0]; G.gameWon = w; G.state = 'pointEnd'; G.stateT = ST.T() - 9; for (let i = 0; i < 40 && G.state !== 'matchEnd'; i++) step(0.1, { render: false }); return el('resBody').innerHTML; };
   Object.assign(S, { mode: '2p', gamesToWin: 1 }); const a = finish(0), b = finish(1), c = finish(1);
   assert(count(a) === '1:0' && count(b) === '1:1' && count(c) === '1:2' && /최장 랠리/.test(c), `둘이 하면 결과에 오늘 몇 판씩 이겼나 (${count(a)} → ${count(b)} → ${count(c)})`);
