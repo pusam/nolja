@@ -87,6 +87,12 @@
     const at = a => lean([Math.cos(a * deg), 0, Math.sin(a * deg)]);
     return t => { const a = th(t), arm = at(a); return { top: at(a + up), face: at(a + up + 90), p: [0.45 * arm[0], 0.45 * arm[1] - 0.2, 1.4 + 0.45 * arm[2]] }; };
   }
-  const api = { reports, sample, bowl, tennis, overhead, GYRO, ACC };
+  // 카트: 가로로 쥐고 핸들처럼 꺾음. th(t) = 핸들 각도(도, + 오른쪽), r: 손이 도는 중심에서 조이콘까지(m. 팔째 돌리면 0.2~0.3), lay: 핸들이 뒤로 누운 각도(도), kind: 'R' | 'L'
+  function wheel(th, { r = 0.2, lay = 30, kind = 'R' } = {}) {
+    const U = [Math.sin(lay * deg), 0, Math.cos(lay * deg)], N = [-U[2], 0, U[0]];   // 핸들 면에서 위 · 나를 보는 쪽
+    return t => { const a = th(t) * deg, c = Math.cos(a), n = Math.sin(a), right = [-U[0] * n, -c, -U[2] * n], up = [U[0] * c, -n, U[2] * c];
+      return { top: kind === 'L' ? right.map(v => -v) : right, face: N, p: up.map((v, i) => r * v + (i === 2 ? 1 : 0)) }; };
+  }
+  const api = { reports, sample, bowl, tennis, overhead, wheel, GYRO, ACC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.JoySim = api;
 })(typeof window !== 'undefined' ? window : globalThis);

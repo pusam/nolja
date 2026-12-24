@@ -35,7 +35,7 @@
  *      jc.w           지금 회전 속도 (몸체 기준 rad/s, 자이로 영점을 뺀 값)
  *      jc.arm         어깨 → 손 방향 (몸체 기준). 처음엔 X축, 크게 휘두르면 원심력으로 팔이 정말 뻗은 쪽을 알아냄 (손목을 꺾거나 옆으로·거꾸로 쥐어도 맞게)
  *      armWorld(jc)   어깨 → 손 방향 (세상 기준. 볼링의 팔) · tipWorld(jc) 조이콘이 가리키는 쪽 (R 버튼 쪽 끝, 거꾸로 쥐었으면 반대쪽 끝. 테니스 라켓)
- *      rateWorld(jc)  회전 속도 (세상 기준) · toWorld(jc, v)
+ *      rateWorld(jc)  회전 속도 (세상 기준) · toWorld(jc, v) · lean(jc) 어깨 버튼 쪽 끝이 수평에서 기운 만큼 (카트의 핸들)
  *
  * 몸체 축 (SDL과 같은 결론): X = 긴 축, 어깨 버튼·트리거 쪽이 + (왼쪽·오른쪽 조이콘 모두)
  *                           Z = 앞면 쪽(L) · 뒷면 쪽(R), Y = Z × X. 가속도·자이로는 같은 축 (오른손 법칙)
@@ -265,7 +265,7 @@
   //  jc.soft (0~1): 게임이 '지금 휘두를 때'라고 알려 주면 문턱이 그만큼 낮아짐 (살살 휘둘러도 앎. 세기는 0)
   // 문턱값은 예전 눈금(0.061도/초)에서 맞춘 420·170·1080을 실제 도/초로 바꾼 값 (느낌은 그대로)
   J.sample = function (jc, mag, t, imu) {
-    if (imu) { track(jc, imu); orient(jc, imu); }
+    if (imu) { track(jc, imu); orient(jc, imu); if (mag > 20) jc.spun = true; }
     jc.gyro = Math.max(mag, jc.gyro * 0.92);
     const sens = J.sensitivity, soft = jc.soft || 1, on = 482 * soft / sens, off = 195 * soft / sens;
     const m = jc.motion;
@@ -467,6 +467,12 @@
   J.armWorld = (jc, out) => J.toWorld(jc, jc.arm || { x: 1, y: 0, z: 0 }, out);
   J.tipWorld = (jc, out) => J.toWorld(jc, { x: jc.tip || 1, y: 0, z: 0 }, out);
   J.rateWorld = (jc, out) => J.toWorld(jc, jc.w, out);
+  // 긴 축의 어깨 버튼 쪽 끝이 수평에서 기운 만큼 (sin 값, + 위로. 모르면 null): 카트의 핸들
+  //  가속도만 보면 급히 꺾을 때 손이 움직이는 힘이 섞여서 잠깐 반대쪽으로 튐 → 자이로를 섞은 자세로 봄. 자이로가 없는 조이콘(도는 걸 한 번도 못 봄: jc.spun)은 가속도로, 크게 흔드는 중엔 모름
+  J.lean = function (jc) {
+    const q = jc.q, a = jc.accel; if (q && jc.spun) return clamp(2 * (q[1] * q[3] - q[0] * q[2]), -1, 1);
+    const an = a ? Math.hypot(a.x, a.y, a.z) : 0; return an < 0.5 || an > 1.6 ? null : clamp(a.x / an, -1, 1);
+  };
   J.GYRO = GYRO; J.ACC = ACC;
 
   // ---------- 메뉴 고르기: 쥔 방향이 달라도 같은 자리면 같은 뜻 ----------

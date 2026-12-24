@@ -2110,6 +2110,24 @@ console.log('\n[34] 오늘 둘의 대결');
   assert(G.state === 'result' && !count().length, '혼자 하면 안 나옴'); S.mode = '2p'; KT.toMenu();
 }
 
+// ---------- 34-2. 조이콘 핸들: 진짜 신호로 ----------
+console.log('\n[34-2] 조이콘을 급히 꺾어도');
+{
+  // 가속도만 보고 핸들을 재면, 팔째 급히 꺾는 순간 손이 움직이는 힘이 섞여서 반대쪽 끝까지 튀었음
+  const S = KT.settings, SIM = require('./joysim.js'), sm = u => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+  Object.assign(S, { mode: '1p', course: 0, laps: 3, cpuLevel: 1, help: [false, false], random: false, gp: 0, autoGas: true }); KT.toMenu(); JC.list.length = 0; pads = [];
+  startRace('1p'); skipCountdown(); const me = KT.humanKart(0); G.only = [me];
+  const turn = (kind, gyro) => {   // 가운데 → 오른쪽 45° → 왼쪽 45° → 가운데를 0.2초씩에
+    const jc = { ok: true, player: 0, seat: 0, kind, name: `조이콘 (${kind})`, hold: 0, stick: { x: 2048, y: 2048 }, accel: { x: 0, y: 0, z: 0 }, gyro: 0, armed: true, swinging: false, cool: 0, peak: 0, prevBtn: 0, simple: 0, lastReport: 0, device: { opened: false } }; JC.list.length = 0; JC.list.push(jc);
+    const th = t => 45 * (sm((t - 1) / 0.2) - 2 * sm((t - 1.8) / 0.2) + sm((t - 2.6) / 0.2)), reps = SIM.reports(SIM.wheel(th, { r: 0.25, kind }), 3.4, { kind }); let n = 0, wrong = 0, late = 0, T0 = now;
+    run(3.3, () => { const t = now - T0; while (n < reps.length && (n + 1) * 0.015 <= t) { const d = reps[n++]; if (!gyro) for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) d.setInt16(18 + k * 12 + 2 * i, 0, true); JC.report(jc, { reportId: 0x30, data: d }); } if (t < 0.9) return; const v = me.ctl.steer, a = th(t - 0.05); if (v * a < 0 && Math.abs(v) > 0.15 && Math.abs(a) > 10) wrong++; if ((Math.abs(t - 1.4) < 0.35 && t > 1.3 && v < 0.9) || (Math.abs(t - 2.2) < 0.35 && t > 2.1 && t < 2.5 && v > -0.9)) late++; });
+    return { wrong, late, end: Math.abs(me.ctl.steer) };
+  };
+  for (const kind of ['R', 'L']) { const r = turn(kind, true); assert(!r.wrong && !r.late && r.end < 0.05, `${kind} 조이콘을 팔째 급히 꺾어도 반대로 튀지 않고 바로 따라감 (반대로 ${r.wrong}장면 · 늦음 ${r.late}장면 · 돌아온 뒤 ${r.end.toFixed(2)})`); }
+  const bare = turn('R', false); assert(bare.late <= 6 && bare.end < 0.05, `자이로가 없는 조이콘도 기울기로 핸들이 됨 (늦음 ${bare.late}장면 · 돌아온 뒤 ${bare.end.toFixed(2)})`);
+  JC.list.length = 0; G.only = null; run(0.2); S.mode = '2p'; KT.toMenu();
+}
+
 // ---------- 35. 옆에 내려놓은 조이콘 ----------
 console.log('\n[35] 조이콘을 내려놓고 패드나 키보드로');
 {

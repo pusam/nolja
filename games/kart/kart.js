@@ -2160,15 +2160,14 @@ const JMAP = {
 };
 const tilt = [{ v: 0, upright: false, angle: 0, joy: false }, { v: 0, upright: false, angle: 0, joy: false }];
 // 조이콘 기울기 → 핸들 (-1 왼쪽 ~ +1 오른쪽). 긴 축(X, 어깨 버튼 쪽 +)이 수평에서 기운 각도로 봄
-//  R을 가로로 쥐면 어깨 쪽이 오른쪽 → 오른쪽으로 꺾으면 X가 아래로(가속도 x < 0). L은 반대
+//  R을 가로로 쥐면 어깨 쪽이 오른쪽 → 오른쪽으로 꺾으면 X가 아래로(lean < 0). L은 반대
 function joySteer(p, jc) {
-  const a = jc.accel, an = Math.hypot(a.x, a.y, a.z), st = tilt[p];
+  const st = tilt[p], ax = JC.lean(jc);
   if (jc.stick && jc.stick.y > 200 && jc.stick.y < 3900) {   // 가로로 쥔 조이콘 스틱도 핸들로 (세게 밀었을 때만: 가운데 값이 조이콘마다 조금 달라서)
     const y = (jc.stick.y - 2048) / 1300 * (jc.kind === 'L' ? -1 : 1);   // 스틱 방향은 정해져 있어서 '핸들 방향 반대로'와 상관없음
     if (Math.abs(y) > 0.5) return clamp(y, -1, 1);
   }
-  if (an < 0.5 || an > 1.6) return st.v;   // 크게 흔드는 중엔 그대로
-  const ax = clamp(a.x / an, -1, 1);
+  if (ax === null) return st.v;   // 모르겠으면 그대로
   // 60° 넘게 기움: 힘껏 꺾는 중일 수 있어서 끝까지 꺾은 것으로 봄. 1.5초 넘게 그대로면 세로로 든 것 → 가로로 잡으라고 알려줌
   if (Math.abs(ax) <= 0.86) { jc.overAt = 0; st.upright = false; }
   else if (!jc.overAt) jc.overAt = realNow();
