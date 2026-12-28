@@ -39,6 +39,8 @@
     else if (e.k === 'bump') { const o = S.cars[e.o], q = o ? clamp((o.P[0] - c.P[0]) * c.X[0] + (o.P[2] - c.P[2]) * c.X[2], -1, 1) : 0; if (e.i < e.o || !o) burst(c, d, clamp(5 + e.p, 5, 14) * few, q, 0.5, 0, [GOLD, WHITE], { sp: 4, push: 0.8 }); }
     else if (e.k === 'burn') { const star = e.o === 'star'; burst(c, d, 30 * few, 0, 0.3, -c.model.len / 2, star ? [GOLD, BLUE, PINK, WHITE] : [HOT, GOLD, HOT], { sp: 9, push: 0.45, up: 1.1, ttl: 1.5, size: 1.5 }); for (let i = 0; i < 12 * few; i++) smoke(c, S.local(c, rnd(-1, 1), 0.3, rnd(-2, 2)), d.v * 0.4, 0.7, 0.5, 3.2, star ? [0.55, 0.62, 0.95] : [0.42, 0.24, 0.18], 0.32); }
     else if (e.k === 'wisp') { const k = ND.traps ? ND.traps.GHOST[Math.floor(e.o / 5) % 3] : BLUE; burst(c, d, 12 * few, 0, 0.8, -c.model.len / 2 - 0.4, [k, WHITE, k], { sp: 5, push: 0.9, ttl: 1.2, size: 1.2 }); }
+    else if (e.k === 'trick') burst(c, d, 14 * few, 0, 0.5, 0, [GOLD, WHITE, c.neon || BLUE], { sp: 6, push: 0.95, up: 0.7, ttl: 1.2, size: 1.2 });
+    else if (e.k === 'stunt') burst(c, d, 26 * few, 0, 0.3, c.model.len / 2, [GOLD, c.neon || BLUE, WHITE], { sp: 8, push: 0.7, up: 1, ttl: 1.3, size: 1.3 });
     else if (e.k === 'land') { for (let i = 0; i < 10 * few; i++) { const p = S.local(c, rnd(-1, 1), 0.05, rnd(-1.6, 1.6)); smoke(c, p, d.v * 0.5, 0.5, 0.3, 2.6, wet[S.look ? S.tr.def.theme : 'city'], 0.3); } burst(c, d, 10 * few, 0, 0.1, 0.4, [GOLD, HOT], { sp: 5, push: 0.75, up: 0.4 }); }
   }
   function smoke(c, p, v, ttl, size, grow, col, a) { put(0, p[0], p[1], p[2], c.F[0] * v + rnd(-1, 1), rnd(0.3, 1.3), c.F[2] * v + rnd(-1, 1), ttl * rnd(0.8, 1.2), size, grow, col, a, 1.6, 0, 0, c.G[1] - 0.05); }

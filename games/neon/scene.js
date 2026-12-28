@@ -4,7 +4,7 @@
  *  경기 규칙은 neon.js. 여기는 받은 차들의 상태를 그림으로만 바꿈
  *  ND.scene.load(코스)            길·풍경을 통째로 새로 세움 (앞 코스 것은 치움)
  *  ND.scene.setCars([{ model, paint, neon }])
- *  ND.scene.place(번호, 상태)      상태: { s, d, h, yaw 차 머리, dir 가는 쪽, roll, pitch, steer, spin, brake, boost … } (모두 길 기준)
+ *  ND.scene.place(번호, 상태)      상태: { s, d, h, yaw 차 머리, dir 가는 쪽, roll, pitch, turn·twist·flip 묘기로 팽이처럼·옆으로·뒤로 돈 각도, steer, spin, brake, boost … } (모두 길 기준)
  *  ND.scene.render([{ cam, x, y, w, h, car }])
  *  이 순서로 그림: 길 → 길에 비친 차(거꾸로) → 풍경·차 → 하늘 → 번진 빛
  * ============================================================ */
@@ -165,11 +165,13 @@ void main() {
   function place(i, st) {
     const c = S.cars[i], f = TR.frame(S.tr, st.s, c.fr), cy = Math.cos(st.yaw), sy = Math.sin(st.yaw), cp = Math.cos(st.pitch || 0), sp = Math.sin(st.pitch || 0), cr = Math.cos(st.roll || 0), sr = Math.sin(st.roll || 0), F = c.F, X = c.X, Y = c.Y; c.st = st;
     for (let k = 0; k < 3; k++) { const fw = f.t[k] * cy + f.r[k] * sy, rt = f.r[k] * cy - f.t[k] * sy, up = f.u[k]; c.FG[k] = fw; c.XG[k] = rt; F[k] = fw * cp + up * sp; const y0 = up * cp - fw * sp; X[k] = rt * cr - y0 * sr; Y[k] = y0 * cr + rt * sr; c.G[k] = f.p[k] + f.r[k] * st.d; c.P[k] = c.G[k] + f.u[k] * (st.h + (st.bob || 0)); }
+    if (st.turn) { const C = Math.cos(st.turn), D = Math.sin(st.turn); for (let k = 0; k < 3; k++) { const a = F[k], b = X[k]; F[k] = a * C + b * D; X[k] = b * C - a * D; } }
+    if (st.twist || st.flip) { const A = st.twist ? X : F, e = st.twist || -st.flip, C = Math.cos(e), D = Math.sin(e); for (let k = 0; k < 3; k++) { const a = A[k], b = Y[k]; A[k] = a * C - b * D; Y[k] = b * C + a * D; c.P[k] += (b - Y[k]) * 0.6; } }   // 바닥이 아니라 몸통 가운데를 축으로
     const n = TR.frame(S.tr, st.s + 5, c.fr2); c.dip = ((n.t[0] - f.t[0]) * f.u[0] + (n.t[1] - f.t[1]) * f.u[1] + (n.t[2] - f.t[2]) * f.u[2]) / 5;
     const L = Math.hypot(...F), Lx = Math.hypot(...X), Ly = Math.hypot(...Y); for (let k = 0; k < 3; k++) { F[k] /= L; X[k] /= Lx; Y[k] /= Ly; }
     c.mesh.matrix.set(X[0], Y[0], -F[0], c.P[0], X[1], Y[1], -F[1], c.P[1], X[2], Y[2], -F[2], c.P[2], 0, 0, 0, 1); c.mesh.matrixWorld.copy(c.mesh.matrix);
     // 거울: 길바닥을 사이에 두고 뒤집은 자리
-    const m = f.u, rf = v => { const d = 2 * (v[0] * m[0] + v[1] * m[1] + v[2] * m[2]); return [v[0] - m[0] * d, v[1] - m[1] * d, v[2] - m[2] * d]; }, x = rf(X), y = rf(Y), z = rf(F), h = st.h; c.mirror.matrix.set(x[0], y[0], -z[0], c.G[0] - m[0] * h, x[1], y[1], -z[1], c.G[1] - m[1] * h, x[2], y[2], -z[2], c.G[2] - m[2] * h, 0, 0, 0, 1); c.mirror.matrixWorld.copy(c.mirror.matrix);
+    const m = f.u, rf = v => { const d = 2 * (v[0] * m[0] + v[1] * m[1] + v[2] * m[2]); return [v[0] - m[0] * d, v[1] - m[1] * d, v[2] - m[2] * d]; }, x = rf(X), y = rf(Y), z = rf(F), h = st.h, w = st.twist || st.flip ? rf([c.P[0] - c.G[0], c.P[1] - c.G[1], c.P[2] - c.G[2]]) : [-m[0] * h, -m[1] * h, -m[2] * h]; c.mirror.matrix.set(x[0], y[0], -z[0], c.G[0] + w[0], x[1], y[1], -z[1], c.G[1] + w[1], x[2], y[2], -z[2], c.G[2] + w[2], 0, 0, 0, 1); c.mirror.matrixWorld.copy(c.mirror.matrix);
     const q = c.mesh.material.uniforms; q.uRT.value.set(...f.t); q.uRR.value.set(...f.r); q.uRU.value.set(...f.u); q.uAt.value.set(TR.mod(st.s, S.tr.len), st.d, st.h, S.wallAt(st.s)); q.uK.value = S.tr.look[f.i]; q.uWheel.value.set(st.spin || 0, -(st.steer || 0) * 0.42, 0, 0); q.uBrake.value = st.brake || 0;
     return c;
   }

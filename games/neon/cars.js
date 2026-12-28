@@ -117,6 +117,8 @@
     // 앞뒤 막음 (검은 판) · 바닥 · 바퀴 뒤 어둠
     for (const z of [sh.f, sh.r]) for (let j = 0; j + 1 < Vs.length; j++) { const a = skin(z, Vs[j]), b = skin(z, Vs[j + 1]); S.quad(flip(a), a, b, flip(b), (z < 0 ? (sh.grille ? Vs[j] > 0.5 : Vs[j] > 0.18) : Vs[j] > 0.5 || Vs[j] > 0.05 && Vs[j] < 0.25) ? M.paint : M.dark, [0, 0.4, 0]); }
     S.box(0, 0.36, (sh.fz + sh.rz) / 2, 1.28, 0.44, L - 0.4, M.black);
+    // 차 밑 (묘기로 뒤집힐 때 보임): 네온관 · 뼈대 · 배기관과 소음기
+    { const y = 0.132, a = sh.fz + 0.42, b = sh.rz - 0.42, c = (a + b) / 2; for (const s of [1, -1]) S.box(s * 0.5, y, c, 0.05, 0.02, b - a, M.neon); for (const z of [a, b]) S.box(0, y, z, 1.05, 0.02, 0.05, M.neon); for (let i = 1; i < 5; i++) S.box(0, y + 0.004, lerp(a, b, i / 5), 0.95, 0.02, 0.09, M.trim); S.box(0, y - 0.012, c, 0.09, 0.03, b - a + 0.5, M.chrome); S.box(0, y - 0.012, sh.r - 0.62, 0.78, 0.05, 0.26, M.chrome); for (const s of [1, -1]) S.box(s * 0.34, y, sh.r - 0.32, 0.08, 0.03, 0.4, M.chrome); }
     // 지붕: 유리 통째 + 칠한 지붕
     const c = sh.cab, base = z => Math.min(f.yt(z), f.yc(z)) - 0.05, top = cur([[c.z0, base(c.z0) + 0.06], [lerp(c.z0, c.z1, 0.55), lerp(base(c.z0), c.h, 0.66)], [c.z1, c.h - 0.015], [(c.z1 + c.z2) / 2, c.h], [c.z2, c.h - 0.02], [lerp(c.z2, c.z3, 0.6), lerp(c.h, c.tail, 0.62)], [c.z3, c.tail]]);
     const wb = cur([[c.z0, c.w * 0.72], [c.z0 + 0.35, c.w * 0.93], [c.z1, c.w], [c.z2, c.w], [c.z3 - 0.3, c.w * 0.86], [c.z3, c.w * 0.62]]), wt = cur([[c.z0, c.w * 0.66], [c.z1, c.wt], [c.z2, c.wt], [c.z3, c.w * 0.52]]);

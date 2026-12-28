@@ -83,7 +83,7 @@ function setupRace(demo) {
   const hold = cup.on && !demo ? shuffle(L.hold.slice()) : L.hold; let k = 0;   // 컵은 같은 차가 늘 앞서지 않게 경주마다 섞음
   for (const c of cars) if (c.human < 0) { c.skill = L.skill * (settings.level === 2 && tr.def.hard || 1) * (1 + (Math.random() - 0.5) * 2 * L.mix); c.lineK = 0.8 + Math.random() * 0.35; c.hold = hold[k++]; }
   if (demo) { const at = Math.random() * tr.len; cars.forEach((c, i) => { c.s = at - i * 11 + 40; c.d = TK.sample(tr, tr.line, c.s); c.v = 52; c.lapN = Math.floor(c.s / tr.len); c.skill = 0.86 + i * 0.012; c.nitro = 1.5; }); }
-  tr.t0 = 0; for (const w of tr.wisps) w.at.fill(-99); for (const c of cars) if (c.human < 0 && !demo) c.care = [0.55, 0.8, 1][settings.level];   // 불기둥은 출발부터 늘 같은 차례로 · 쉬움에서는 컴퓨터 차도 가끔 걸림
+  tr.t0 = 0; for (const w of tr.wisps) w.at.fill(-99); for (const c of cars) if (c.human < 0 && !demo) Object.assign(c, { care: [0.55, 0.8, 1][settings.level], flair: [0.25, 0.5, 0.8][settings.level] });   // 불기둥은 출발부터 늘 같은 차례로 · 쉬움에서는 컴퓨터 차도 가끔 걸리고 묘기도 덜 부림
   DR.ranks(cars); game.lapWas = demo ? 0 : recOf(course).lap || 0; game.order = []; game.shake = [0, 0]; game.cutoffAt = 0; game.laps = settings.laps;
   if (SC && !HEADLESS) { SC.setCars(cars.map(c => ({ model: c.model, paint: c.color, neon: c.neon }))); if (FX) FX.clear(); for (const cs of view.cams) cs.snap = true; }
 }
@@ -170,13 +170,16 @@ function react(e, c) {
   else if (e.k === 'wall') { sfx('bump', clamp(e.p / 14, 0.15, 1)); rumble(p, clamp(e.p / 14, 0.2, 0.85), 110); shake(clamp(e.p / 11, 0.15, 0.9)); }
   else if (e.k === 'scrape') { if (clock - (c.scrapeAt || -9) > 0.16) { c.scrapeAt = clock; rumble(p, 0.18, 60); } c.scrapeT = clock; }
   else if (e.k === 'bump') { sfx('bump', clamp(0.25 + e.p / 12, 0.2, 0.9)); rumble(p, clamp(0.3 + e.p / 14, 0.3, 0.8), 90); shake(clamp(0.2 + e.p / 14, 0.2, 0.7)); }
-  else if (e.k === 'jump') sfx('trick');
+  else if (e.k === 'jump') sfx('whoosh', 0.9);
+  else if (e.k === 'trick') { sfx('trick'); rumble(p, 0.3, 90); }
+  else if (e.k === 'stunt') { stunts[p]++; sfx('boost'); rumble(p, 0.5, 170); HUD.msg(p, STUNT[e.p === -3 ? 4 : Math.abs(e.p)], '#ffd84d', '니트로 +', 1.2, clock, true); }
   else if (e.k === 'land') { sfx('land'); rumble(p, 0.45, 100); shake(0.45); }
   else if (e.k === 'draft') { sfx('whoosh', 0.8); if ((c.drafts = (c.drafts || 0) + 1) <= 3) HUD.msg(p, '앞차 바람 타기!', '#bfe7ff', '니트로가 차요', 1.2, clock, true); }   // 글씨는 한 판에 세 번만
   else if (e.k === 'burn') { const star = e.o === 'star'; sfx(star ? 'crash' : 'fire'); rumble(p, 0.75, 200); shake(0.85); HUD.msg(p, star ? '쿵! 별똥별!' : '앗 뜨거!', star ? '#8fd8ff' : '#ff9a4a', (c.burns = (c.burns || 0) + 1) <= 2 ? '빛기둥이 서면 비켜요' : '', 1.5, clock, true); }
   else if (e.k === 'wisp') { sfx('chime', e.p); rumble(p, 0.14, 40); if (e.p === 5) HUD.msg(p, '도깨비불 다섯!', '#9ff0ff', '니트로 +', 1.1, clock, true); }
   else if (e.k === 'near') { sfx('spark', 1); HUD.msg(p, '아슬아슬!', '#ffe9a8', '니트로 +', 0.9, clock, true); }
 }
+const STUNT = ['', '팽이 돌기!', '옆으로 빙글!', '뒤로 공중제비!', '앞으로 공중제비!'];
 const rumble = (p, amp, ms) => { if (!game.demo && (p === 0 || p === 1)) { JC.rumble(p, amp, ms); PADS.rumble(p, amp, ms); } };
 
 // ---------- 소리 ----------
@@ -255,13 +258,13 @@ function joySteer(p, jc) {   // 조이콘 기울기 → 핸들 -1 ~ 1 (카트와
 }
 const padPrev = {}, padSel = {}, tiltSel = [{ dir: 0, at: 0 }, { dir: 0, at: 0 }];
 function readInputs(dt) {
-  const out = [0, 1].map(() => ({ steer: 0, gas: false, brake: false, drift: false, nitro: false, joySteer: null })), any = l => l.some(c => keys.has(c) || taps.has(c));
-  for (const p of [0, 1]) for (const m of two() ? [KB[p]] : p ? [] : KB) { if (any(m.left)) out[p].steer -= 1; if (any(m.right)) out[p].steer += 1; for (const k of ['gas', 'brake', 'drift', 'nitro']) out[p][k] = out[p][k] || any(m[k]); }
+  const out = [0, 1].map(() => ({ steer: 0, gas: false, brake: false, drift: false, nitro: false, tumble: 0, joySteer: null })), any = l => l.some(c => keys.has(c) || taps.has(c));
+  for (const p of [0, 1]) for (const m of two() ? [KB[p]] : p ? [] : KB) { if (any(m.left)) out[p].steer -= 1; if (any(m.right)) out[p].steer += 1; for (const k of ['gas', 'brake', 'drift', 'nitro']) out[p][k] = out[p][k] || any(m[k]); if (any(m.brake)) out[p].tumble = 1; }
   pollGamepads(out);
   const now = realNow(), hands = [0, 0], ease = 1 - Math.pow(0.6, dt * 60); for (const p of [0, 1]) tilt[p].joy = false;
   const joys = JC.list.filter(j => j.ok && !j.quiet && (j.player === 0 || j.player === 1)); for (const j of joys) if (JC.inHand(j, now)) hands[j.player]++;
   for (const j of joys) {   // 여러 개면 손에 든 것 중 가장 크게 기울인 것
-    const p = j.player, c = out[p], m = JMAP[j.kind] || JMAP.R, hold = (j.hold || 0) | (j.tap || 0); for (const k of ['gas', 'brake', 'drift', 'nitro']) c[k] = c[k] || !!(hold & m[k]);
+    const p = j.player, c = out[p], m = JMAP[j.kind] || JMAP.R, hold = (j.hold || 0) | (j.tap || 0); for (const k of ['gas', 'brake', 'drift', 'nitro']) c[k] = c[k] || !!(hold & m[k]); { const y = j.stick ? JC.stickAxes(j).y : 0; if (Math.abs(y) > 0.6) c.tumble = -Math.sign(y); } { const k = human(p); j.soft = k && hopNear(k) ? 0.65 : 1; }   // 점프대에서는 살짝 휘둘러도 알게
     if (JC.laid(j, PADS.usedAt(p), now)) continue; tilt[p].joy = true; if (hands[p] && !JC.inHand(j, now)) continue;
     const st = joySteer(p, j); if (c.joySteer === null || Math.abs(st) > Math.abs(c.joySteer)) c.joySteer = st;
   }
@@ -284,7 +287,7 @@ function pollGamepads(out) {
     if (rise(9) && racingNow() && !game.paused) { pause(); continue; }
     if ((rise(0) || rise(9)) && (menuOpen() || resultOpen() || game.paused)) { onConfirm(); continue; }
     const c = out[pi]; c.steer += now[14] ? -1 : now[15] ? 1 : Math.abs(ax) > 0.12 ? Math.sign(ax) * Math.pow((Math.abs(ax) - 0.12) / 0.88, 1.25) : 0;   // 살짝 밀 때는 더 살살
-    c.gas = c.gas || now[0] || now[7]; c.brake = c.brake || now[1] || now[6]; c.drift = c.drift || now[5] || now[2]; c.nitro = c.nitro || now[4] || now[3];
+    c.gas = c.gas || now[0] || now[7]; c.brake = c.brake || now[1] || now[6]; c.drift = c.drift || now[5] || now[2]; c.nitro = c.nitro || now[4] || now[3]; if (now[12] || now[13] || Math.abs(ay) > 0.6) c.tumble = now[13] || !now[12] && ay > 0 ? 1 : -1;   // 묘기: 스틱 아래 = 뒤로 · 위 = 앞으로 공중제비
   }
 }
 const SELKEYS = { KeyA: [0, -1], KeyD: [0, 1], KeyW: [0, 0], KeyS: [0, 9], ArrowLeft: [1, -1], ArrowRight: [1, 1], ArrowUp: [1, 0], ArrowDown: [1, 9], KeyJ: [1, -1], KeyL: [1, 1], KeyI: [1, 0], KeyK: [1, 9] }, HELPKEYS = { KeyE: 0, KeyO: 1 };
@@ -312,6 +315,12 @@ const jcHelp = new Map();   // 차 고르기: 조이콘 스틱을 위아래로 �
 function pollJoyHelp() { if (!selectOpen()) { jcHelp.clear(); return; } for (const jc of JC.list) { if (!jc.ok || !jc.stick) continue; const { x, y } = JC.stickAxes(jc), was = jcHelp.has(jc) ? jcHelp.get(jc) : true, on = Math.abs(y) > 0.7 && Math.abs(x) < 0.4; if (on && !was) toggleHelp(jc.player); jcHelp.set(jc, on || (was && Math.abs(y) > 0.4)); } }
 JC.on('buttons', (pi, m, jc) => onJoyButtons(pi, m, jc));
 JC.on('change', () => renderSlots());
+// 점프대에서 휙 → 휘두른 쪽으로 묘기: 핸들처럼 돌리면 옆으로 빙글, 위(아래)로 젖히면 뒤로(앞으로) 공중제비, 옆으로 돌리면 팽이.  r = 사람의 오른쪽(긴 축) · u = 위 · 앞 = u × r 둘레로 돈 빠르기를 견줌
+function flickOf(p, jc) {
+  const w = jc && jc.w, u = jc && jc.up; if (!w || !u) return 1; const e = (jc.kind === 'L' ? -1 : 1) * (settings.flip[p] ? -1 : 1);
+  const [k, v] = [[3, w.x * e], [2, (w.y * u.z - w.z * u.y) / (Math.hypot(u.y, u.z) || 1) * e], [1, -(w.x * u.x + w.y * u.y + w.z * u.z)]].reduce((a, b) => (Math.abs(b[1]) > Math.abs(a[1]) ? b : a)); return v < 0 ? -k : k;
+}
+JC.on('swingstart', (pi, t, jc) => { const c = human(pi); if (c && game.state === 'race' && !game.paused && !c.done && !c.auto) c.ctl.flick = flickOf(pi, jc); });
 
 // ============================================================
 // 메뉴 · 차 고르기 · 일시정지 · 결과
@@ -508,22 +517,24 @@ function cameras(dt) {
     return { cs, x: 0, y: wide ? (k ? 0 : 0.5) : 0, w: 1, h: wide ? 0.5 : 1, car: c.i, other: o ? o.i : -1 };
   });
 }
-const pose = { s: 0, d: 0, h: 0, yaw: 0, dir: 0, roll: 0, pitch: 0, steer: 0, spin: 0, brake: 0, boost: 0, v: 0 };
+const pose = { s: 0, d: 0, h: 0, yaw: 0, dir: 0, roll: 0, pitch: 0, turn: 0, twist: 0, flip: 0, steer: 0, spin: 0, brake: 0, boost: 0, v: 0 };
 function renderFrame(dt) {
   if (!G.r || G.lost || !tr) return; ND.gfx.U.uTime.value = sight; ND.gfx.U.uClock.value = clock - tr.t0; const still = game.paused || demoHeld;
-  for (const c of cars) { const st = c.pose || (c.pose = Object.assign({}, pose)); st.s = c.s; st.d = c.d; st.h = c.h; st.dir = c.dir; st.yaw = c.dir + c.slip; st.roll = c.roll; st.pitch = c.pitch; st.steer = c.drift ? c.steer * 0.4 - c.drift * 0.5 : c.steer; st.spin = c.spin; st.brake = game.state === 'countdown' ? 0.6 : c.brakeV; st.boost = c.boost; st.v = c.v; st.bob = c.v > 3 && !c.air ? Math.sin(sight * 23 + c.i) * 0.004 * Math.min(1, c.v / 40) : 0; SC.place(c.i, st); }
+  for (const c of cars) { const st = c.pose || (c.pose = Object.assign({}, pose)); st.s = c.s; st.d = c.d; st.h = c.h; st.dir = c.dir; st.yaw = c.dir + c.slip; st.roll = c.roll; st.pitch = c.pitch; { const q = c.trick ? clamp(c.trickT / c.trickN, 0, 1) : 0, a = q * q * (3 - 2 * q) * Math.PI * 2 * Math.sign(c.trick), w = Math.abs(c.trick); st.turn = w === 1 ? a : 0; st.twist = w === 2 ? a : 0; st.flip = w === 3 ? a : 0; } st.steer = c.drift ? c.steer * 0.4 - c.drift * 0.5 : c.steer; st.spin = c.spin; st.brake = game.state === 'countdown' ? 0.6 : c.brakeV; st.boost = c.boost; st.v = c.v; st.bob = c.v > 3 && !c.air ? Math.sin(sight * 23 + c.i) * 0.004 * Math.min(1, c.v / 40) : 0; SC.place(c.i, st); }
   if (view.flash >= 0) { const c = cars[view.flash]; if (c) FX.event({ k: 'pad', i: c.i, p: 1 }, c); view.flash = -1; }
   SC.prize(view.hero, game.state === 'result' ? view.prize : 0, sight);
   const vs = cameras(still ? 0 : dt); FX.tick(still ? 0 : dt, cars); SC.render(vs, G.w, G.h);
 }
-// 버튼 알려 주기: 출발 신호를 기다리는 동안 저마다 쥔 것에 맞는 이름으로. 니트로는 세 번 써 볼 때까지 칸 옆에도. 로켓 스타트는 두 번 해낼 때까지 언제 어느 버튼을 누르는지
-const known = [0, 0], launched = [0, 0]; let keysT = 0;
+// 버튼 알려 주기: 출발 신호를 기다리는 동안 저마다 쥔 것에 맞는 이름으로. 니트로는 세 번 써 볼 때까지 칸 옆에도. 로켓 스타트는 두 번 해낼 때까지 언제 어느 버튼을 누르는지. 묘기도 두 번 해낼 때까지 점프대 앞에서
+const known = [0, 0], launched = [0, 0], stunts = [0, 0]; let keysT = 0;
+const hopNear = c => c.air && c.jump && !c.trick || tr.ramps.some(r => { const ds = TK.mod(r.s + r.l - c.s, tr.len); return ds < 110 && c.d > r.a - 0.6 && c.d < r.b + 0.6; });   // 점프대로 달려가는 중 · 막 떠오름
 function showKeys() {
   if (realNow() - keysT < 0.2) return; keysT = realNow(); const wait = game.state === 'countdown';
   for (const p of [0, 1]) {
     const c = human(p); if (!c) continue; const n = howKeys(p);
     if (tilt[p].joy && tilt[p].upright && !c.done && !c.auto) HUD.keys(p, [['조이콘', '가로로 눕혀서 핸들처럼 잡아 주세요']], !wait);
     else if (wait && n && launched[p] < 2 && game.cd === 1) HUD.keys(p, [[n.gas, '지금 꾹! 로켓 스타트']]);
+    else if (!wait && n && stunts[p] < 2 && !c.help && !c.done && !c.auto && hopNear(c)) HUD.keys(p, [tilt[p].joy ? ['조이콘', '뛰면 휙! 공중 묘기'] : [n.drift, '뛰면 눌러요! 공중 묘기']], true);
     else HUD.keys(p, wait && n ? [[n.steer, '핸들'], ...(settings.autoGas || c.help ? [] : [[n.gas, '가속']]), [n.drift, '드리프트'], [n.nitro, '니트로'], [n.brake, '브레이크'], ...(launched[p] < 2 ? [[n.gas, '1이 뜨면 꾹!']] : [])] : null);
     HUD.nitroKey(p, n && !wait && !c.done && !c.auto && known[p] < 3 && c.nitro >= 1 && c.boostT <= 0 ? n.nitro : '');
   }
