@@ -80,8 +80,9 @@
   // ============================================================
   const TUG = { win: 3, limit: 34, slow: 1.3, quick: 0.74, pull: 0.68, close: 0.24, good: [[0.07, 1], [0.14, 0.78], [0.22, 0.48]] };
   class Tug extends Play {
-    constructor(o) { super(o); this.d = 0; this.goal = 0; this.n = 0; this.T = TUG.slow; this.at = this.T; this.was = 0; this.big = false; this.q = [[], []]; this.combo = [0, 0]; this.best = [0, 0]; this.sum = [0, 0]; this.lean = [0, 0]; this.beats = []; }
-    start() { this.beats = [{ at: this.at, big: false, q: [null, null], slip: [0, 0] }]; }
+    constructor(o) { super(o); this.d = 0; this.goal = 0; this.n = 0; this.T = TUG.slow; this.at = this.T; this.was = 0; this.big = false; this.q = [[], []]; this.combo = [0, 0]; this.best = [0, 0]; this.sum = [0, 0]; this.lean = [0, 0]; this.beats = []; this.next = []; this.made = 0; }
+    start() { this.beats = [{ at: this.at, from: this.at - TUG.slow, big: false, q: [null, null], slip: [0, 0] }]; this.more(); }
+    more() { while (this.next.length < 3) { const last = this.next[this.next.length - 1] || this.beats[this.beats.length - 1], n = ++this.made, big = n % 8 === 7; this.next.push({ at: last.at + this.gap(n) + (big ? 0.3 : 0), from: last.at, big, q: [null, null], slip: [0, 0] }); } }   // 다가오는 박자 셋
     gap(n) { return lerp(TUG.slow, TUG.quick, clamp(n / 24, 0, 1)); }
     grade(e, p) { const w = this.help[p] ? 1.5 : 1; for (let i = 0; i < 3; i++) if (Math.abs(e) <= TUG.good[i][0] * w) return i; return 3; }
     input(p, k, v, late = 0) {
@@ -92,14 +93,14 @@
     run(dt) {
       this.d += (this.goal - this.d) * (1 - Math.exp(-dt * 8)); if (this.ph !== 'play') { if (this.over) this.goal += (this.over.win ? 1 : -1) * dt * Math.max(0, 1.6 - (this.t - this.endT) * 1.2); return; }
       const b = this.beats[0]; if (this.beats.length < 2 && this.t >= b.at) {   // 박자가 됨 → 다음 박자를 미리 정해 둠
-        this.n++; this.big = this.n % 8 === 7; this.T = this.gap(this.n) + (this.big ? 0.3 : 0); this.beats.push({ at: b.at + this.T, from: b.at, big: this.big, q: [null, null], slip: [0, 0] }); this.say('beat', { big: b.big, n: this.n });
+        const c = this.next.shift(); this.n++; this.big = c.big; this.T = c.at - c.from; this.beats.push(c); this.more(); this.say('beat', { big: b.big, n: this.n, T: this.T, next: c.big });
       }
       if (this.t < b.at + TUG.close + 0.1) return; const f = [0, 1].map(p => { const q = b.q[p]; if (q) { this.combo[p] = q.g < 2 ? this.combo[p] + 1 : 0; this.best[p] = Math.max(this.best[p], this.combo[p]); } else this.combo[p] = 0; const v = (q ? TUG.good[q.g][1] : 0) * (1 + 0.05 * Math.min(6, this.combo[p])) * (b.big ? 2 : 1) - 0.2 * Math.min(3, b.slip[p]); this.sum[p] += v; return v; });
       this.beats.shift(); this.goal += (f[1] - f[0]) * TUG.pull; this.say('heave', { f, d: this.goal, big: b.big });
       if (Math.abs(this.goal) >= TUG.win) { this.endT = this.t; this.end(this.goal < 0 ? 0 : 1, 'pull'); } else if (this.t > TUG.limit && Math.abs(this.goal) > 0.03) { this.endT = this.t; this.end(this.goal < 0 ? 0 : 1, 'time'); }
     }
     // 지금 박자까지 얼마나 (0 = 방금 지남 → 1 = 지금 당길 때)
-    beatK() { const b = this.beats[this.beats.length - 1]; if (!b) return 0; const from = b.from === undefined ? b.at - TUG.slow : b.from; return clamp((this.t - from) / (b.at - from), 0, 1); }
+    beatK() { const b = this.beats[this.beats.length - 1]; return b ? clamp((this.t - b.from) / (b.at - b.from), 0, 1) : 0; }
     result(p) { return this.over && this.over.win === p && this.over.why === 'pull' ? this.t : 0; }
   }
 

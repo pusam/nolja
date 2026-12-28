@@ -12,6 +12,7 @@
  *                  jc.lastSide: 'fh' 포핸드(위에서 볼 때 반시계) · 'bh' 백핸드(시계) · null 머리 위로 내려치기 등 (오른손 기준)
  *  - swingDir(jc)     지금까지 모은 스윙으로 { spin, path, side } (휘두르는 도중에도 부를 수 있음)
  *        'buttons' (player, 새로 눌린 버튼 비트, jc)
+ *        'sample'  (jc, 샘플 { ax ay az g · gx gy gz 도/초 }, 자이로 크기, t초) — 센서 값 하나하나 (1초에 200번. 휘두르기 말고 다른 몸짓을 알아듣는 게임만)
  *        'change'  () — 연결·배정·배터리가 바뀜
  *        'lost'    (jc) — 조이콘이 끊기거나 4초 넘게 소식이 없음 · 'found' (jc) — 조이콘이 쓸 수 있게 됨 · 'lowbattery' (jc) — 배터리가 거의 없음 (연결마다 한 번)
  *  - jc.hold          지금 누르고 있는 버튼 비트 (앞면·방향키·+/− 에 SL·SR·L/R·ZL/ZR·스틱 누르기까지, 레이싱처럼 계속 누르는 조작용)
@@ -292,7 +293,7 @@
   //  jc.soft (0~1): 게임이 '지금 휘두를 때'라고 알려 주면 문턱이 그만큼 낮아짐 (살살 휘둘러도 앎. 세기는 0)
   // 문턱값은 예전 눈금(0.061도/초)에서 맞춘 420·170·1080을 실제 도/초로 바꾼 값 (느낌은 그대로)
   J.sample = function (jc, mag, t, imu) {
-    if (imu) { track(jc, imu); orient(jc, imu); if (mag > 20) jc.spun = true; }
+    if (imu) { track(jc, imu); orient(jc, imu); if (mag > 20) jc.spun = true; if (J.handlers.sample) emit('sample', jc, imu, mag, t); }
     jc.gyro = Math.max(mag, jc.gyro * 0.92);
     const sens = J.sensitivity, soft = jc.soft || 1, on = 482 * soft / sens, off = 195 * soft / sens;
     const m = jc.motion;

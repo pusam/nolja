@@ -336,6 +336,7 @@
     },
     beat(step, t, out, song = SONGS.menu, rate = 1) {
       const div = song.div || 4, bar = Math.floor(step / (div * 4)), s = step % (div * 4), chord = song.chords[bar], q = 60 / song.bpm / rate;
+      if (song.play) { song.play(this, { s, bar, t, out, chord, q, notes: song.melody[bar] }); return; }   // 악기를 스스로 정한 곡 (게임 폴더에 있는 노래)
       if (song.style === 'drive') {
         if (s % 2 === 0) this.tone(t, mtof(chord.bass - (s % 4 ? 0 : 12)), mtof(chord.bass - (s % 4 ? 0 : 12)), q * 0.42, 0.2, 'triangle', out, 0.006);   // 둥둥 달리는 베이스
         if (s % 4 === 2) for (const n of chord.keys) this.tone(t, mtof(n), mtof(n), 0.11, 0.04, 'square', out);                                            // 엇박 코드 "짠"

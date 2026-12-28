@@ -248,5 +248,5 @@
     const r = S.renderer, cam = S.cam; if (!r || !S.ready) return; const asp = W / Math.max(1, H), q = E.shake || 0, sx = Math.sin(S.t * 91) * q * 0.09, sy = Math.sin(S.t * 77 + 2) * q * 0.09, wide = Math.max(1, 1.6 / asp); cam.aspect = asp; cam.fov = Math.min(100, 2 * Math.atan(Math.tan(C.f * PI / 360) * wide) * 180 / PI); cam.position.set(C.p[0] + sx, Math.max(0.3, C.p[2] + sy), -C.p[1]); cam.up.set(0, 1, 0); cam.lookAt(C.t[0], C.t[2], -C.t[1]); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     r.autoClear = true; r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, W, H); r.render(S.scene, cam); S.info.calls = r.info.render.calls; S.info.tris = r.info.render.triangles; if (K.big.some(b => b.mesh.visible)) { const c = S.nearCam; c.aspect = asp; c.fov = 40; c.updateProjectionMatrix(); r.autoClear = false; r.clearDepth(); r.render(S.near, c); r.autoClear = true; S.info.calls += r.info.render.calls; }
   }
-  Object.assign(S, { init, cast, stage, board, event, step, render, tag, C, E, M, actors: () => all, props: K, get paper() { return paper; }, get pops() { return pops; } }); FD.scene = S;
+  Object.assign(S, { RUNNER, init, cast, stage, board, event, step, render, tag, C, E, M, actors: () => all, props: K, get paper() { return paper; }, get pops() { return pops; } }); FD.scene = S;
 })();
