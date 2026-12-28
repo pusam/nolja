@@ -293,6 +293,8 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .far .neon-panel .result-list .time { font-size: 19px; }
 .far .neon-panel .result-list .tag { font-size: 15px; }
 .far #result .result-panel { width: 700px; }
+.far #result .modal-actions { gap: 8px; }   /* 단추 넷이 한 줄에 */
+.far #result .modal-actions button { padding: 10px 13px; }
 
 @media (max-width: 1150px) {
   .lobby .feature-copy h2 { font-size: 42px; }

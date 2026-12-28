@@ -12,7 +12,7 @@
 (() => {
   'use strict';
   const ND = window.ND = window.ND || {}, TR = ND.track, { clamp, sample } = TR;
-  const K = { ASSIST: 0.3, GRAV: 25, CARL: 4.5, CARW: 2.0, EDGE: 1.02, MINI: [0.9, 1.9], MINIT: [0.55, 1.05], PADT: 1.0, NMAX: 3, SLIPT: 0.55, EASE: 0.79, HAND: 0.2 };
+  const K = { ASSIST: 0.3, GRAV: 25, CARL: 4.5, CARW: 2.0, EDGE: 1.02, MINI: [0.9, 1.9], MINIT: [0.55, 1.05], PADT: 1.0, NMAX: 3, SLIPT: 0.55, EASE: 0.79, HAND: 0.2, AGAIN: 5 };
 
   // 차 여섯 대: stat = [최고 속도, 가속, 핸들링, 니트로] (1~5)
   const CARS = [
@@ -26,7 +26,7 @@
   ND.CARS = CARS;
   const specOf = m => { const [t, a, h, n] = ND.CARS[m].stat; return { top: 62.6 + t * 1.5, acc: 17.5 + a * 1.7, grip: 28.5 + h * 1.35, fill: 0.84 + n * 0.06, dur: 1.72 + n * 0.14, mass: 1 }; };
   function makeCar(i, model, human) {
-    return { i, model, human, spec: specOf(model), s: 0, d: 0, h: 0, vh: 0, v: 0, dir: 0, slip: 0, steer: 0, drift: 0, driftT: 0, charge: 0, nitro: human >= 0 ? 1 : 0.6, boostT: 0, boostP: 0, boost: 0, draft: 0, draftOn: false, air: false, airT: 0, pad: -9, brakeV: 0, roll: 0, pitch: 0, spin: 0, wallT: -9, bumpT: -9, near: {},
+    return { i, model, human, spec: specOf(model), s: 0, d: 0, h: 0, vh: 0, v: 0, dir: 0, slip: 0, steer: 0, drift: 0, driftT: 0, charge: 0, nitro: human >= 0 ? 1 : 0.6, boostT: 0, boostP: 0, boost: 0, draft: 0, draftOn: false, draftAt: -9, air: false, airT: 0, pad: -9, brakeV: 0, roll: 0, pitch: 0, spin: 0, wallT: -9, bumpT: -9, near: {},
       ctl: { steer: 0, gas: false, brake: false, drift: false, nitro: false }, prev: { drift: false, nitro: false, held: false }, help: false, ai: human < 0, skill: 1, lane: 0, laneT: 0, lineK: 1, band: 1, done: false, finishT: 0, laps: [], lapT: 0, place: i + 1, maxV: 0, driftSum: 0 };
   }
 
@@ -53,7 +53,8 @@
     // 앞차 꽁무니 · 스치기
     for (const c of cars) {
       let on = false; if (c.v > 34 && !c.air) for (const o of cars) { if (o === c) continue; const ds = o.s - c.s, ad = Math.abs(o.d - c.d); if (ds > 4.6 && ds < 27 && ad < 1.6 && o.v > 30) on = true; }
-      const was = c.draft; c.draft = clamp(c.draft + (on ? dt / K.SLIPT : -dt * 2.2), 0, 1); c.draftOn = c.draft >= 1; if (c.draftOn && was < 1) say('draft', c); if (c.draftOn) c.nitro = Math.min(K.NMAX, c.nitro + 0.16 * dt * c.spec.fill);
+      const was = c.draft; c.draft = clamp(c.draft + (on ? dt / K.SLIPT : -dt * 2.2), 0, 1); c.draftOn = c.draft >= 1; if (c.draftOn && was < 1 && now - c.draftAt > K.AGAIN) { c.draftAt = now; say('draft', c); }   // 앞차가 흔들려서 잠깐 끊긴 것은 새로 안 알림
+      if (c.draftOn) c.nitro = Math.min(K.NMAX, c.nitro + 0.16 * dt * c.spec.fill);
     }
     for (const c of cars) {
       const u = c.ctl, p = c.prev, sp = c.spec, k = sample(tr, tr.k, c.s), slope = sample(tr, tr.slope, c.s), help = c.help && !c.ai, W = tr.W - K.EDGE;

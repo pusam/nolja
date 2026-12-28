@@ -6,7 +6,7 @@
  *
  *  start({ two, tr, cars, laps, names })   경기마다 새로
  *  update(초, 정보)     정보: { time 경기 시간, wheel [핸들 각도(도), …], on 달리는 중인가 }
- *  msg(사람, 글, 색, 작은 글, 초)   그 사람 화면에 잠깐 · big(글, 모양) 화면 한가운데 (출발 신호)
+ *  msg(사람, 글, 색, 작은 글, 초, 지금, 작은 일)   그 사람 화면에 잠깐. '작은 일'은 바퀴·로켓 스타트 글씨를 덮지 않음 · big(글, 모양) 화면 한가운데 (출발 신호)
  *  place(사람, 등수, 시간, 새 기록)  결승선을 지남 · toast(글) · resize() · show(보일까)
  *  keys(사람, [[버튼, 하는 일], …] | null, 달리는 중)  출발 전에 버튼 알려 주기, 달리는 중엔 한마디 · nitroKey(사람, 버튼 | '')  니트로 칸 옆의 버튼 이름
  * ============================================================ */
@@ -62,7 +62,7 @@
   // 움직임을 처음부터 다시: 이름만 다른 똑같은 움직임 둘을 번갈아 (크기를 다시 재게 하지 않으려고)
   function again(el, name) { el._k = el._k ? 0 : 1; el.setAttribute('data-go', name + el._k); }
   const boxOf = p => box.find(b => b.c.human === p);
-  function msg(p, s, color = '#ffffff', sub = '', sec = 1.5, t = last) { const b = boxOf(p); if (!b || !b.msg) return; text(b.msgB, s); text(b.msgI, sub); b.msg.style.color = color; b.msg.classList.add('on'); again(b.msg, 'in'); b.until = t + sec; }
+  function msg(p, s, color = '#ffffff', sub = '', sec = 1.5, t = last, small = false) { const b = boxOf(p); if (!b || !b.msg || (small && b.main && t < b.until)) return; b.main = !small; text(b.msgB, s); text(b.msgI, sub); b.msg.style.color = color; b.msg.classList.add('on'); again(b.msg, 'in'); b.until = t + sec; }
   function big(s, cls = '') { if (!centre) return; const b = centre.querySelector ? centre.querySelector('b') : null; text(b, s); centre.className = 'nh-big' + (s ? ' on ' + cls : ''); if (s) again(centre, 'in'); }
   function place(p, n, t, rec) { const b = boxOf(p); if (!b || !b.end) return; if (b.msg) b.msg.classList.remove('on'); b.until = 0; text(b.endB, n === 1 ? '1등! 골인!' : n ? `${n}등 골인!` : '시간 끝!'); text(b.endI, n ? (rec ? '새 기록! ' : '') + fmt2(t) : ''); b.end.classList.add('on'); b.e.classList.add('done'); }
   function keys(p, rows, tip) { const b = boxOf(p); if (!b || !b.keys) return; if (rows) b.keys.classList.toggle('tip', !!tip); const h = rows ? rows.map(([k, what]) => `<span><kbd>${k}</kbd> ${what}</span>`).join('') : ''; if (b.keysH === h) return; b.keysH = h; if (h) b.keys.innerHTML = h; b.keys.classList.toggle('on', !!h); }

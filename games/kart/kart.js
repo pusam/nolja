@@ -805,7 +805,7 @@ function giveBoost(k, dur, kick = 1.08) {
 function endDrift(k, released) {
   const lv = k.drift ? k.drift.level : 0, D = DRIFT[lv];
   k.drift = null;
-  if (released && D && !k.offroad) { game.stats.drifts++; giveBoost(k, D.dur, D.kick); if (k.human >= 0) showMsg(k.human, D.name, D.color); }
+  if (released && D && !k.offroad) { game.stats.drifts++; giveBoost(k, D.dur, D.kick); if (k.human >= 0) showMsg(k.human, D.name, D.color, '', true); }
 }
 const HIT_MSG = { trap: '미끄덩!', zap: '찌릿!', ball: '통!', bolt: '번쩍!', star: '빙글!', lava: '앗 뜨거!', fire: '앗 뜨거!', rocket: '쾅!', tornado: '휘이잉!', snow: '꽁꽁!', bomb: '꽝!',
   fake: '가짜였어!', horn: '빵빵!', ufo: '끌려가요!', plane: '부웅 쾅!', boomerang: '휙 퍽!', cloud: '번쩍 우르릉!', shrink: '쪼그매졌어!', barricade: '쿵!', pow: '쿵!', water: '뽀글뽀글!', squash: '납작!',
@@ -1031,7 +1031,7 @@ function trailBlock(x, z, y, r, by) {
 function doTrick(k) {
   if (!k.rampAir || k.trick || k.spinT > 0) return;   // 맞아서 빙글 도는 중엔 트릭 못 함
   k.trick = true; k.trickT = T(); game.stats.tricks++;
-  if (k.human >= 0) { sfx('trick'); showMsg(k.human, '트릭!', '#facc15'); }
+  if (k.human >= 0) { sfx('trick'); showMsg(k.human, '트릭!', '#facc15', '', true); }
 }
 
 // 사람 카트 핸들 보조: 길 가장자리 밖으로 향하면 안쪽으로 살짝 돌려줌
@@ -1228,7 +1228,7 @@ function land(k, gy) {
   if (k.rampAir) {
     k.rampAir = false;
     if (k.human >= 0) { sfx('land'); rumble(k.human, hard ? 0.6 : 0.3, 90); if (hard && !k.hillAir) game.shake[k.human] = 0.35; }   // 언덕에선 덜 흔들림 (연달아 넘으니까)
-    if (k.trick) { giveBoost(k, 0.9); if (k.human >= 0) showMsg(k.human, '트릭 성공!', '#facc15'); }
+    if (k.trick) { giveBoost(k, 0.9); if (k.human >= 0) showMsg(k.human, '트릭 성공!', '#facc15', '', true); }
   }
   k.trick = false; k.hillAir = false;
 }
@@ -2056,7 +2056,11 @@ function rubberBand() {
 // ============================================================
 // 레이스 진행
 // ============================================================
-function showMsg(p, text, color = '#fff', sub = '') { const k = p >= 0 ? humanKart(p) : null; if (k && k.finished && T() - game.goT > k.finishT) return; if (p === 0 || p === 1) game.msg[p] = { text, color, sub, t: T() }; }
+// small: 드리프트 · 트릭 · 슬립스트림처럼 자주 뜨는 글씨 — 막 뜬 바퀴 글씨(이번 바퀴 시간 · 새 기록)는 덮지 않음
+function showMsg(p, text, color = '#fff', sub = '', small = false) {
+  const k = p >= 0 ? humanKart(p) : null; if (k && k.finished && T() - game.goT > k.finishT) return; if (p !== 0 && p !== 1) return;
+  const was = game.msg[p]; if (small && was && /바퀴/.test(was.text) && T() - was.t < 1.8) return; game.msg[p] = { text, color, sub, t: T() };
+}
 function rumble(p, amp, ms) { if (!game.demo && (p === 0 || p === 1)) { JC.rumble(p, amp, ms); PADS.rumble(p, amp, ms); } }
 function updatePlaces() {
   const order = karts.slice().sort((a, b) => (b.finished ? 1e9 - b.place : b.prog) - (a.finished ? 1e9 - a.place : a.prog));
@@ -2097,7 +2101,7 @@ function slipstream(h) {
     if (k.draft >= 1.3) {
       k.draft = 0; game.stats.drafts = (game.stats.drafts || 0) + 1;
       giveBoost(k, 0.9, 1.04);
-      if (k.human >= 0) showMsg(k.human, '슬립스트림!', '#bfe7ff');
+      if (k.human >= 0) showMsg(k.human, '슬립스트림!', '#bfe7ff', '', true);
     }
   }
 }
@@ -2444,14 +2448,14 @@ function showResult() {
     else title = best && best.place === 1 ? '1등! 우승이에요!' : best ? (best.finished ? `${best.place}등으로 골인!` : `시간 끝! ${best.place}등이에요`) : '레이스 끝!';
     body = '<ol class="result-list">' + order.map(k => `<li class="${k.human >= 0 ? 'me p' + (k.human + 1) : ''}"><b>${k.place}등</b><span class="who">${nameOf(k)}</span><span class="tag">${tagOf(k)}</span><span class="time">${k.finished ? fmtTime(k.finishT) : '—'}</span></li>`).join('') + '</ol>' + (two ? N.versus('kart', best.human) : '');
   }
-  // 기록: 새 기록이면 축하하고, 아니면 이 코스 최고 기록을 다음 목표로 보여 줌
-  const recs = [];
+  // 기록: 새 기록이면 축하하고(둘이 번갈아 깬 바퀴 기록은 마지막까지 남은 쪽만), 아니면 이 코스 최고 기록을 다음 목표로 보여 줌
+  const recs = [], rc = courseRec();
   for (const k of hum) {
-    if (k.newLap) recs.push(`${who(k)}가장 빠른 바퀴 ${fmtTime(k.bestLap)}`);
+    if (k.newLap && k.bestLap <= rc.lap) recs.push(`${who(k)}가장 빠른 바퀴 ${fmtTime(k.bestLap)}`);
     if (k.newRace) recs.push(`${who(k)}${game.laps}바퀴 ${fmtTime(k.finishT)}`);
   }
   if (gpLast() && hum.some(recordable)) { const top = Math.max(...hum.map(k => gp.pts[k.slot])); if (newRecord(gpCup().rec, top)) recs.push(`${gpCup().name} ${top}점`); }
-  const rc = courseRec(), mark = [rc.lap ? `바퀴 ${fmtTime(rc.lap)}` : '', rc.race && rc.race[game.laps] ? `${game.laps}바퀴 ${fmtTime(rc.race[game.laps])}` : ''].filter(Boolean);
+  const mark = [rc.lap ? `바퀴 ${fmtTime(rc.lap)}` : '', rc.race && rc.race[game.laps] ? `${game.laps}바퀴 ${fmtTime(rc.race[game.laps])}` : ''].filter(Boolean);
   const recLine = recs.length ? `★ 새 기록! ${recs.join(' · ')}` : mark.length ? `${COURSE.name} 최고 기록 · ${mark.join(' · ')}` : '';
   $('resRecord').textContent = recLine;
   $('resRecord').classList.toggle('hidden', !recLine); $('resRecord').classList.toggle('new', recs.length > 0);

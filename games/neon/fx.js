@@ -3,7 +3,7 @@
  *
  *  clear()            코스나 경기가 바뀔 때
  *  event(e, 차)       drive.js가 알려 준 일 하나 → 불꽃
- *  tick(dt, 차들)     배기구 불길 · 드리프트 연기와 불꽃 · 물보라 · 미등 빛줄기를 움직여 그림판(scene.js의 add · smoke · trails)에 넣음
+ *  tick(dt, 차들)     배기구 불길 · 드리프트 연기와 불꽃 · 물보라 · 앞차 바람 줄기 · 미등 빛줄기를 움직여 그림판(scene.js의 add · smoke · trails)에 넣음
  *                     모든 차를 S.place로 놓은 다음에 부름
  *  party(번호)        결승선 축하: 꽃가루와 폭죽 · rain(번호, dt, 폭죽) 결과 화면에서 계속
  * ============================================================ */
@@ -15,13 +15,13 @@
   const N = 19, D = new Float32Array(MAX * N); let n = 0;
   const wet = { city: [0.55, 0.50, 0.75, 0.10], coast: [0.75, 0.48, 0.42, 0.05], aurora: [0.72, 0.84, 1.0, 0.16] };   // 바퀴 뒤로 날리는 것: 물보라 · 먼지 · 눈가루
   const own = [];   // 차마다: 아직 못 낸 조각 수 · 지금 부스트가 니트로인가
-  const mem = i => own[i] || (own[i] = { smoke: 0, spark: 0, spray: 0, hot: 0, scrape: 0, side: 0 });
+  const mem = i => own[i] || (own[i] = { smoke: 0, spark: 0, spray: 0, hot: 0, scrape: 0, side: 0, wind: 0 });
 
   function put(light, x, y, z, vx, vy, vz, ttl, size, grow, c, a, drag = 1, grav = 0, tail = 0, floor = -9999) {
     if (n >= MAX) return; const o = n++ * N;
     D[o] = x; D[o + 1] = y; D[o + 2] = z; D[o + 3] = vx; D[o + 4] = vy; D[o + 5] = vz; D[o + 6] = 0; D[o + 7] = ttl; D[o + 8] = size; D[o + 9] = grow; D[o + 10] = c[0]; D[o + 11] = c[1]; D[o + 12] = c[2]; D[o + 13] = a; D[o + 14] = drag; D[o + 15] = grav; D[o + 16] = tail; D[o + 17] = light; D[o + 18] = floor;
   }
-  const BLUE = [0.25, 0.65, 1], HOT = [1, 0.55, 0.14], PINK = [1, 0.25, 0.7], WHITE = [0.9, 0.95, 1], GOLD = [1, 0.82, 0.35];
+  const BLUE = [0.25, 0.65, 1], HOT = [1, 0.55, 0.14], PINK = [1, 0.25, 0.7], WHITE = [0.9, 0.95, 1], GOLD = [1, 0.82, 0.35], WIND = [0.62, 0.86, 1];
   const PARTY = [[1, 0.25, 0.45], [1, 0.8, 0.2], [0.2, 0.95, 0.75], [0.35, 0.6, 1], [0.85, 0.4, 1], [1, 1, 1]];
   // 차 안의 자리(x 오른쪽 · y 위 · z 뒤)에서 k개, 차와 같이 움직이다 흩어짐. push 차 빠르기를 따라가는 만큼
   function burst(c, d, k, x, y, z, col, o) {
@@ -57,6 +57,8 @@
       for (; m.spark >= 1; m.spark--) { const h = c.model.hubs[Math.random() < 0.5 ? 2 : 3] || c.model.hubs[0], p = S.local(c, h.x * 1.12, 0.06, h.z + 0.2), v = d.v * 0.62; put(1, p[0], p[1], p[2], c.F[0] * v + rnd(-3, 3) - c.X[0] * d.drift * 2, rnd(0.8, 4), c.F[2] * v + rnd(-3, 3) - c.X[2] * d.drift * 2, rnd(0.18, 0.4), 0.05 + lv * 0.02, 0, sp, 1, 1, 13, 0.05); }
       if (lv) for (const k of [2, 3]) { const h = c.model.hubs[k]; if (!h) continue; const p = S.local(c, h.x, 0.15, h.z + 0.25); S.add.put(p[0], p[1], p[2], 0.55 + 0.12 * Math.sin(t * 40 + k), sp[0], sp[1], sp[2], 0.5, 0, 0, 0, fy - 0.12); }
     } else m.smoke = m.spark = 0;
+    // 앞차 바람을 타는 동안: 차 옆과 위로 흘러가는 바람 줄기
+    if (d.human >= 0 && d.draft > 0.35 && d.v > 34) { m.wind += dt * 40 * d.draft * few; for (; m.wind >= 1; m.wind--) { const p = S.local(c, (Math.random() < 0.5 ? -1 : 1) * rnd(1.15, 2.3), rnd(0.35, 1.9), -back - rnd(0, 2.5)), v = d.v * 0.42; put(1, p[0], p[1], p[2], c.F[0] * v, c.F[1] * v, c.F[2] * v, rnd(0.18, 0.32), 0.1, 0, WIND, 0.95 * d.draft, 0.2, 0, 0.13); } } else m.wind = 0;
     // 바퀴 뒤 물보라 · 눈가루
     if (d.v > 24 && theme[3] > 0) { m.spray += dt * clamp((d.v - 20) / 50, 0, 1) * 15 * few * (d.human >= 0 ? 1.4 : 0.7); for (; m.spray >= 1; m.spray--) { const h = c.model.hubs[Math.random() < 0.5 ? 2 : 3] || c.model.hubs[0], p = S.local(c, h.x, 0.15, h.z + 0.4); smoke(c, p, d.v * 0.45, 0.5, 0.25, 2.4, theme, theme[3]); } }
     // 난간에 긁히는 불꽃

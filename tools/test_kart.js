@@ -503,6 +503,8 @@ KT.settings.cpuLevel = 1; startRace('1p'); skipCountdown();
   const b0 = G.stats.boosts; let drafted = false;
   run(2.5, () => { if (me.boostT > 0 && G.stats.boosts > b0) { drafted = true; return false; } });
   assert(drafted, '앞 카트 바로 뒤에 1.3초 붙어 있으면 슬립스트림 부스트');
+  { const trial = age => { G.msg[0] = { text: '마지막 바퀴!', color: '#fff', sub: '', t: KT.T() - age }; placeK(cpu, 60, 0, 21); placeK(me, 52, 0, 21); me.boostT = 0; me.draft = 1.25; const n = G.stats.boosts; run(0.4, () => { if (G.stats.boosts > n) return false; }); return G.stats.boosts > n && G.msg[0].text; };
+    const soon = trial(0.2), late = trial(2.5); assert(soon === '마지막 바퀴!' && late === '슬립스트림!', `막 뜬 바퀴 글씨는 슬립스트림 글씨가 덮지 않음 (0.2초 뒤 '${soon}' · 2.5초 뒤 '${late}')`); }
   // 불꽃 대시 ×3: 세 번 나눠 씀
   G.only = [me]; placeK(me, 40, 0, 15); me.item = 'triple'; me.itemN = 3;
   const useE = () => { press('KeyE'); run(0.05); release('KeyE'); run(0.05); };
@@ -2112,7 +2114,10 @@ console.log('\n[34] 오늘 둘의 대결');
   const a = race(0), b = race(1); assert(a.length === 2 && b[0] === a[0] && b[1] === a[1] + 1, `둘 중 앞선 사람에게 한 판 (${a.join(':')} → ${b.join(':')})`);
   S.gp = 1; const mid = race(0), last = race(0, () => { GP.race = 3; GP.scored = 2; GP.pts = [0, 26, 1, 1, 1, 1].map((v, i) => (karts[i].human === 1 ? 26 : 1)); });
   assert(!mid.length && last[0] === b[0] && last[1] === b[1] + 1, `그랑프리는 네 코스가 다 끝나야 한 판, 종합 순위로 (중간엔 안 나옴 · ${last.join(':')})`);
-  S.gp = 0; S.mode = '1p'; KT.toMenu(); KT.openSelect(); KT.selReady(0, true); run(20, () => { if (G.state === 'race') return false; }); KT.finishKart(KT.humanKart(0)); run(20, () => { if (G.state === 'result') return false; });
+  // 둘이 한 판에서 바퀴 기록을 번갈아 깨면 결과에는 마지막까지 남은 기록만
+  S.gp = 0; KT.REC[0] = { lap: 60 }; race(0, () => { for (const [p, t] of [[0, 41], [1, 38]]) { const k = KT.humanKart(p); k.lapMax = k.lap = 1; k.lapT0 = KT.T() - G.goT - t; KT.lapUp(k); } });
+  { const line = el('resRecord').textContent; assert(KT.humanKart(0).newLap && KT.humanKart(1).newLap && Math.abs(KT.REC[0].lap - 38) < 1e-6 && /P2 [^·]*가장 빠른 바퀴/.test(line) && !/P1 [^·]*가장 빠른 바퀴/.test(line), `둘이 번갈아 깨면 결과에는 마지막까지 남은 기록만 (${line})`); }
+  S.mode = '1p'; KT.toMenu(); KT.openSelect(); KT.selReady(0, true); run(20, () => { if (G.state === 'race') return false; }); KT.finishKart(KT.humanKart(0)); run(20, () => { if (G.state === 'result') return false; });
   assert(G.state === 'result' && !count().length, '혼자 하면 안 나옴'); S.mode = '2p'; KT.toMenu();
 }
 
