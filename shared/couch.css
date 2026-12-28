@@ -3,6 +3,9 @@
 .couch-toasts { position: fixed; top: 16px; left: 50%; z-index: 100000; display: grid; justify-items: center; gap: 8px; width: min(92vw, 760px); transform: translateX(-50%); pointer-events: none; }
 .couch-toast { padding: 12px 22px; border-radius: 14px; background: rgba(36, 30, 54, .95); box-shadow: 0 10px 30px rgba(20, 14, 34, .35); color: #fff6e6; font: 800 20px/1.35 "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; text-align: center; word-break: keep-all; animation: couch-in .22s ease-out; transition: opacity .28s, transform .28s; }
 .couch-toast.out { opacity: 0; transform: translateY(-8px); }
+.couch-toast.sticker { display: flex; align-items: center; gap: 12px; padding: 6px 22px 6px 10px; border: 3px solid #ffd45e; border-radius: 22px; background: #fffdf4; color: #4b3a78; }
+.couch-toast .stk { flex: none; width: 58px; height: auto; animation: couch-stick .5s ease-out; }
+@keyframes couch-stick { 0% { opacity: 0; transform: scale(1.9) rotate(-24deg); } 45% { opacity: 1; transform: scale(.9) rotate(5deg); } 100% { transform: none; } }
 @keyframes couch-in { from { opacity: 0; transform: translateY(-10px); } }
 .couch-nocursor, .couch-nocursor * { cursor: none !important; }
 /* 패드 버튼 맞추기 (shared/padtune.js) */
@@ -19,7 +22,7 @@
 .tune-bar i { display: block; width: 0; height: 100%; border-radius: 8px; background: #6955a3; transition: width .2s; }
 .pad-tune [hidden] { display: none; }
 @media (max-width: 560px) { .couch-toast { padding: 10px 16px; font-size: 16px; } }
-@media (prefers-reduced-motion: reduce) { .couch-toast { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .couch-toast { animation: none; transition: none; } .couch-toast .stk { animation: none; } }
 
 /* 거실 TV (1080p 이상): 소파에서도 읽히게 메뉴를 키움. 시작 버튼은 늘 보이고 옵션만 굴러감. 경기 화면 글자는 원래 큼 (dvh·inset은 2023년까지의 TV 브라우저가 몰라서 안 씀) */
 @media (min-width: 1700px) and (min-height: 820px) {

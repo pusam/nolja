@@ -1,0 +1,45 @@
+/* 놀자 스티커북. 바탕은 홈(shared/home.css)과 같음 */
+.book { padding-bottom: 20px; }
+.book-head { display: flex; align-items: center; gap: 36px; padding: 20px 0 16px; }
+.book-head .eyebrow { margin: 0 0 4px; } .book-head h1 { white-space: nowrap; }
+.book-say { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: 16px; line-height: 1.6; word-break: keep-all; } .book-say b { color: var(--ink); }
+.book-sum { flex: none; display: grid; gap: 8px; width: 210px; text-align: right; }
+.book-sum b { font: 800 30px/1 Arial, sans-serif; letter-spacing: -.5px; color: var(--purple); }
+.book-bar { display: block; height: 12px; border-radius: 6px; background: #e6e1f3; overflow: hidden; }
+.book-bar i { display: block; width: 0; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #8f79dc, #ff9db2 60%, #ffd45e); }
+.book-rows { display: grid; gap: 10px; }
+.book-row { --side: #ede8f9; --on: #4b3f70; display: grid; grid-template-columns: 176px minmax(0, 1fr); border: 1px solid var(--line); border-radius: 20px; background: #fffefb; overflow: hidden; }
+.book-row.kart { --side: #f5e9d8; --on: #704421; } .book-row.bowling { --side: #e3efe9; --on: #2b5a48; } .book-row.neon { --side: #241a54; --on: #fff; } .book-row.baseball { --side: #1f3a68; --on: #fff; }
+.book-row h2 { display: flex; flex-direction: column; justify-content: center; gap: 5px; margin: 0; padding: 0 12px 0 20px; background: var(--side); color: var(--on); font-size: 19px; font-weight: 800; line-height: 1.3; letter-spacing: -.6px; word-break: keep-all; }
+.book-row h2 small { font-size: 15px; font-weight: 700; letter-spacing: 0; opacity: .82; }
+.book-row.done { border-color: #e9bd4b; } .book-row.done h2 small { opacity: 1; color: #9a6a00; } .book-row.done.neon h2 small, .book-row.done.baseball h2 small { color: #ffdc75; }
+.book-slots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); padding: 6px 10px; }
+.slot { position: relative; display: grid; place-items: center; min-width: 0; margin: 0; padding: 5px 0; border: 0; border-radius: 16px; background: transparent; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.slot .stk { display: block; width: 88px; max-width: 92%; height: auto; transition: transform .16s ease; }
+.slot:not(.got) .stk { opacity: .62; }
+.slot.on { background: #f1edfb; } .slot.on .stk { transform: scale(1.1) rotate(-3deg); opacity: 1; }
+.slot:focus { outline: none; } .slot:focus-visible, .slot.pad-focus { outline: 4px solid var(--purple); outline-offset: -3px; }
+.slot.new::after { content: '새로!'; position: absolute; bottom: 1px; left: 50%; transform: translateX(-50%); padding: 2px 9px; white-space: nowrap; border-radius: 9px; background: #e2496b; color: #fff; font-size: 13px; font-weight: 800; }
+.slot.pop .stk { animation: stk-pop .42s ease-out; }
+@keyframes stk-pop { 40% { transform: scale(1.3) rotate(7deg); } 70% { transform: scale(1.02) rotate(-5deg); } }
+.book-info { position: -webkit-sticky; position: sticky; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 20px; min-height: 92px; margin-top: 12px; padding: 8px 26px 8px 18px; border: 2px solid #d9d2ea; border-radius: 22px; background: #fff; box-shadow: 0 10px 28px rgba(60, 45, 100, .1); }
+.book-info.got { border-color: #c5b5ee; }
+.book-art { flex: none; width: 74px; } .book-art .stk { display: block; width: 100%; height: auto; }
+.book-info > div { flex: 1; min-width: 0; } .book-info b { font-size: 23px; letter-spacing: -.6px; } .book-info p { margin: 2px 0 0; color: #565163; font-size: 18px; line-height: 1.45; word-break: keep-all; }
+.book-info em { flex: none; color: var(--muted); font-size: 16px; font-style: normal; font-weight: 700; } .book-info.got em { color: #2f8a62; }
+.book-hint { margin: 10px 0 0; color: var(--muted); font-size: 14px; text-align: center; }
+.book.full .book-sum b { color: #b07a00; }
+@media (max-height: 850px) and (min-width: 901px) {   /* 노트북에서도 다섯 줄이 한 화면에 */
+  .book .site-header { min-height: 62px; } .book-head { padding: 10px 0; } .book-head .eyebrow { display: none; } .book-head h1 { font-size: 28px; } .book-rows { gap: 7px; } .book-slots { padding: 3px 10px; } .slot { padding: 3px 0; } .slot .stk { width: 74px; } .book-info { min-height: 72px; margin-top: 8px; padding: 4px 22px 4px 16px; } .book-art { width: 58px; }
+}
+@media (max-width: 900px) {
+  .book-head { flex-wrap: wrap; gap: 10px 20px; } .book-say { order: 3; flex-basis: 100%; } .book-head > div:first-child { flex: 1; } .book-sum { width: 150px; }
+  .book-row { grid-template-columns: minmax(0, 1fr); } .book-row h2 { flex-direction: row; align-items: center; justify-content: space-between; padding: 9px 16px; font-size: 17px; }
+  .book-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; } .slot .stk { width: 72px; }
+  .book-info { gap: 12px; padding: 8px 14px 8px 10px; } .book-art { width: 58px; } .book-info b { font-size: 18px; } .book-info p { font-size: 15px; } .book-info em { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .slot .stk { transition: none; } .slot.pop .stk { animation: none; } }
+.far .book-head { padding: 8px 0 12px; } .far .book-head .eyebrow { display: none; } .far .book-say { font-size: 22px; } .far .book-sum b { font-size: 36px; }
+.far .book-row { grid-template-columns: 214px minmax(0, 1fr); } .far .book-row h2 { font-size: 23px; } .far .book-row h2 small { font-size: 20px; } .far .slot.new::after { font-size: 16px; }
+.far .book-rows { gap: 9px; } .far .book-slots { padding: 3px 10px; } .far .slot { padding: 3px 0; } .far .slot .stk { width: 85px; } .far .book-info { min-height: 84px; margin-top: 9px; padding: 5px 24px 5px 16px; } .far .book-art { width: 66px; } .far .book-hint { margin-top: 7px; }
+.far .book-hint { font-size: 18px; } .far .book-info b { font-size: 30px; } .far .book-info p { font-size: 24px; } .far .book-info em { font-size: 21px; }

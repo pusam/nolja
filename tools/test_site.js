@@ -3,8 +3,8 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
-const PAGES = ['index.html', 'games/tennis/index.html', 'games/kart/index.html', 'games/bowling/index.html', 'games/neon/index.html', 'games/baseball/index.html', 'games/check/index.html'];
-const SCRIPTS = { 'games/check/index.html': ['check.js'], 'games/tennis/index.html': ['tennis.js', 'tennis-ui.js'], 'games/kart/index.html': ['kart.js', 'kart-ui.js'], 'games/bowling/index.html': ['bowling.js', 'bowling-ui.js'], 'games/neon/index.html': ['neon.js', 'hud.js', 'neon-ui.js'], 'games/baseball/index.html': ['baseball.js', 'hud.js', 'baseball-ui.js'] };
+const PAGES = ['index.html', 'games/tennis/index.html', 'games/kart/index.html', 'games/bowling/index.html', 'games/neon/index.html', 'games/baseball/index.html', 'games/stickers/index.html', 'games/check/index.html'];
+const SCRIPTS = { 'games/check/index.html': ['check.js'], 'games/stickers/index.html': ['book.js'], 'games/tennis/index.html': ['tennis.js', 'tennis-ui.js'], 'games/kart/index.html': ['kart.js', 'kart-ui.js'], 'games/bowling/index.html': ['bowling.js', 'bowling-ui.js'], 'games/neon/index.html': ['neon.js', 'hud.js', 'neon-ui.js'], 'games/baseball/index.html': ['baseball.js', 'hud.js', 'baseball-ui.js'] };
 let pass = 0, fail = 0;
 function assert(ok, msg) { if (ok) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg); } }
 const deployed = f => f === 'index.html' || f.startsWith('games/') || f.startsWith('shared/');   // tools/minipc-sync.sh가 올리는 자리
@@ -62,12 +62,12 @@ console.log('\nTV 브라우저가 모르는 문법');
 console.log('\n홈으로 돌아왔을 때');
 {
   const html = read('index.html'), body = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1], cards = [...html.matchAll(/<a class="ch [^"]*" href="([^"]+)" data-name="([^"]+)"/g)];
-  let kept = {}, note, again, fulls = 0;   // 저장소는 진짜 shared/store.js를 씀 (오늘 둘의 대결)
+  let kept = {}, note, book, again, fulls = 0;   // 저장소는 진짜 shared/store.js · 스티커북은 진짜 shared/stickers.js를 씀
   const open = (from, base) => {
-    const shop = {}; new Function('window', 'localStorage', read('shared/store.js'))(shop, { getItem: k => k in kept ? kept[k] : null, setItem: (k, v) => { kept[k] = String(v); } });
-    const node = () => ({ innerHTML: '안내 글', dataset: {}, classList: { toggle() {} }, setAttribute() {}, appendChild() {}, addEventListener() {} }), keys = [], tiles = cards.map(([, href, name]) => ({ ...node(), href: new URL(href, base).href, dataset: { name } })), location = {}, none = { on() {}, start() {}, attach(o) { first = o.layers[0].first; }, live: () => [], list: [], rect: () => ({ top: 0, bottom: 0 }), get: () => true }; let first;
-    const window = { Nolja: { characters: { CHARS: [] }, joycon: none, couch: none, pads: none, store: none, versus: shop.Nolja.versus, screen: { ...none, on: () => true, full() { fulls++; } } }, addEventListener: (type, f) => { if (type === 'keydown') keys.push(f); if (type === 'pageshow') again = f; } };
-    new Function('window', 'document', 'location', body)(window, { referrer: from ? new URL(from, base).href : '', getElementById: node, querySelector: s => s === '.intro-note' ? note = node() : node(), querySelectorAll: () => tiles }, location);
+    const shop = {}; new Function('window', 'localStorage', read('shared/store.js'))(shop, { getItem: k => k in kept ? kept[k] : null, setItem: (k, v) => { kept[k] = String(v); } }); new Function('window', read('shared/stickers.js'))(shop); const shows = []; again = () => shows.forEach(f => f());
+    const node = () => ({ innerHTML: '안내 글', dataset: {}, marks: {}, classList: { toggle(k, on) { this.at[k] = !!on; } }, setAttribute(k, v) { this[k] = v; }, appendChild() {}, addEventListener() {} }), keys = [], fix = o => { o.classList.at = o.marks; return o; }, tiles = cards.map(([, href, name]) => ({ ...node(), href: new URL(href, base).href, dataset: { name } })), location = {}, none = { on() {}, start() {}, attach(o) { first = o.layers[0].first; }, live: () => [], list: [], rect: () => ({ top: 0, bottom: 0 }), get: () => true }; let first;
+    const window = { Nolja: { characters: { CHARS: [] }, joycon: none, couch: none, pads: none, store: none, versus: shop.Nolja.versus, stickers: shop.Nolja.stickers, screen: { ...none, on: () => true, full() { fulls++; } } }, addEventListener: (type, f) => { if (type === 'keydown') keys.push(f); if (type === 'pageshow') shows.push(f); } };
+    new Function('window', 'document', 'location', body)(window, { referrer: from ? new URL(from, base).href : '', getElementById: () => fix(node()), querySelector: s => { const o = fix(node()); if (s === '.intro-note') note = o; if (s === '.book-link') book = o; return o; }, querySelectorAll: () => tiles }, location);
     const marked = tiles.filter(t => 'first' in t.dataset); keys.forEach(f => f({ key: 'ㄹ', code: 'KeyF', target: { closest: () => null } })); if (location.href) return 'F에 넘어감'; keys.forEach(f => f({ key: 'Enter', target: { closest: () => null }, preventDefault() {} }));
     return first === '[data-first]' && marked.length === 1 && location.href === marked[0].href ? marked[0].dataset.name : '어긋남';
   };
@@ -79,6 +79,9 @@ console.log('\n홈으로 돌아왔을 때');
   assert(none.every(t => t === '안내 글') && one === '오늘 둘의 대결 P1 2 : 1 P2 / 볼링 다음은 어떤 게임으로 붙어 볼까요?' && three === '오늘 둘의 대결 P1 3 : 4 P2 / 테니스 2 : 1 · 카트 0 : 3 · 볼링 1 : 0' && five === '오늘 둘의 대결 P1 7 : 5 P2 / 테니스 2 : 1 · 카트 0 : 3 · 볼링 1 : 0 · 네온 1 : 0 · 야구 3 : 1', `오늘 둘이 붙은 판이 있으면 안내 글 자리에 몇 대 몇 (${five})`);
   kept = { 'nolja.versus': JSON.stringify({ day, wins: { kart: [1, 0] } }) }; again(); const back = text(); kept = { 'nolja.versus': JSON.stringify({ day: '어제', wins: { kart: [1, 0] } }) }; again();
   assert(/P1 1 : 0 P2/.test(back) && text() === '안내 글', '뒤로 가기로 되살아난 홈도 새 점수 · 어제 점수는 안 나옴');
+  const label = () => `${book.innerHTML.replace(/<svg[\s\S]*<\/svg>/, '').replace(/<[^>]+>/g, '')}${book.marks.new ? ' ●' : ''}`, put = (o, seen) => { kept = o ? { 'nolja.stickers': JSON.stringify(o), 'nolja.stickersSeen': String(seen) } : {}; }, L = [];
+  put(null); open('', bases[0]); L.push(label()); put({ 't-ace': [1000, 0], 'k-gold': [3000, -1], '없는것': [9000, 0] }, 2000); again(); L.push(label()); put({ 't-ace': [1000, 0] }, 2000); again(); L.push(label());
+  assert(L.join() === '스티커북 0 / 40,스티커북 2 / 40 ●,스티커북 1 / 40' && /<svg class="stk"/.test(book.innerHTML) && book['aria-label'] === '스티커북. 40장 가운데 1장', `스티커북 단추: 모은 수와 새 스티커 표시, 되살아난 홈도 새로 셈 (${L.join(' · ')})`);
   assert(all(b => ['', 'index.html', 'games/check/index.html', 'https://other.test/games/kart/index.html'].every(from => open(from, b) === cards[0][2])), '처음 열거나 점검 화면·다른 곳에서 오면 첫 칸부터');
 }
 console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);

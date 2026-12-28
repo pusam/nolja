@@ -45,7 +45,7 @@ function makeGame() {
   const demo = game.demo, solo = !two(), derby = !demo && settings.play === 'derby', pick = not => { let k; do k = Math.floor(Math.random() * KIDS.length); while (k === not); return k; };
   const a = demo ? pick(-1) : settings.kids[0], b = demo || solo ? pick(a) : settings.kids[1];
   G = new Game({ mode: derby ? 'derby' : 'match', innings: demo ? 9 : settings.innings, balls: settings.balls, level: settings.level, help: settings.help, demo, sides: [{ human: demo ? -1 : 0, order: lineup(a) }, { human: demo || solo ? -1 : 1, order: lineup(b), off: derby && solo }] });
-  G.beforeCall = () => settleSwing(true); done = null; if (demo) G.introT = 0.1; game.flow = 1; game.slow = 0; game.miss = [0, 0]; if (SC && SC.ready) { SC.cast(G.sides.map(s => s.order)); drawBoard(); }
+  G.beforeCall = () => settleSwing(true); done = null; if (demo) G.introT = 0.1; game.flow = 1; game.slow = 0; game.miss = [0, 0]; game.seen = null; game.behind = [false, false]; if (SC && SC.ready) { SC.cast(G.sides.map(s => s.order)); drawBoard(); }
 }
 const teamOf = s => TEAMS[s].name, tagOf = s => (G.sides[s].human >= 0 ? 'P' + (G.sides[s].human + 1) : 'CPU');
 function drawBoard() {   // 외야의 전광판
@@ -70,6 +70,12 @@ function update(dt) {
 }
 
 // ---------- 일어난 일 → 글씨 · 소리 · 떨림 ----------
+const stick = (id, p) => { if (p >= 0 && !game.demo && N.stickers) N.stickers.give(id, two() ? p : -1); };   // 스티커북 (shared/stickers.js): 처음 해낸 것만 한 번 알림
+function stickCall(e, bp, pp) {   // 판정이 날 때: 안타 · 홈런 · 삼진 · 병살
+  const r = G.last !== game.seen ? G.last : null; game.seen = G.last;
+  if (r) { if (r.hit) stick('s-hit', bp); if (r.kind === 'hr') { stick('s-homer', bp); if (r.runs.length === 4) stick('s-slam', bp); } if (r.outs >= 2) stick('s-double', pp); } else if (e.cls === 'out' && e.text.startsWith('삼진')) stick('s-out', pp);
+  if (G.derby && e.cls === 'hr') { stick('s-homer', bp); if (G.stat[G.bat].hr >= 5) stick('s-derby', bp); }
+}
 let shouted = false;   // 이번 공에서 심판이 벌써 "아웃!"을 외쳤나 (수비가 잡은 순간 외쳤으면 판정 글씨 때 또 외치지 않게)
 const rumble = (p, amp, ms) => { if (!game.demo && (p === 0 || p === 1)) { JC.rumble(from(p), amp, ms); PADS.rumble(from(p), amp, ms); } };
 function react(e) {
@@ -84,15 +90,16 @@ function react(e) {
   else if (k === 'p:hr') { sfx('jingle', true); sfx('cheer', 3.4); if (bp >= 0) rumble(bp, 0.8, 420); }
   else if (k === 'p:catch') { sfx('mitt', 0.5); if (bp >= 0 && pp < 0) sfx('groan'); else sfx('applause', 0.4); } else if (k === 'p:pick') sfx('mitt', 0.25); else if (k === 'p:throw') sfx('throw'); else if (k === 'p:drop') sfx('plop');
   else if (k === 'p:safe') { sfx('slide'); sfx('umpire', 'safe'); sfx('applause', 0.5); } else if (k === 'p:out') { if (e.how !== 'fly') sfx('mitt', 0.45); sfx('umpire', 'out'); shouted = true; } else if (k === 'lamp') sfx('itemBox');
-  else if (k === 'score') { sfx('point'); if (!G.derby) sfx('cheer', 1.6); drawBoard(); } else if (k === 'batter') drawBoard();
+  else if (k === 'score') { for (const i of [0, 1]) if (G.score[i] < G.score[1 - i]) game.behind[i] = true; sfx('point'); if (!G.derby) sfx('cheer', 1.6); drawBoard(); } else if (k === 'batter') drawBoard();
   else if (k === 'call') {
+    stickCall(e, bp, pp);
     if (G.derby) drawBoard();
     HUD.call(e.text, e.sub, e.cls, Math.max(0.7, e.sec - 0.15), clock); if (e.cls === 'strike' || e.cls === 'ball' || e.cls === 'out' && !shouted) sfx('umpire', e.cls); if (e.cls === 'out') { if (bp >= 0 && pp < 0) sfx('groan'); } else if (e.cls === 'good') sfx('applause', 0.45);
   } else if (k === 'swap') {
     drawBoard(); sfx('organ'); const s = e.side, now = `${G.inn}회 ${G.half ? '말' : '초'}`, sub = G.derby ? `${lend >= 0 ? '컨트롤러를 건네주세요 · ' : ''}남은 공 ${G.each - G.used[s]}개` : e.extra ? `연장 ${now} · 2루에 주자를 두고 시작해요` : e.mercy ? `${now} · 5점을 내서 공수 교대!` : `${now} · ${teamOf(s)} 공격`;
     HUD.big(two() ? `P${s + 1}가 칠 차례!`.replace('P1가', 'P1이') : s === 0 ? '우리가 칠 차례!' : '우리가 던질 차례!', sub, 's' + s, 2.1, clock);
   } else if (k === 'over') {
-    tally(); drawBoard(); const lost = !two() && G.over.win === 1; HUD.big(e.how === '끝내기' && !lost ? '끝내기 승리!' : '경기 끝!', G.sides[1].off ? `${G.score[0]}점` : `${G.score[0]} : ${G.score[1]}`, 'end', 3.6, clock);
+    tally(); if (N.stickers) N.stickers.look(true); if (!G.derby && e.win >= 0 && game.behind[e.win]) stick('s-back', G.sides[e.win].human); drawBoard(); const lost = !two() && G.over.win === 1; HUD.big(e.how === '끝내기' && !lost ? '끝내기 승리!' : '경기 끝!', G.sides[1].off ? `${G.score[0]}점` : `${G.score[0]} : ${G.score[1]}`, 'end', 3.6, clock);
     if (lost) { sfx('groan'); sfx('applause', 0.5); } else { sfx('jingle', e.win >= 0); sfx('cheer', 3); }
   }
 }

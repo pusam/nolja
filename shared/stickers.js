@@ -1,0 +1,146 @@
+/* ============================================================
+ * 놀자 스티커북 — 게임을 하다 재미있는 일을 해내면 스티커를 한 장씩 모음 (다섯 게임 × 여덟 장)
+ *  - 게임: N.stickers.give('t-ace', 0)   처음 해낸 것이면 저장하고 화면에 알림(그림 + 소리). 두 번째부터는 아무 일도 없어서 자주 불러도 됨. 새로 받았으면 true
+ *      who 0~3 = P1~P4 · -1 = 혼자이거나 함께(누구인지 안 가림). 컴퓨터가 한 일이나 시범 경기에서는 부르지 않음
+ *  - got() 모은 것 { 번호: [받은 때(ms), 누구] } · fresh() 스티커북을 닫은 뒤에 새로 받은 것의 번호들 · seen() 다 봤다고 적어 둠
+ *  - look(알릴까, 누구) 적힌 기록(트로피·최고 기록)으로 해낸 것이 분명한 스티커를 챙겨 줌. 돌려주는 값: 새로 챙긴 수
+ *      이 파일이 실릴 때 조용히 한 번(스티커북이 생기기 전부터 놀던 사람 것), 게임은 기록을 적은 바로 뒤에 알리면서 부름
+ *  - 스티커북(games/stickers): GAMES를 그대로 늘어놓고 svg(번호, 받았나)로 그림
+ *  - 저장: 'stickers' got()의 모양 그대로 · 'stickersSeen' 스티커북을 마지막으로 본 때 (그 뒤에 받은 것은 '새로!')
+ *  - 그림은 모두 여기서 만든 것: 모양(둥근 것 쉬움 · 꽃 보통 · 별 어려움) 위에 무늬 하나
+ * ============================================================ */
+(function () {
+  'use strict';
+  const N = window.Nolja = window.Nolja || {}, S = N.store;
+
+  // ---------- 무늬를 그리는 도구 (모두 100 × 100 안에) ----------
+  const f1 = v => Math.round(v * 10) / 10;
+  const path = (d, fill, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`, line = (d, color, w = 4, more = '') => path(d, 'none', `stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${more}`);
+  const dot = (x, y, r, fill, more = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${more}/>`, box = (x, y, w, h, r, fill, more = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" ${more}/>`;
+  const at = (x, y, s, deg, art) => `<g transform="translate(${x} ${y}) rotate(${deg}) scale(${s}) translate(-50 -50)">${art}</g>`;   // 무늬를 (x, y)에 s배로, deg도 돌려서
+  const spikes = (cx, cy, R, r, n, turn = -90) => { let d = ''; for (let i = 0; i < n * 2; i++) { const a = (turn + i * 180 / n) * Math.PI / 180, q = i % 2 ? r : R; d += `${i ? 'L' : 'M'}${f1(cx + Math.cos(a) * q)} ${f1(cy + Math.sin(a) * q)}`; } return d + 'Z'; };
+  const petals = (R, n) => { let d = ''; const a = i => (i / n) * Math.PI * 2 - Math.PI / 2, r = R * Math.sin(Math.PI / n) * 1.12; for (let i = 0; i <= n; i++) { const x = f1(50 + Math.cos(a(i)) * R), y = f1(50 + Math.sin(a(i)) * R); d += i ? `A${f1(r)} ${f1(r)} 0 0 1 ${x} ${y}` : `M${x} ${y}`; } return d + 'Z'; };
+  const word = (t, y, size, fill = '#fff', more = '') => `<text x="50" y="${y}" text-anchor="middle" font-family="Arial Black, Pretendard, Noto Sans KR, sans-serif" font-weight="900" font-size="${size}" fill="${fill}" ${more}>${t}</text>`;
+  const spark = (x, y, r, fill = '#fff') => path(spikes(x, y, r, r * 0.34, 4), fill);
+
+  // ---------- 무늬 ----------
+  const star = (x, y, r, fill) => path(spikes(x, y, r, r * 0.5, 5), fill, `stroke="${fill}" stroke-width="${f1(r * 0.2)}" stroke-linejoin="round"`);
+  const face = (x, y, r, fill, ear) => (ear || '') + dot(x, y, r, fill) + dot(f1(x - r * 0.36), f1(y - r * 0.08), f1(r * 0.13), '#2b2340') + dot(f1(x + r * 0.36), f1(y - r * 0.08), f1(r * 0.13), '#2b2340') + line(`M${f1(x - r * 0.26)} ${f1(y + r * 0.26)}q${f1(r * 0.26)} ${f1(r * 0.3)} ${f1(r * 0.52)} 0`, '#2b2340', f1(r * 0.13));
+  const G = {
+    ball: dot(50, 50, 24, '#dcee45') + line('M32 34q13 16 0 32M68 34q-13 16 0 32', '#fff', 4.5) + path('M38 33a20 20 0 0 1 14-5', 'none', 'stroke="#fff" stroke-opacity=".6" stroke-width="4" stroke-linecap="round"'),
+    racket: line('M50 60v24', '#ffcf5c', 8) + `<ellipse cx="50" cy="40" rx="18" ry="22" fill="#fff" fill-opacity=".25"/>` + line('M42 21v38M50 18v44M58 21v38M33 32h34M32 40h36M33 48h34', '#fff', 1.8) + `<ellipse cx="50" cy="40" rx="18" ry="22" fill="none" stroke="#ff6f7d" stroke-width="5.5"/>`,
+    bolt: path('M58 16 30 55h16l-6 29 31-42H53z', '#ffe14d', 'stroke="#fff" stroke-width="4" stroke-linejoin="round"'),
+    flame: path('M51 14c3 14 21 21 21 42a22 22 0 0 1-44 0c0-10 5-15 9-23 3 4 5 7 6 11 5-8 8-17 8-30z', '#ff7a3d') + path('M51 44c2 7 11 10 11 19a11.500 11.500 0 0 1-23 0c0-7 8-10 12-19z', '#ffe27a'),
+    heart: path('M50 77 26 53a14.500 14.500 0 0 1 20-21l4 4 4-4a14.500 14.500 0 0 1 20 21z', '#ff6b8f') + path('M33 40a8 8 0 0 1 8-4', 'none', 'stroke="#fff" stroke-opacity=".8" stroke-width="4" stroke-linecap="round"'),
+    crown: path('M26 65 21 34l15 12 14-21 14 21 15-12-5 31z', '#ffd54a', 'stroke="#ffd54a" stroke-width="3" stroke-linejoin="round"') + box(26, 67, 48, 8, 3, '#ffab2e') + dot(21, 32, 4, '#fff') + dot(50, 22, 4.5, '#fff') + dot(79, 32, 4, '#fff') + dot(50, 55, 4.5, '#ff5f7e') + dot(36, 57, 3.2, '#58c7ff') + dot(64, 57, 3.2, '#58c7ff'),
+    cup: line('M34 30H23c0 12 6 17 14 17M66 30h11c0 12-6 17-14 17', '#ffd54a', 5) + path('M33 22h34v18a17 17 0 0 1-34 0z', '#ffd54a') + path('M46 55h8v11h-8z', '#efa92a') + box(35, 65, 30, 9, 3, '#9a5a2c') + path('M39 26v14a11 11 0 0 0 3 8', 'none', 'stroke="#fff" stroke-opacity=".85" stroke-width="4" stroke-linecap="round"'),
+    medal: path('M34 14h13l8 26H44zM66 14H53l-8 26h11z', '#ff6374') + dot(50, 57, 21, '#ffd54a') + dot(50, 57, 15.5, '#ffbf2f') + word('1', 66, 25),
+    rocket: path('M44 72q6 18 12 0z', '#ffd54a', 'stroke="#ff7a3d" stroke-width="5" stroke-linejoin="round"') + path('M38 50 26 64l1 9 13-5zM62 50l12 14-1 9-13-5z', '#ff5f7e') + path('M50 13c12 10 16 26 12 55H38c-4-29 0-45 12-55z', '#fff') + path('M50 13c5 4 9 10 11 17H39c2-7 6-13 11-17z', '#ff5f7e') + dot(50, 43, 7, '#58c7ff', 'stroke="#3b4c8f" stroke-width="3"'),
+    target: dot(50, 50, 26, '#fff') + dot(50, 50, 19.500, '#ff5f6e') + dot(50, 50, 13, '#fff') + dot(50, 50, 6.500, '#ff5f6e') + line('M52 48 77 23', '#5b3a20', 4.500) + path('M71 29V17l12-6v10l10 1-8 10H72z', '#ffd54a'),
+    map: path('M22 32l18-7v44l-18 7z', '#fff4d6') + path('M40 25l20 7v44l-20-7z', '#ffe3a3') + path('M60 32l18-7v44l-18 7z', '#fff4d6') + line('M28 62c6-14 14-4 20-14s10-8 20-6', '#ff6374', 4, 'stroke-dasharray="1 8"') + path('M70 20a9 9 0 0 1 9 9c0 7-9 15-9 15s-9-8-9-15a9 9 0 0 1 9-9z', '#ff5f6e') + dot(70, 29, 3.500, '#fff'),
+    globe: dot(50, 55, 24, '#4fb6ff') + path('M33 45c5-8 15-8 18-4s-4 7-3 11-6 6-9 3-8-4-6-10zM56 60c6-3 13-1 13 4s-7 10-12 9-6-10-1-13z', '#7fd66b') + line('M50 31V12', '#8b5a2b', 4) + path('M51 12h20l-5 6 5 6H51z', '#ff5f6e'),
+    pin: path('M43 20c-1-8 2-13 7-13s8 5 7 13l-2 14c-1 9 11 22 11 35 0 14-6 22-16 22s-16-8-16-22c0-13 12-26 11-35z', '#fffaf0') + line('M45 32h10M45 39h10', '#ff5f6e', 4.500),
+    strike: line('M31 31 69 69M69 31 31 69', '#fff', 13),
+    neonCar: path('M16 62c0-8 5-11 13-13l13-11c4-3 8-4 14-4h8c6 0 10 3 14 9l3 5c5 1 8 5 8 11v5H16z', '#ff3fa4') + path('M45 41c2-2 5-3 9-3h1v10H37zM59 38h5c4 0 7 2 9 6l2 4H59z', '#8ef4ff') + dot(32, 65, 8.500, '#1a1033', 'stroke="#fff" stroke-width="3.500"') + dot(72, 65, 8.500, '#1a1033', 'stroke="#fff" stroke-width="3.500"') + line('M22 78h58', '#46f0ff', 3.500),
+    skid: line('M20 74c2-30 20-48 50-50M35 80c2-24 16-38 42-40', '#fff', 6, 'stroke-dasharray="9 7"') + star(70, 66, 10, '#ffe14d') + spark(28, 34, 9, '#8ef4ff'),
+    bottle: box(38, 33, 24, 44, 8, '#36c9ff') + box(43, 21, 14, 10, 3, '#fff') + box(38, 45, 24, 15, 0, '#fff') + path('M52 46 43 55h6l-2 8 10-10h-6z', '#ff3fa4') + line('M43 38v3', '#fff', 3) + line('M57 24c8-3 10 2 16-3', '#8ef4ff', 4),
+    night: box(20, 44, 15, 34, 1, '#7a4bff') + box(37, 30, 16, 48, 1, '#ff3fa4') + box(55, 39, 12, 39, 1, '#36c9ff') + box(69, 50, 12, 28, 1, '#7a4bff') + [[24, 50], [30, 50], [24, 58], [30, 66], [41, 36], [48, 36], [41, 45], [48, 54], [41, 63], [59, 45], [59, 54], [63, 63], [73, 56], [77, 64]].map(([x, y]) => box(x, y, 3, 4, 0.500, '#ffe88a')).join('') + path('M70 16a10 10 0 1 0 10 13 8 8 0 0 1-10-13z', '#ffe88a'),
+    stitch: dot(50, 50, 24, '#fff') + line('M33 33q14 17 0 34M67 33q-14 17 0 34', '#e8455a', 3) + line('M35 40l6-3M38 48h6M37 56l6 3M65 40l-6-3M62 48h-6M63 56l-6 3', '#e8455a', 2.500),
+    bat: `<g transform="rotate(45 50 50)">${path('M46 88V58c0-9-6-17-6-34a10 10 0 0 1 20 0c0 17-6 25-6 34v30z', '#e9b271') + box(44, 84, 12, 6, 3, '#a8652f') + line('M46.500 26c0 12 2 18 3 24', '#fff', 3, 'stroke-opacity=".6"')}</g>`,
+    moon: dot(50, 50, 27, '#ffe88a') + dot(41, 42, 5, '#f5cf5c') + dot(60, 58, 6.500, '#f5cf5c') + dot(45, 63, 3.500, '#f5cf5c') + dot(61, 38, 3, '#f5cf5c'),
+    bases: line('M50 24 76 50 50 76 24 50z', '#fff', 4) + [[50, 24], [76, 50], [24, 50]].map(([x, y]) => `<rect x="${x - 7.500}" y="${y - 7.500}" width="15" height="15" rx="2.500" fill="#ffe14d" stroke="#fff" stroke-width="2.500" transform="rotate(45 ${x} ${y})"/>`).join('') + path('M43 70h14v7l-7 6-7-6z', '#fff'),
+    fire: [0, 45, 90, 135, 180, 225, 270, 315].map((a, i) => { const c = ['#ffe14d', '#ff7ab8', '#8ef4ff', '#b7f27a'][i % 4], q = a * Math.PI / 180, x = Math.cos(q), y = Math.sin(q); return line(`M${f1(50 + x * 10)} ${f1(50 + y * 10)}L${f1(50 + x * 21)} ${f1(50 + y * 21)}`, c, 5) + dot(f1(50 + x * 30), f1(50 + y * 30), 3.600, c); }).join('') + star(50, 50, 6, '#fff'),
+    mitt: path('M27 50c-1-13 4-25 10-25 4 0 5 3 6 7 0-6 3-11 7-11s6 5 6 10c1-5 4-8 8-7s6 6 5 13c5-1 8 4 6 11-3 14-12 29-26 29-13 0-21-12-22-27z', '#b9713a') + path('M35 53c4-6 24-8 30-3-1 10-7 18-15 18s-14-6-15-15z', '#8f5226') + at(51, 51, 0.560, 15, '%B%'),
+  };
+  G.mitt = G.mitt.replace('%B%', G.stitch);
+  const pins = at(35, 52, 0.620, -14, G.pin) + at(65, 52, 0.620, 14, G.pin);
+  const count = n => word(n, 60, n.length > 2 ? 27 : 33, '#fff', 'stroke="#fff" stroke-width="1.200"') + star(50, 26, 7, '#ffe14d') + star(32, 74, 5, '#ffe14d') + star(68, 74, 5, '#ffe14d');
+
+  // ---------- 스티커 (모양 1 둥근 것 · 2 꽃 · 3 별) ----------
+  const LIST = [
+    // 테니스
+    ['t-nice', 1, '#8f79dc', '나이스 샷', '박자를 딱 맞춰 치기', G.ball + spark(72, 28, 10) + spark(28, 70, 7)],
+    ['t-rally', 1, '#58b98a', '열다섯 번 랠리', '공 하나로 열다섯 번 주고받기', at(50, 40, 0.78, 0, G.ball) + word('15', 79, 24)],
+    ['t-ace', 1, '#4a8fe0', '번개 서브', '상대가 못 받는 서브 넣기', G.bolt],
+    ['t-smash', 2, '#f0843c', '스매시!', '높이 뜬 공을 내리꽂아 점수 내기', path(spikes(50, 50, 32, 19, 9), '#ffe14d') + at(50, 50, 0.62, 0, G.ball)],
+    ['t-special', 2, '#6a4bc4', '필살 샷', '랠리를 오래 이어 필살 샷 치기', at(50, 48, 1, 0, G.flame) + at(50, 62, 0.42, 0, G.ball)],
+    ['t-team', 2, '#ff9db2', '찰떡궁합', '함께 랠리에서 모두 예순 번', face(34, 52, 17, '#7db8ff') + face(66, 52, 17, '#ffd27a') + at(50, 26, 0.4, 0, G.heart)],
+    ['t-hundred', 3, '#e0526e', '백 번의 랠리', '함께 랠리에서 공 하나로 백 번', count('100')],
+    ['t-champ', 3, '#3d3b8f', '코트의 왕', 'CPU ‘어려움’을 이기기', at(50, 61, 0.78, 38, G.racket) + at(50, 30, 0.5, 0, G.crown)],
+    // 카트
+    ['k-start', 1, '#5577dd', '로켓 출발', '신호에 딱 맞춰 튀어 나가기', at(50, 50, 0.96, 38, G.rocket)],
+    ['k-drift', 1, '#6b7280', '미끄럼 박사', '길게 미끄러져 가장 센 터보 쓰기', G.skid],
+    ['k-item', 1, '#3fae9b', '명중!', '아이템으로 앞차 맞히기', G.target],
+    ['k-gold', 2, '#4b9b57', '첫 금메달', 'CPU와 달려서 1등 하기', G.medal],
+    ['k-cup', 2, '#c9632f', '그랑프리 우승', '그랑프리 컵에서 종합 1등', G.cup + spark(76, 62, 8) + spark(25, 66, 6)],
+    ['k-trip', 2, '#7f9c4a', '여덟 코스 여행', '코스 여덟 곳에서 트로피 받기', G.map],
+    ['k-crown', 3, '#9b3fa8', '카트의 왕', 'CPU ‘어려움’에서 1등 하기', G.crown],
+    ['k-world', 3, '#253a7a', '모든 코스 정복', '열여섯 코스 모두에서 트로피 받기', G.globe],
+    // 볼링
+    ['b-spare', 1, '#4aa3b8', '스페어', '남은 핀을 두 번째 공으로 다 넘기기', at(42, 50, 0.72, -12, G.pin) + line('M66 26 50 78', '#ffe14d', 8)],
+    ['b-strike', 1, '#e0526e', '스트라이크!', '첫 공으로 열 개를 다 넘기기', G.strike + spark(50, 22, 9, '#ffe14d') + spark(78, 50, 9, '#ffe14d') + spark(50, 78, 9, '#ffe14d') + spark(22, 50, 9, '#ffe14d')],
+    ['b-hundred', 1, '#6f8f3e', '백 점', '열 프레임을 치고 100점 넘기', count('100')],
+    ['b-split', 2, '#5b6bd0', '떨어진 핀 잡기', '멀리 떨어져 남은 핀을 다 넘기기', at(28, 52, 0.6, -10, G.pin) + at(72, 52, 0.6, 10, G.pin) + line('M41 52h18M54 46l6 6-6 6M46 46l-6 6 6 6', '#ffe14d', 4)],
+    ['b-clean', 2, '#3f9d78', '도랑 없는 한 판', '범퍼 없이 열 프레임 동안 도랑에 안 빠뜨리기', at(50, 50, 0.84, 0, G.pin) + spark(26, 34, 10, '#ffe14d') + spark(75, 42, 8, '#ffe14d') + spark(29, 68, 7, '#ffe14d') + spark(72, 70, 9, '#ffe14d')],
+    ['b-turkey', 2, '#b8562f', '터키', '스트라이크 세 번 연속', at(28, 58, 0.46, 0, G.strike) + at(50, 42, 0.56, 0, G.strike) + at(72, 58, 0.46, 0, G.strike) + star(50, 73, 7, '#ffe14d')],
+    ['b-150', 3, '#4a3b9b', '백오십 점', '열 프레임을 치고 150점 넘기', count('150')],
+    ['b-200', 3, '#a82f55', '이백 점', '열 프레임을 치고 200점 넘기', count('200')],
+    // 네온 드리프트
+    ['n-nitro', 1, '#2a1b63', '니트로 슝', '니트로를 가득 모아 쓰기', G.bottle],
+    ['n-drift', 1, '#5a1f7a', '반짝 드리프트', '길게 미끄러져 불꽃 색을 끝까지 바꾸기', G.skid],
+    ['n-duel', 1, '#17406b', '옆자리 대결', '둘이 화면을 나눠 끝까지 달리기', at(38, 42, 0.62, 0, G.neonCar) + at(62, 66, 0.62, 0, G.neonCar.replace(/#ff3fa4/g, '#ffd54a'))],
+    ['n-trip', 2, '#1d1650', '밤길 여행', '세 코스 모두에서 트로피 받기', G.night],
+    ['n-gold', 2, '#0f6f7a', '네온 금메달', '컴퓨터와 달려서 1등 하기', G.medal],
+    ['n-record', 2, '#8a1f6b', '바람보다 빠르게', '가장 빠른 한 바퀴 기록을 새로 쓰기', G.neonCar + spark(74, 26, 9, '#ffe14d') + spark(28, 28, 7, '#8ef4ff')],
+    ['n-cup', 3, '#3a1a8c', '네온 컵 우승', '세 코스를 이어 달려 종합 1등', G.cup + spark(76, 62, 8, '#8ef4ff') + spark(25, 66, 6, '#ff7ab8')],
+    ['n-crown', 3, '#8c1450', '밤길의 왕', '컴퓨터 ‘어려움’에서 1등 하기', G.crown],
+    // 별밤 야구
+    ['s-hit', 1, '#2f7a4f', '첫 안타', '공을 쳐서 1루에 살아 나가기', at(57, 55, 0.95, 0, G.bat) + at(33, 33, 0.55, 0, G.stitch)],
+    ['s-homer', 1, '#22307e', '홈런!', '담장 밖으로 넘기기', at(58, 44, 0.95, 0, G.moon) + line('M22 82 35 68', '#8ef4ff', 6) + at(42, 61, 0.56, 0, G.stitch)],
+    ['s-out', 1, '#c0503a', '삼진 아웃', '던져서 삼진 잡기', G.mitt],
+    ['s-derby', 2, '#d08a1e', '더비 스타', '홈런 더비에서 홈런 다섯 개', star(50, 52, 27, '#fff') + at(50, 53, 0.62, 0, G.stitch)],
+    ['s-double', 2, '#3b7fb0', '한 번에 둘', '던져서 병살 잡기', at(36, 42, 0.62, 0, G.stitch) + at(64, 62, 0.62, 0, G.stitch) + line('M62 26q12 4 12 16M38 78q-12-4-12-16', '#ffe14d', 5)],
+    ['s-back', 2, '#4c2a8a', '뒤집기 한 판', '지고 있다가 점수를 뒤집어 이기기', G.fire],
+    ['s-slam', 3, '#157a6e', '만루 홈런', '주자가 가득 찼을 때 홈런', G.bases],
+    ['s-ace', 3, '#1b2560', '별밤의 에이스', '컴퓨터 ‘어려움’을 이기기', at(50, 57, 0.86, 0, G.bat) + at(50, 57, 0.86, 90, G.bat) + star(50, 30, 12, '#ffe14d')],
+  ].map(([id, shape, color, name, how, art]) => ({ id, shape, color, name, how, art }));
+  const GAMES = [['t', 'tennis', '몬스터 테니스'], ['k', 'kart', '몬스터 카트'], ['b', 'bowling', '몬스터 볼링'], ['n', 'neon', '네온 드리프트'], ['s', 'baseball', '별밤 야구']].map(([key, folder, name]) => ({ key, folder, name, list: LIST.filter(s => s.id[0] === key) }));
+  const BY = {}; for (const s of LIST) BY[s.id] = s;
+
+  // ---------- 그리기: 흰 테두리를 두른 모양 + 색 + 무늬. 아직 못 받은 것은 회색 그림자만 ----------
+  const SHAPE = [null, 'M50 6a44 44 0 1 0 .01 0Z', petals(38, 9), spikes(50, 50, 45, 37, 14)];
+  function svg(id, on = true) {
+    const s = BY[id]; if (!s) return ''; const d = SHAPE[s.shape];
+    const body = on ? path(d, s.color) + path('M22 34a34 34 0 0 1 24-19', 'none', 'stroke="#fff" stroke-opacity=".35" stroke-width="5" stroke-linecap="round"') + s.art : path(d, '#d8d5e0') + word('?', 66, 46, '#fff');
+    return `<svg class="stk" viewBox="-2 -2 104 106" aria-hidden="true" focusable="false">${path(d, 'rgba(38,28,70,.2)', 'transform="translate(0 3)" stroke="rgba(38,28,70,.2)" stroke-width="7" stroke-linejoin="round"')}${path(d, '#fff', 'stroke="#fff" stroke-width="7" stroke-linejoin="round"')}${body}</svg>`;
+  }
+
+  // ---------- 모은 것 ----------
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), load = key => obj(S && S.get(key, null));
+  let have = null;   // 이 페이지에서 벌써 아는 것 (경기 중에 자주 불러도 저장소를 안 뒤지게. 저장이 막힌 브라우저에서도 한 번만 알림)
+  function got() { const v = load('stickers'), out = {}; for (const s of LIST) { const q = v[s.id]; if (Array.isArray(q) && q[0] > 0) out[s.id] = [q[0], [0, 1, 2, 3].includes(q[1]) ? q[1] : -1]; } return out; }
+  function give(id, who = -1, quiet) {
+    if (!BY[id]) return false; if (!have) have = new Set(Object.keys(got())); if (have.has(id)) return false; have.add(id); const all = got(); if (all[id]) return false;   // 다른 탭에서 받았을 수도
+    all[id] = [Date.now(), who]; if (S) S.set('stickers', all); if (!quiet) tell(id, who); return true;
+  }
+  const line1 = []; let telling = false;   // 한꺼번에 여러 장을 받으면 한 장씩 차례로
+  function tell(id, who) { line1.push([id, who]); if (!telling) next(); }
+  function next() {
+    const q = line1.shift(); telling = !!q; if (!q) return; const s = BY[q[0]], C = N.couch, A = N.audio, el = C && C.toast ? C.toast(`${q[1] >= 0 ? `P${q[1] + 1} ` : ''}새 스티커! ${s.name}`, 3600) : null;
+    if (el) { el.classList.add('sticker'); el.insertAdjacentHTML('afterbegin', svg(s.id)); } if (A && A.sticker) A.sticker(); setTimeout(next, 3900);
+  }
+  const seenAt = () => { const v = S && S.get('stickersSeen', 0); return v > 0 ? v : 0; }, fresh = () => { const all = got(), t = seenAt(); return Object.keys(all).filter(id => all[id][0] > t); }, seen = () => { if (S) S.set('stickersSeen', Date.now()); };
+
+  // ---------- 적힌 기록에서 챙기기 ----------
+  function look(loud, who = -1) {
+    const add = [], yes = (ok, id) => { if (ok) add.push(id); }, tro = v => Object.entries(obj(v)).filter(([, t]) => t && [1, 2, 3].includes(t.p)), top = l => l.some(([, t]) => t.p === 1), king = l => l.some(([, t]) => t.p === 1 && t.lv === 2);
+    const k = tro(load('kart.records').trophy), kc = k.filter(([key]) => /^\d+$/.test(key)); yes(top(kc), 'k-gold'); yes(top(k.filter(([key]) => /^gp/.test(key))), 'k-cup'); yes(kc.length >= 8, 'k-trip'); yes(kc.length >= 16, 'k-world'); yes(king(kc), 'k-crown');
+    const n = tro(load('neon.records').trophy), nc = n.filter(([key]) => key !== 'cup'); yes(top(nc), 'n-gold'); yes(top(n.filter(([key]) => key === 'cup')), 'n-cup'); yes(nc.length >= 3, 'n-trip'); yes(king(nc), 'n-crown');
+    const b = +obj(load('bowling.best')[10]).score; yes(b >= 100, 'b-hundred'); yes(b >= 150, 'b-150'); yes(b >= 200, 'b-200');
+    yes(Object.values(load('tennis.coopBest')).some(v => v >= 60), 't-team'); const beat = load('baseball.records').beat; yes(Array.isArray(beat) && beat[2] === true, 's-ace');
+    return add.filter(id => give(id, who, !loud)).length;
+  }
+
+  N.stickers = { LIST, GAMES, svg, total: LIST.length, give, got, fresh, seen, look };
+  look();   // 실릴 때 한 번은 조용히: 예전 기록으로 받을 것이 이번 판에 해낸 것처럼 보이지 않게
+})();

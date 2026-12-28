@@ -32,7 +32,7 @@
 <div class="home">
   <header class="site-header">
     <a class="brand nolja-brand" href="index.html" aria-label="놀자 홈"><span class="brand-symbol"><svg aria-hidden="true"><use href="#i-controller"/></svg></span><span class="brand-word">nolja<span class="brand-dot">.</span></span><span class="brand-tag">PLAY<br>TOGETHER</span></a>
-    <nav class="header-nav" aria-label="홈 메뉴"><span class="club-status"><i></i> 우리 집 게임 클럽</span><button type="button" class="far-toggle" data-far title="거실 TV처럼 멀리서 볼 때">큰 글자</button><a class="how-link" href="#how-to-play">플레이 방법 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></nav>
+    <nav class="header-nav" aria-label="홈 메뉴"><span class="club-status"><i></i> 우리 집 게임 클럽</span><a class="book-link" href="games/stickers/index.html">스티커북</a><button type="button" class="far-toggle" data-far title="거실 TV처럼 멀리서 볼 때">큰 글자</button><a class="how-link" href="#how-to-play">플레이 방법 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></nav>
   </header>
   <main>
     <section id="games" aria-labelledby="page-title">
@@ -118,6 +118,7 @@
 <script src="shared/joycon.js?v=20261228d"></script>
 <script src="shared/pads.js?v=20261228d"></script>
 <script src="shared/couch.js?v=20261228d"></script>
+<script src="shared/stickers.js?v=20261228d"></script>
 <script src="shared/characters.js?v=20261228d"></script>
 <script>
 (() => {
@@ -146,7 +147,7 @@
     e.preventDefault(); location.href = tiles[choice].href;
   });
   // 소파에서 조이콘·게임패드·방향키(TV 리모컨)로 고르기 (예전에 허락한 조이콘은 저절로 붙음)
-  const { joycon, couch, pads, store, versus, screen: view } = window.Nolja, padHint = document.getElementById('padHint');
+  const { joycon, couch, pads, store, versus, stickers, screen: view } = window.Nolja, padHint = document.getElementById('padHint');
   const showPadHint = () => { padHint.hidden = !joycon.list.some(j => j.ok) && !pads.live().length; };
   document.getElementById('fullHint').hidden = !!pads.tv;   // TV에는 F 키가 없음
   const note = document.querySelector('.intro-note'); if (pads.tv) note.innerHTML = `TV에 연결한 ${pads.wakeText}.<br>스틱이나 리모컨 방향키로 게임을 골라요.`;
@@ -155,7 +156,12 @@
     const rows = tiles.map(tile => [tile.dataset.name.replace(/^(몬스터|별밤) | 드리프트$/g, ''), versus.wins(tile.href.split('/').slice(-2)[0])]).filter(([, w]) => w[0] + w[1]), sum = i => rows.reduce((n, [, w]) => n + w[i], 0);
     note.innerHTML = !rows.length ? invite : `오늘 둘의 대결 <b>P1 ${sum(0)} : ${sum(1)} P2</b><br>${rows.length > 1 ? rows.map(([name, w]) => `${name} ${w.join(' : ')}`).join(' · ') : `${rows[0][0]} 다음은 어떤 게임으로 붙어 볼까요?`}`;
   };
-  showToday(); window.addEventListener('pageshow', showToday);
+  // 스티커북: 모은 수와 마지막에 받은 그림. 아직 안 본 새 스티커가 있으면 빨간 점
+  const book = document.querySelector('.book-link'), showBook = () => {
+    const mine = Object.entries(stickers.got()).sort((a, b) => b[1][0] - a[1][0]), n = mine.length, fresh = stickers.fresh().length;
+    book.innerHTML = `${stickers.svg(n ? mine[0][0] : 'k-gold', true)}<span>스티커북</span> <b>${n} / ${stickers.total}</b>`; book.setAttribute('aria-label', `스티커북. ${stickers.total}장 가운데 ${n}장${fresh ? `, 새 스티커 ${fresh}장` : ''}`); book.classList.toggle('new', fresh > 0);
+  };
+  for (const show of [showToday, showBook]) { show(); window.addEventListener('pageshow', show); }
   // PC를 TV에 연결해 쓰는 집: 컨트롤러가 처음 잡히면 '큰 글자'가 있다고 딱 한 번 알려 줌 (TV 브라우저에선 저절로 켜져 있음)
   const tipFar = () => {
     if (view.on() || store.get('farTip', false) || !document.querySelector('.far-toggle').offsetWidth || !(pads.live().length || joycon.list.some(j => j.ok))) return;

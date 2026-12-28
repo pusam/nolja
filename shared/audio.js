@@ -8,7 +8,7 @@
  *  - 관중:   ambience(켜기) 웅성거림 · applause(세기 0~1) 박수 · ooh() 감탄 · groan() 아쉬움 · cheer(초) 함성
  *            nature(종류) 카트 코스 주변 소리 'meadow' 새·산들바람 · 'beach' 파도·갈매기 · 'snow' 바람·풍경 · 'candy' 반짝반짝 · 'lava' 용암 부글부글·우르릉 · 'deep' 물방울 뽀글·고래 · 'space' 기지 기계 삐빅 · 'canyon' 협곡 바람·매·곡괭이 · 'city' 도시 차 소리·경적 · 'alley' 볼링장 · 'night' 여름밤 풀벌레·부엉이 (null이면 끔)
  *  - 음악:   music(켜기, 곡) 곡 'menu' 밝은 배경 음악 · 'race' 신나는 레이스 곡 · 코스 곡 'beach' 'snow' 'candy' 'lava' 'forest' 'coast' 'coaster' 'canyon' 'city' 'aurora' 'jungle' 'haunted' 'space' 'deep' 'sky' · 볼링 'bowling' · 네온 'garage' 'neon' 'sunset' 'frost' · 야구 'baseball' 'starlight' (계속 반복) · tempo(배) 빠르기
- *            jingle(크게) 이겼을 때 짧은 축하
+ *            jingle(크게) 이겼을 때 짧은 축하 · sticker() 스티커가 붙을 때 (shared/stickers.js)
  *  - 카트:   engine(id, 속도 0~1.4, 부스트 0~1, 드리프트 0~1) 엔진·타이어 소리 (계속, engine(id, null)이면 끔) · enginesOff()
  *            countdown(숫자, 0이면 출발) · boost() · spark(단계) · itemBox() · roulette() · itemGet() · zap() · crash()
  *            plop() · splash() · sand() · fire() · bump(세기) · trick() · land() · finalLap()
@@ -550,6 +550,13 @@
       const end = t + notes.length * 0.11;
       for (const n of [72, 76, 79, 84]) this.tone(end, mtof(n), mtof(n), big ? 1.6 : 0.9, 0.08, 'triangle', out, 0.02);
       this.tone(end, 110, 45, 0.2, 0.25, 'sine', out);
+    },
+
+    sticker() {   // 스티커가 붙을 때 "착! 뾰로롱"
+      if (!this.live()) return;
+      const t = this.ctx.currentTime;
+      this.noise(t, 0.05, 1500, 0.9, 0.16); this.tone(t, 340, 170, 0.08, 0.14, 'sine');
+      [1175, 1480, 1760, 2349].forEach((f, i) => { this.tone(t + 0.14 + i * 0.065, f, f, 0.14 + i * 0.05, 0.075, 'triangle'); this.tone(t + 0.14 + i * 0.065, f * 2, f * 2, 0.07, 0.016, 'sine'); });
     },
 
     // ---------- 카트 ----------

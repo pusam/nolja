@@ -802,10 +802,12 @@ function giveBoost(k, dur, kick = 1.08) {
   k.v = Math.max(k.v, KART.VMAX * kick * kartClass(k));
   if (k.human >= 0) { sfx('boost'); rumble(k.human, 0.35, 120); }
 }
+const stick = (id, k) => { if (k.human >= 0 && !game.demo && N.stickers) N.stickers.give(id, settings.mode === '2p' ? k.human : -1); };   // 스티커북 (shared/stickers.js): 처음 해낸 것만 한 번 알림
+const stickLook = k => { if (N.stickers) N.stickers.look(true, settings.mode === '2p' ? k.human : -1); };   // 트로피로 받는 스티커: 트로피를 적은 바로 뒤에
 function endDrift(k, released) {
   const lv = k.drift ? k.drift.level : 0, D = DRIFT[lv];
   k.drift = null;
-  if (released && D && !k.offroad) { game.stats.drifts++; giveBoost(k, D.dur, D.kick); if (k.human >= 0) showMsg(k.human, D.name, D.color, '', true); }
+  if (released && D && !k.offroad) { game.stats.drifts++; giveBoost(k, D.dur, D.kick); if (k.human >= 0) showMsg(k.human, D.name, D.color, '', true); if (lv === DRIFT.length - 1) stick('k-drift', k); }
 }
 const HIT_MSG = { trap: '미끄덩!', zap: '찌릿!', ball: '통!', bolt: '번쩍!', star: '빙글!', lava: '앗 뜨거!', fire: '앗 뜨거!', rocket: '쾅!', tornado: '휘이잉!', snow: '꽁꽁!', bomb: '꽝!',
   fake: '가짜였어!', horn: '빵빵!', ufo: '끌려가요!', plane: '부웅 쾅!', boomerang: '휙 퍽!', cloud: '번쩍 우르릉!', shrink: '쪼그매졌어!', barricade: '쿵!', pow: '쿵!', water: '뽀글뽀글!', squash: '납작!',
@@ -847,6 +849,7 @@ function explodeAt(x, y, z, r, owner, why) {
 const HITCAM = 2.6;
 function hitBy(owner, victim, why) {
   if (!owner || !victim || owner === victim || owner.human < 0 || game.demo) return;
+  stick('k-item', owner);
   const cur = game.hitCam[owner.human];
   if (cur && cur.t === T() && cur.k !== victim) return;
   game.hitCam[owner.human] = { k: victim, why, t: T(), snap: true };
@@ -1328,7 +1331,7 @@ function finishKart(k) {
   game.finishOrder.push(k.slot);
   k.place = game.finishOrder.length;
   if (recordable(k) && newRecord('race', k.finishT)) k.newRace = true;
-  if (recordable(k)) { const t = newTrophy(COURSES.indexOf(COURSE), k.place); if (t) k.newTrophy = { ...t, name: COURSE.name }; }   // 2인이면 먼저 들어온 쪽이 등수가 좋으니 뒤따라온 쪽은 안 바뀜
+  if (recordable(k)) { const t = newTrophy(COURSES.indexOf(COURSE), k.place); if (t) k.newTrophy = { ...t, name: COURSE.name }; stickLook(k); }   // 2인이면 먼저 들어온 쪽이 등수가 좋으니 뒤따라온 쪽은 안 바뀜
   if (k.human >= 0) {
     showMsg(k.human, k.place === 1 ? '1등! 골인!' : `${k.place}등 골인!`, k.place === 1 ? '#facc15' : '#ffffff', `${k.newRace ? '새 기록! ' : ''}${fmtTime(k.finishT)}`);
     if (k.place <= 3) { sfx('jingle', k.place === 1); sfx('cheer', k.place === 1 ? 2.4 : 1.4); } else sfx('applause', 0.4);
@@ -2138,7 +2141,7 @@ function countdown(t) {
   for (const p of [0, 1]) showMsg(p, '출발!', '#facc15');
   for (const k of karts) {
     // 로켓 스타트: 출발 1초 전 ~ 0.25초 전 사이에 가속을 누르기 시작해 그대로 누르고 있으면
-    if (k.human >= 0 && k.gasSince != null && t - k.gasSince >= 0.25 && t - k.gasSince <= 1.1) { giveBoost(k, 1.0); showMsg(k.human, '로켓 스타트!', '#facc15'); }
+    if (k.human >= 0 && k.gasSince != null && t - k.gasSince >= 0.25 && t - k.gasSince <= 1.1) { giveBoost(k, 1.0); showMsg(k.human, '로켓 스타트!', '#facc15'); stick('k-start', k); }
     else if (k.human < 0 && Math.random() < 0.25 * settings.cpuLevel) giveBoost(k, 0.8);
     k.gasSince = null;
   }
@@ -2461,7 +2464,7 @@ function showResult() {
   $('resRecord').classList.toggle('hidden', !recLine); $('resRecord').classList.toggle('new', recs.length > 0);
   // 트로피: 코스는 골인할 때 벌써 저장됨, 컵은 마지막 코스가 끝나면 종합 순위로
   const won = hum.map(k => k.newTrophy).filter(Boolean);
-  if (gpLast() && hum.some(recordable)) { const t = newTrophy(gpCup().rec, cupRank); if (t) won.push({ ...t, name: gpCup().name }); }
+  if (gpLast() && hum.some(recordable)) { const t = newTrophy(gpCup().rec, cupRank); if (t) won.push({ ...t, name: gpCup().name }); stickLook(gpStandings().find(k => k.human >= 0)); }
   $('resTrophy').innerHTML = won.map(t => `<span class="t${t.p}${t.crown ? ' crown' : ''}"><svg aria-hidden="true" class="icon"><use href="#i-${t.crown ? 'crown' : 'trophy'}"/></svg>${trophyText(t)}</span>`).join('');
   $('resTrophy').classList.toggle('hidden', !won.length);
   if (won.length) sfx('jingle', won.some(t => t.p === 1));

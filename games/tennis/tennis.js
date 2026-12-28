@@ -133,6 +133,7 @@ const players = [makePlayer(0), makePlayer(1)];
 const isCPU = i => game.demo || (game.forceCPU ? !!game.forceCPU[i] : (settings.mode === 'cpu' && i === 1));
 // 아이 도움을 켠 사람: 공이 천천히 오고, 맞히는 박자를 넉넉하게 보고, 여러 번 휘두르거나 반대쪽으로 휘둘러도 맞고, 서브 박자도 봐줌. CPU 쉬움과 할 땐 박자만 조금 넉넉하게
 const HELP = { wide: 1.7, slow: 1.5, high: 1.4 }, EASY_WIDE = 1.3, helped = i => settings.help[i] && !isCPU(i);
+const stick = (id, i = -1) => { if (!game.demo && N.stickers) N.stickers.give(id, settings.mode === '2p' ? i : -1); };   // 스티커북 (shared/stickers.js): 처음 해낸 것만 한 번 알림. i 해낸 사람 (둘이 함께면 -1)
 const flightTo = (i, sec) => helped(i) ? Math.max(sec, Math.min(sec * HELP.slow, 1.7)) : sec;   // 도움을 켠 사람에게 가는 공 (로브보다 높이 뜨지는 않게)
 const wideFor = i => helped(i) ? HELP.wide : settings.mode === 'cpu' && settings.cpuLevel === 0 && !game.coop && !isCPU(i) ? EASY_WIDE : 1;
 const nameOf = i => charOf(i).name;
@@ -346,6 +347,7 @@ const cheers = i => game.state === 'matchEnd' && (game.coop || i === game.winner
 
 function coopHit() {   // 이어질 때마다: 고비마다 응원하고, 지난 기록을 넘는 순간 알림
   game.aid = game.aid || helped(0) || helped(1); const n = game.rally, best = coopPrior();
+  if (coopSum() >= 60) stick('t-team'); if (n >= COOP.full) stick('t-hundred');
   if (n >= COOP.full) { game.shot.resolved = true; endBall(-1, '만점!', '#facc15'); return; }
   if (best && !game.topped && coopSum() > best) { game.topped = true; yay('새 기록!', '#facc15'); sfx.applause(0.9); umpire('새 기록!'); return; }
   if (n % 10 === 0) { yay(`${n}번!`); spawnSparks(ballPos(game.shot, T()), '#facc15', 26); sfx.applause(clamp(0.3 + n * 0.008, 0.3, 0.9)); umpire(`${countKo(n)} 번!`); }
@@ -648,11 +650,12 @@ function hitBall(pi, u, pow, spin, side, tc = T(), kept = false) {   // kept: �
   if (wrong) { text = '반대쪽!'; }
   else if (special) { text = '필살 샷!'; color = '#fb923c'; game.shake = 1; }
   else if (kind === 'smash') { text = '스매시!'; game.shake = 0.8; }
-  else if (perfect) { text = '나이스!'; game.nice[pi]++; }
+  else if (perfect) { text = '나이스!'; game.nice[pi]++; if (!isCPU(pi)) stick('t-nice', pi); }
   else if (kind === 'lob') { text = '로브'; }
   else if (Math.abs(sp) >= 0.6) { text = spinLabel(sp); }
   if (text) { p.flash = text; p.flashT = t; }
-  if (special) showMsg('필살 샷!', color);
+  if (special) { showMsg('필살 샷!', color); if (!isCPU(pi)) stick('t-special', pi); }
+  if (game.rally >= 15) stick('t-rally');
   sfx.hit(kind === 'smash' || special ? 1 : pow, { spin: sp, perfect, wrong, kind });
   if (!game.coop && [10, 15, 20, 30].includes(game.rally)) sfx.ooh();   // 랠리가 길어지면 관중이 "오~"
   spawnSparks(from, special ? '#fb923c' : '#fde68a', special ? 24 : 10);
@@ -667,6 +670,7 @@ function endPoint(winner, text, color, line = '') {
   game.longest = Math.max(game.longest, game.rally);
   game.log.push({ winner, text, rally: game.rally, kind: game.shot ? game.shot.kind : '' });
   if (game.log.length > 2000) game.log.shift();
+  if (!isCPU(winner) && game.shot && game.shot.hitter === winner) { if (game.shot.kind === 'serve') stick('t-ace', winner); else if (game.shot.kind === 'smash') stick('t-smash', winner); }
   // 박자를 못 맞춰 한 점도 못 따고 네 번(한 게임짜리 경기는 세 번) 잃으면 '아이 도움'이 있다고 알려 줌 (한 경기에 한 번)
   const lost = 1 - winner; game.slip[winner] = 0;
   if ((text === '빠름!' || text === '늦음!') && !isCPU(lost) && !helped(lost) && ++game.slip[lost] >= (settings.gamesToWin === 1 ? 3 : 4) && !game.told) {
@@ -717,6 +721,7 @@ function afterPoint() {
 
 function finishMatch(w) {
   game.state = 'matchEnd'; game.stateT = T(); game.winner = w; game.cpuSwing = null; game.crowdT = T();
+  if (settings.mode === 'cpu' && settings.cpuLevel === 2 && !isCPU(w)) stick('t-champ');
   // 이긴 사람은 앞으로 나와서 세리머니, 진 사람은 뒤에서 풀 죽음
   const W = players[w], L = players[1 - w];
   W.x = W.tx = 0; W.y = W.ty = 2.3; L.x = L.tx = 1.75; L.y = L.ty = 4.4;

@@ -79,7 +79,7 @@ function setupRace(demo) {
   const hold = cup.on && !demo ? shuffle(L.hold.slice()) : L.hold; let k = 0;   // 컵은 같은 차가 늘 앞서지 않게 경주마다 섞음
   for (const c of cars) if (c.human < 0) { c.skill = L.skill * (1 + (Math.random() - 0.5) * 2 * L.mix); c.lineK = 0.8 + Math.random() * 0.35; c.hold = hold[k++]; }
   if (demo) { const at = Math.random() * tr.len; cars.forEach((c, i) => { c.s = at - i * 11 + 40; c.d = TK.sample(tr, tr.line, c.s); c.v = 52; c.lapN = Math.floor(c.s / tr.len); c.skill = 0.86 + i * 0.012; c.nitro = 1.5; }); }
-  DR.ranks(cars); game.order = []; game.shake = [0, 0]; game.cutoffAt = 0; game.laps = settings.laps;
+  DR.ranks(cars); game.lapWas = demo ? 0 : recOf(course).lap || 0; game.order = []; game.shake = [0, 0]; game.cutoffAt = 0; game.laps = settings.laps;
   if (SC && !HEADLESS) { SC.setCars(cars.map(c => ({ model: c.model, paint: c.color, neon: c.neon }))); if (FX) FX.clear(); for (const cs of view.cams) cs.snap = true; }
 }
 
@@ -93,10 +93,11 @@ function advance(dt) {
   }
   DR.ranks(cars); for (const e of ev) react(e, cars[e.i]);
 }
+const stick = (id, c) => { if (!game.demo && N.stickers) N.stickers.give(id, two() && c ? c.human : -1); }, stickLook = c => { if (N.stickers) N.stickers.look(true, two() ? c.human : -1); };   // 스티커북 (shared/stickers.js): 처음 해낸 것만 한 번 알림. look은 트로피로 받는 것 (트로피를 적은 바로 뒤에)
 function laps() {   // 출발선을 지난 때를 칸 사이까지 정확히 (장면 수가 달라도 기록이 같게)
   for (const c of cars) {
     const lap = Math.floor(c.s / tr.len); if (lap <= c.lapN) continue; const first = c.lapN < 0; c.lapN = lap; if (first && lap === 0 || c.done) continue;
-    const at = clock - game.goT - (c.s - lap * tr.len) / Math.max(5, c.v * Math.cos(c.dir)), t = at - c.lapAt; c.lapAt = at; c.laps.push(t); c.best = Math.min(...c.laps); const rec = canRecord(c) && record('lap', t); if (rec) c.newLap = true;   // 결승선에 들어오는 마지막 바퀴까지
+    const at = clock - game.goT - (c.s - lap * tr.len) / Math.max(5, c.v * Math.cos(c.dir)), t = at - c.lapAt; c.lapAt = at; c.laps.push(t); c.best = Math.min(...c.laps); const rec = canRecord(c) && record('lap', t); if (rec) { c.newLap = true; if (game.lapWas) stick('n-record', c); }   // 결승선에 들어오는 마지막 바퀴까지
     if (lap >= game.laps) finishCar(c, at); else if (c.human >= 0 && game.state === 'race') lapUp(c, t, lap, rec);
   }
 }
@@ -108,7 +109,7 @@ function lapUp(c, t, lap, rec) {
 function finishCar(c, at) {
   if (c.out) return; c.done = true; c.finishT = at; game.order.push(c.i); c.place = game.order.length; if (game.demo) return;
   if (c.human >= 0) {
-    if (canRecord(c) && record('race', at)) c.newRace = true; c.trophy = newTrophy(TRACKS[course].id, c.place); HUD.place(c.human, c.place, at, !!c.newRace); sfx('jingle', c.place === 1); sfx(c.place <= 3 ? 'cheer' : 'applause', c.place === 1 ? 2.4 : c.place <= 3 ? 1.4 : 0.4); rumble(c.human, 0.6, 240); if (FX && !HEADLESS && c.place <= 3) FX.party(c.i); c.shotT = clock;
+    if (canRecord(c) && record('race', at)) c.newRace = true; c.trophy = newTrophy(TRACKS[course].id, c.place); stickLook(c); if (two() && cars.every(o => o.human < 0 || o.done && !o.auto)) stick('n-duel'); HUD.place(c.human, c.place, at, !!c.newRace); sfx('jingle', c.place === 1); sfx(c.place <= 3 ? 'cheer' : 'applause', c.place === 1 ? 2.4 : c.place <= 3 ? 1.4 : 0.4); rumble(c.human, 0.6, 240); if (FX && !HEADLESS && c.place <= 3) FX.party(c.i); c.shotT = clock;
   }
   if (game.state !== 'race') return;
   if (cars.every(o => o.human < 0 || o.done)) { game.state = 'finish'; game.resultAt = clock + 4; snd.hold = clock + 7; game.cutoffAt = 0; return; }
@@ -147,8 +148,8 @@ function rubber(dt) {
 // ---------- 일어난 일 → 소리 · 떨림 · 글씨 ----------
 function react(e, c) {
   if (FX && !HEADLESS) FX.event(e, c); const p = c.human; if (game.demo || p < 0 || c.done) return; const shake = v => { game.shake[p] = Math.max(game.shake[p], v); };
-  if (e.k === 'nitro') { known[p]++; sfx('nitro'); rumble(p, 0.55, 220); shake(0.5); }
-  else if (e.k === 'mini') { sfx('boost'); rumble(p, 0.35, 120); HUD.msg(p, e.p > 1 ? '슈퍼 드리프트!' : '드리프트 부스트!', e.p > 1 ? '#ffb13b' : '#6fc8ff', '', 1, clock, true); }
+  if (e.k === 'nitro') { if (c.nitro > DR.K.NMAX - 1.05) stick('n-nitro', c); known[p]++; sfx('nitro'); rumble(p, 0.55, 220); shake(0.5); }
+  else if (e.k === 'mini') { if (e.p > 1) stick('n-drift', c); sfx('boost'); rumble(p, 0.35, 120); HUD.msg(p, e.p > 1 ? '슈퍼 드리프트!' : '드리프트 부스트!', e.p > 1 ? '#ffb13b' : '#6fc8ff', '', 1, clock, true); }
   else if (e.k === 'pad') { sfx('boost'); rumble(p, 0.35, 120); }
   else if (e.k === 'wall') { sfx('bump', clamp(e.p / 14, 0.15, 1)); rumble(p, clamp(e.p / 14, 0.2, 0.85), 110); shake(clamp(e.p / 11, 0.15, 0.9)); }
   else if (e.k === 'scrape') { if (clock - (c.scrapeAt || -9) > 0.16) { c.scrapeAt = clock; rumble(p, 0.18, 60); } c.scrapeT = clock; }
@@ -364,7 +365,7 @@ function showResult() {
   if (last) { const top = total.find(c => c.human >= 0 && !cup.aided[c.human]), n = top ? cup.pts[top.i] : 0; if (n > cupBest()) { REC.cup = n; STORE.set('neon.records', REC); recs.push(`${who(top)}${CUP.name} ${n}점`); } }
   const old = [r.lap ? `바퀴 ${fmt2(r.lap)}` : '', r.race && r.race[game.laps] ? `${game.laps}바퀴 ${fmt2(r.race[game.laps])}` : ''].filter(Boolean), line = recs.length ? `★ 새 기록! ${recs.join(' · ')}` : last && cupBest() ? `${CUP.name} 최고 ${cupBest()}점` : old.length ? `${TRACKS[course].name} 최고 기록 · ${old.join(' · ')}` : '';
   $('resRecord').textContent = line; $('resRecord').classList.toggle('hidden', !line); $('resRecord').classList.toggle('new', recs.length > 0);
-  const won = hum.filter(c => c.trophy).map(c => ({ ...c.trophy, name: TRACKS[course].name })), gold = last && newTrophy('cup', rank); if (gold) won.push({ ...gold, name: CUP.name }); if (won.length) sfx('jingle', won.some(t => t.p === 1));
+  const won = hum.filter(c => c.trophy).map(c => ({ ...c.trophy, name: TRACKS[course].name })), gold = last && newTrophy('cup', rank); if (last) stickLook(lead); if (gold) won.push({ ...gold, name: CUP.name }); if (won.length) sfx('jingle', won.some(t => t.p === 1));
   $('resTrophy').innerHTML = won.map(t => `<span class="t${t.p}"><svg aria-hidden="true" class="icon"><use href="#i-${t.crown ? 'crown' : 'trophy'}"/></svg>${t.name} ${t.crown ? '왕관! 어려움에서 1등' : `${t.was ? `${TROPHY[t.was]} → ` : ''}${TROPHY[t.p]} 트로피!`}</span>`).join(''); $('resTrophy').classList.toggle('hidden', !won.length);
   // 단추: 컵 도중이면 다음 코스 · 그만두기만 (차는 끝까지 그대로)
   $('btnAgain').innerHTML = mid ? `다음 코스 · ${TRACKS[cup.race + 1].name} <span aria-hidden="true">→</span>` : `${last ? '컵 한 번 더!' : '한 판 더!'} <span aria-hidden="true">↗</span>`; $('resHint').textContent = `${PADS.goText()} = ${mid ? '다음 코스' : last ? '컵 한 번 더' : '다시 달리기'}`;

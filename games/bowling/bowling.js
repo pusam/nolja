@@ -464,7 +464,7 @@ const isCPU = p => !!p && (game.demo || game.forceCPU || p.cpu >= 0);
 const labelOf = p => p.cpu >= 0 ? 'CPU' : 'P' + (p.slot + 1);
 const nameOf = p => CHARS[p.ch].name;
 function makePlayer(slot, ch, cpu = -1, bumper = false, dev = null) {
-  return { slot, ch, cpu, bumper, dev, last: null, frames: [], x: 0.14, ang: -0.3, spin: 0, streak: 0, strikes: 0, spares: 0,
+  return { slot, ch, cpu, bumper, dev, last: null, frames: [], x: 0.14, ang: -0.3, spin: 0, streak: 0, strikes: 0, spares: 0, clean: true,   // clean: 도랑에 한 번도 안 빠뜨림 (범퍼 없이)
     color: cpu >= 0 ? COLORS[4] : COLORS[slot % 4], hand: Math.random() < 0.75 ? 1 : -1 };   // hand: CPU가 거는 휘기 (1 = 왼쪽으로 휘어 1·3번 사이로)
 }
 const THROW = { release: 0.36, dur: 0.95 };   // 휘두르기 시작 → 공을 놓는 순간 · 팔로스루 끝
@@ -516,6 +516,7 @@ function updateRoll(dt, t) {
   else sim.settle = 0;
   if (game.state === 'roll' && t - game.stateT > 14) { game.stats.timeouts++; finishBall(t); }   // 혹시 안 멈춰도 넘어감
 }
+const stick = (id, p) => { if (p.cpu < 0 && !game.demo && N.stickers) N.stickers.give(id, game.players.filter(q => q.cpu < 0).length > 1 ? p.slot : -1); };   // 스티커북 (shared/stickers.js): 처음 해낸 것만 한 번 알림
 function finishBall(t) {
   const p = cur(), last = game.frame === game.F - 1;
   const fr = p.frames[game.frame] || (p.frames[game.frame] = []);
@@ -523,16 +524,16 @@ function finishBall(t) {
   const knocked = game.standing.filter(i => pins[i].st !== 'up').length;
   fr.push(knocked);
   const left = pins.filter(q => q.st === 'up').map(q => q.i);
-  const gutterBall = ball.gutT >= 0 && ball.hitT < 0;
+  const gutterBall = ball.gutT >= 0 && ball.hitT < 0; if (gutterBall || p.bumper) p.clean = false;
   let text, color = '#ffffff', sub = '', big = false;
   if (fresh && knocked === 10) {
     p.streak++; p.strikes++; game.stats.strikes++; big = true; color = '#ffd84d';
     text = p.streak >= 4 ? `${p.streak}연속 스트라이크!` : ['스트라이크!', '더블!', '터키!'][p.streak - 1];
     if (p.streak >= 2) sub = `스트라이크 ${p.streak}번 연속`;
-    sfx.strike(p.streak); rumbleHuman(0.8, 320);
+    sfx.strike(p.streak); rumbleHuman(0.8, 320); stick('b-strike', p); if (p.streak >= 3) stick('b-turkey', p);
   } else if (!fresh && knocked === game.standing.length && knocked > 0) {
     p.spares++; game.stats.spares++; big = true; color = '#7ee0ff'; text = '스페어!';
-    sfx.spare(); rumbleHuman(0.5, 180);
+    sfx.spare(); rumbleHuman(0.5, 180); stick('b-spare', p); if (isSplit(game.standing)) stick('b-split', p);
   } else {
     if (fresh) p.streak = 0;
     if (knocked === 0) { text = gutterBall ? '도랑에 빠졌어요' : '아깝다!'; color = '#d9d3ee'; sfx.groan(); }
@@ -595,6 +596,7 @@ function showResult() {
     const prev = saveRecord(r.p, r.score);
     if (prev >= 0 && !record) record = `${labelOf(r.p)} ${nameOf(r.p)} 최고 기록! ${r.score}점${prev ? ` (전: ${prev}점)` : ''}`;
   }
+  if (game.F === 10) for (const { p, score } of rows) { if (score >= 100) stick('b-hundred', p); if (score >= 150) stick('b-150', p); if (score >= 200) stick('b-200', p); if (p.clean) stick('b-clean', p); }
   const duel = humans.length === 2 ? totalOf(humans[0]) - totalOf(humans[1]) : 0;   // 사람 둘이서 친 판 (CPU가 같이 쳐도)
   $('resEyebrow').textContent = `${game.F}프레임 끝!`;
   $('resTitle').textContent = title;
