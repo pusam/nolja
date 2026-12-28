@@ -95,7 +95,7 @@ void main() {
   }
   function roadMat() { const m = ND.road.material(Object.assign({ half: S.tr.W, lite: S.lite }, S.look.road)); if (S.roadMat) S.roadMat.dispose(); S.roadMat = m; for (const c of S.chunks) c.road.material = m; }
   const sharpen = () => { for (const [t, a] of S.sharp || []) { const v = S.lite ? 1 : a; if (t.anisotropy !== v) { t.anisotropy = v; t.needsUpdate = true; } } };   // 비스듬히 볼 때 여러 번 읽어 또렷하게 하는 것. 낮은 해상도에서는 표가 안 나는데 채우는 시간의 1할
-  S.setLite = on => { if (S.lite === !!on) return; S.lite = !!on; sharpen(); if (S.tr) roadMat(); for (const c of garage) [c.mesh, c.mirror].forEach((m, k) => { m.material.defines = ND.cars.defines(S.lite, k); m.material.needsUpdate = true; }); };   // 약한 그래픽: 비침 셈과 큰 번짐을 줄임
+  S.setLite = on => { if (S.lite === !!on) return; S.lite = !!on; sharpen(); if (S.tr) roadMat(); for (const c of garage) [c.mesh, c.mirror].forEach((m, k) => { m.material.defines = ND.cars.defines(S.lite, k); m.material.needsUpdate = true; }); if (prizeM) { prizeM.material.defines = ND.cars.defines(S.lite); prizeM.material.needsUpdate = true; } };   // 약한 그래픽: 비침 셈과 큰 번짐을 줄임
   function load(index) {
     setup(); drop(S.root); S.actors = []; S.tiles = []; S.views = []; for (const t of [U.uStrip.value, S.skyU.uPan.value]) if (t) t.dispose();
     const tr = S.tr = TR.make(index), th = ND.themes[tr.def.theme], L = S.look = th.look, v3 = (uu, a) => uu.value.set(...a); ND.road.lookAhead(tr);
@@ -165,6 +165,15 @@ void main() {
   }
   const local = (c, x, y, z) => [0, 1, 2].map(k => c.P[k] + c.X[k] * x + c.Y[k] * y - c.F[k] * z);   // 차 안의 자리 → 월드
 
+  // ---------- 트로피: 결과 화면에서 차 위에 떠서 천천히 돎 (rank 1 금 · 2 은 · 3 동 · 0 없음). 둘레의 반짝임은 fx.js ----------
+  const METAL = [null, [[1, 0.68, 0.16], [1, 0.8, 0.35]], [[0.76, 0.81, 0.92], [0.6, 0.85, 1]], [[0.88, 0.44, 0.2], [1, 0.55, 0.25]]]; let prizeM = null; S.prizeAt = null;
+  function prize(i, rank, t) {
+    const c = S.cars[i], on = !!rank && !!c && !!c.st; if (prizeM) prizeM.visible = on; if (!on) { S.prizeAt = null; return; }
+    if (!prizeM) { prizeM = still(new THREE.Mesh(ND.cars.trophy(), ND.cars.material(S.lite))); prizeM.material.uniforms.uPrize.value = 1; S.scene.add(prizeM); }
+    const q = prizeM.material.uniforms, o = c.mesh.material.uniforms, [metal, glow] = METAL[rank], a = t * 0.8, C = Math.cos(a), D = Math.sin(a), y = c.P[1] + c.model.shape.cab.h + 0.36 + Math.sin(t * 1.7) * 0.05; for (const k of ['uRT', 'uRR', 'uRU', 'uAt']) q[k].value.copy(o[k].value); q.uK.value = o.uK.value; q.uPaint.value.set(...metal); q.uNeon.value.set(...glow);
+    prizeM.matrix.set(C, 0, D, c.P[0], 0, 1, 0, y, -D, 0, C, c.P[2], 0, 0, 0, 1); prizeM.matrixWorld.copy(prizeM.matrix); S.prizeAt = { P: [c.P[0], y, c.P[2]], c: glow };
+  }
+
   // ---------- 달리는 카메라 ----------
   //  cs: 카메라마다 갖고 있는 것 { cam, yaw, … }. 가는 쪽을 조금 늦게 따라가서, 드리프트하면 차 옆구리가 보임
   const newCam = () => ({ cam: new THREE.PerspectiveCamera(64, 16 / 9, 0.3, 2400), dir: null, up: null, pos: null, kick: 0, snap: true });
@@ -223,6 +232,6 @@ void main() {
   }
   S.dropPost = () => { if (PP) PP.dispose(); };
 
-  Object.assign(S, { load, setCars, place, local, newCam, chase, orbit, render });
+  Object.assign(S, { load, setCars, place, prize, local, newCam, chase, orbit, render });
   ND.scene = S;
 })();

@@ -7,7 +7,7 @@
  *
  *  차 자리: x 오른쪽 · y 위 · z 뒤 (앞은 -z), 원점은 길바닥의 차 한가운데
  *  (차 목록 ND.CARS는 drive.js)
- *  ND.cars.model(번호)  { geo, wheels, lights … }   ND.cars.material()  칠 셰이더
+ *  ND.cars.model(번호)  { geo, wheels, lights … }   ND.cars.material()  칠 셰이더   ND.cars.trophy()  트로피 모양 (같은 칠)
  * ============================================================ */
 (() => {
   'use strict';
@@ -172,6 +172,21 @@
   const cache = {};
   const model = i => cache[i] || (cache[i] = build(SHAPES[CARS[i].shape]));
 
+  // ---------- 트로피 (결과 화면에서 차 위에 뜸, 높이 1.25m) ----------
+  let prizeGeo = null;
+  function trophy() {
+    if (prizeGeo) return prizeGeo; const S = new Soup(), n = 28, at = (a, r, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
+    // 옆모습 [반지름, 높이]를 아래에서 위로 한 바퀴 돌림. 테두리를 넘어 내려가면 잔 안쪽이 됨
+    const turn = (side, m) => { for (let j = 0; j + 1 < side.length; j++) { const [r0, y0] = side[j], [r1, y1] = side[j + 1], l = Math.hypot(r1 - r0, y1 - y0), nr = (y1 - y0) / l, ny = (r0 - r1) / l; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, b = (i + 1) / n * 6.2832, o = at((a + b) / 2, (r0 + r1) / 2 - nr, (y0 + y1) / 2 - ny); S.quad(at(a, r0, y0), at(b, r0, y0), at(b, r1, y1), at(a, r1, y1), m, o); } } };
+    turn([[0.31, 0], [0.31, 0.15], [0.28, 0.18]], M.dark); turn([[0.285, 0.18], [0.285, 0.21]], M.neon);
+    turn([[0.25, 0.21], [0.24, 0.24], [0.15, 0.28], [0.075, 0.35], [0.06, 0.42], [0.1, 0.45], [0.11, 0.48], [0.07, 0.52], [0.08, 0.56], [0.19, 0.62], [0.28, 0.72], [0.33, 0.86], [0.355, 1.02], [0.37, 1.17], [0.4, 1.21], [0.4, 1.24], [0.365, 1.25], [0.335, 1.16], [0.3, 0.92], [0.2, 0.74], [0, 0.68]], M.paint);
+    // 손잡이 둘: 잔 옆에서 바깥으로 불룩하게
+    for (const s of [1, -1]) { const q = 14, e = 8, r = 0.034, C = t => [s * (0.34 - 0.07 * t * t + 0.27 * Math.sin(t * Math.PI)), 0.91 + 0.2 * Math.cos(t * Math.PI), 0], ring = (t, k) => { const c = C(t), d = C(t + 0.01), tx = d[0] - c[0], ty = d[1] - c[1], l = Math.hypot(tx, ty), a = k / e * 6.2832; return [c[0] - ty / l * Math.cos(a) * r, c[1] + tx / l * Math.cos(a) * r, Math.sin(a) * r]; }; for (let i = 0; i < q; i++) for (let k = 0; k < e; k++) S.quad(ring(i / q, k), ring((i + 1) / q, k), ring((i + 1) / q, k + 1), ring(i / q, k + 1), M.paint, C((i + 0.5) / q)); }
+    // 앞뒤에 빛나는 별
+    for (const s of [1, -1]) { const z = s * 0.372, p = k => { const a = k * Math.PI / 5, r = k % 2 ? 0.062 : 0.15; return [Math.sin(a) * r, 0.93 + Math.cos(a) * r, z]; }; for (let k = 0; k < 10; k++) S.tri([0, 0.93, z + s * 0.014], p(k), p(k + 1), [1, 0.97, 0.85, 0, 0, 1.25], [0, 0.93, 0]); }
+    return prizeGeo = S.geo(0.72);
+  }
+
   // ---------- 칠 ----------
   //  uRoad 길 방향 셋 · uAt (s, d, 높이, 벽까지) · uK 굽이. 옆의 간판과 머리 위 가로등이 차체에 흘러가며 비침
   //  lite 약한 그래픽: 비치는 하늘을 간단히 · mirror 젖은 길에 비친 차 (흐릿하니 옆 간판까지는 안 비춰 봄. lite일 때만)
@@ -181,7 +196,7 @@
       defines: defines(lite, mirror),
       uniforms: {
         uTime: U.uTime, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD, uFog: U.uFog, uStrip: U.uStrip, uLen: U.uLen, uStripH: U.uStripH, uLampC: U.uLampC, uLampGap: U.uLampGap, uAmb: U.uAmb,
-        uPaint: u(V3(1, 0, 0)), uNeon: u(V3(0, 1, 1)), uRT: u(V3(0, 0, -1)), uRR: u(V3(1, 0, 0)), uRU: u(V3(0, 1, 0)), uAt: u(new THREE.Vector4(0, 0, 0, 16)), uK: u(0), uWheel: u(new THREE.Vector4()), uBrake: u(0), uHeat: u(0), uAlpha: u(1),
+        uPaint: u(V3(1, 0, 0)), uNeon: u(V3(0, 1, 1)), uRT: u(V3(0, 0, -1)), uRR: u(V3(1, 0, 0)), uRU: u(V3(0, 1, 0)), uAt: u(new THREE.Vector4(0, 0, 0, 16)), uK: u(0), uWheel: u(new THREE.Vector4()), uBrake: u(0), uHeat: u(0), uAlpha: u(1), uPrize: u(0),
       },
       vertexShader: `attribute vec4 aC, aM; attribute vec3 aHub; uniform vec4 uWheel; varying vec3 vN, vP, vL; varying vec4 vC, vG; varying vec2 vM;${SKY}
 void main() {
@@ -192,7 +207,7 @@ void main() {
   }
   vL = p; vec4 w = modelMatrix * vec4(p, 1.0); vP = w.xyz; vN = mat3(modelMatrix) * n; vC = aC; vM = aM.xy; vec3 e = w.xyz - cameraPosition; float l = length(e); vG = vec4(fogCol(e / l), fogAmt(l)); gl_Position = projectionMatrix * viewMatrix * w;
 }`,
-      fragmentShader: `uniform vec3 uPaint, uNeon, uRT, uRR, uRU, uLampC, uAmb; uniform vec4 uAt; uniform float uK, uBrake, uHeat, uAlpha, uTime, uLampGap; varying vec3 vN, vP, vL; varying vec4 vC, vG; varying vec2 vM;${SKY}${WALLS}
+      fragmentShader: `uniform vec3 uPaint, uNeon, uRT, uRR, uRU, uLampC, uAmb; uniform vec4 uAt; uniform float uK, uBrake, uHeat, uAlpha, uTime, uLampGap, uPrize; varying vec3 vN, vP, vL; varying vec4 vC, vG; varying vec2 vM;${SKY}${WALLS}
 void main() {
   vec3 N = normalize(vN), E = normalize(vP - cameraPosition); if (dot(N, E) > 0.0) N = -N;
   vec3 R = reflect(E, N), r = vec3(dot(R, uRT), dot(R, uRR), dot(R, uRU)); float nu = dot(N, uRU), f = 1.0 + dot(N, E); f *= f * f * f;
@@ -212,6 +227,7 @@ void main() {
   vec3 up = skyCol(vec3(N.x, max(N.y, 0.0), N.z));
 #endif
   vec3 lit = uAmb * (0.55 + 0.45 * nu) + up * (0.35 + 0.3 * nu) + uSunC * max(dot(N, uSunD), 0.0) * 1.2 + w.rgb * w.a * 0.12;
+  if (uPrize > 0.5) { const vec3 G = vec3(0.35, 0.45, 0.2); lit = vec3(dot(lit, G) * 1.25 + 0.2); e = mix(e, vec3(dot(e, G)), 0.85); }   // 트로피: 하늘빛에 물들지 않고 어디서나 금 · 은 · 동 색으로
   vec3 c = base * lit + e * vM.x * (fre + met * base * 0.55);
   c += uNeon * 0.5 * (1.0 - smoothstep(0.1, 0.42, vL.y)) * max(-N.y + 0.35, 0.0) * step(vM.y, 0.01);   // 차 밑 네온이 아래쪽에 번짐
   if (vM.y > 1.9) c = vC.rgb * (0.75 + uBrake * 1.5) + vec3(0.25, 0.1, 0.1) * uBrake; else if (vM.y > 0.01) c = mix(vC.rgb, uNeon, step(1.5, vC.a)) * vM.y;
@@ -220,5 +236,5 @@ void main() {
 }` });
   }
 
-  ND.cars = { model, material, defines, build, SHAPES, M };
+  ND.cars = { model, material, defines, build, trophy, SHAPES, M };
 })();

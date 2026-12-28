@@ -5,7 +5,7 @@
  *  event(e, 차)       drive.js가 알려 준 일 하나 → 불꽃
  *  tick(dt, 차들)     배기구 불길 · 드리프트 연기와 불꽃 · 물보라 · 앞차 바람 줄기 · 미등 빛줄기를 움직여 그림판(scene.js의 add · smoke · trails)에 넣음
  *                     모든 차를 S.place로 놓은 다음에 부름
- *  party(번호)        결승선 축하: 꽃가루와 폭죽 · rain(번호, dt, 폭죽) 결과 화면에서 계속
+ *  party(번호)        결승선 축하: 꽃가루와 폭죽 · rain(번호, dt, 폭죽) 결과 화면에서 계속 · 차 위에 트로피가 떠 있으면(S.prizeAt) 둘레에 빛무리와 반짝임
  * ============================================================ */
 (() => {
   'use strict';
@@ -86,8 +86,14 @@
     if (fire) { const q = rnd(-26, 26); shell(p[0] - c.F[0] * 46 + c.X[0] * q, p[1] + rnd(13, 22), p[2] - c.F[2] * 46 + c.X[2] * q, PARTY[Math.floor(Math.random() * 5)], c.F, 0); }
   }
 
+  let twinkle = 0;
+  function shine(dt) {   // 트로피 둘레
+    const { P, c } = S.prizeAt, t = ND.gfx.U.uTime.value; S.add.put(P[0], P[1] + 0.72, P[2], 1.5, c[0], c[1], c[2], 0.2 + 0.04 * Math.sin(t * 2.3)); twinkle += Math.min(dt, 0.1) * 10;
+    for (; twinkle >= 1; twinkle--) { const a = rnd(0, 6.2832), r = rnd(0.25, 0.68); put(1, P[0] + Math.cos(a) * r, P[1] + rnd(0.15, 1.4), P[2] + Math.sin(a) * r, 0, rnd(0.05, 0.3), 0, rnd(0.35, 0.8), rnd(0.05, 0.12), 0, Math.random() < 0.5 ? WHITE : c, 1); }
+  }
+
   function tick(dt, cars) {
-    S.add.begin(); S.smoke.begin(); if (dt > 0) for (const d of cars) emit(Math.min(dt, 0.05), d); else for (const d of cars) emit(0, d);
+    S.add.begin(); S.smoke.begin(); if (dt > 0) for (const d of cars) emit(Math.min(dt, 0.05), d); else for (const d of cars) emit(0, d); if (S.prizeAt) shine(dt);
     for (let i = 0; i < n;) {
       const o = i * N; D[o + 6] += dt; if (D[o + 6] >= D[o + 7]) { n--; if (i < n) D.copyWithin(o, n * N, n * N + N); continue; }
       const q = Math.exp(-D[o + 14] * dt); D[o + 3] *= q; D[o + 5] *= q; D[o + 4] = D[o + 4] * q - D[o + 15] * dt; D[o] += D[o + 3] * dt; D[o + 1] += D[o + 4] * dt; D[o + 2] += D[o + 5] * dt; D[o + 8] += D[o + 9] * dt;
