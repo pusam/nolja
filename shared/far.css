@@ -10,7 +10,7 @@
 .far .club-status { font-size: 16px; }
 .far .how-link { font-size: 17px; }
 .far .far-toggle { min-height: 42px; font-size: 16px; }
-.far .book-link { min-height: 42px; font-size: 17px; } .far .book-link .stk { width: 30px; }
+.far .book-link { min-height: 42px; font-size: 17px; } .far .book-link .stk { width: 30px; } .far .cup-link .stk { height: 30px; }
 .far .intro { padding: 8px 0 12px; }
 .far .intro .eyebrow { margin-bottom: 2px; font-size: 12px; }
 .far .intro h1 { font-size: 38px; }

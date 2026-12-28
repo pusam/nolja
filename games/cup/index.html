@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f8f7f2">
+<meta name="description" content="둘이서 테니스 · 카트 · 볼링 · 네온 드리프트 · 야구를 짧게 한 판씩 겨루는 놀자컵. 이기면 1점, 마지막 종목은 2점!">
+<title>놀자컵 · 놀자</title>
+<link rel="icon" href="../../shared/icon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="놀자">
+<meta property="og:title" content="놀자컵 · 놀자">
+<meta property="og:description" content="둘이서 테니스 · 카트 · 볼링 · 네온 드리프트 · 야구를 짧게 한 판씩 겨루는 놀자컵. 이기면 1점, 마지막 종목은 2점!">
+<meta property="og:url" content="https://pusam.github.io/nolja/games/cup/">
+<meta property="og:image" content="https://pusam.github.io/nolja/shared/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<script src="../../shared/load.js?v=20261228f"></script>
+<script src="../../shared/screen.js?v=20261228f"></script>
+<link rel="stylesheet" href="../../shared/home.css?v=20261228f">
+<link rel="stylesheet" href="../../shared/brand.css?v=20261228f">
+<link rel="stylesheet" href="../../shared/couch.css?v=20261228f">
+<link rel="stylesheet" href="board.css?v=20261228f">
+<link rel="stylesheet" href="../../shared/far.css?v=20261228f">
+</head>
+<body>
+<svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-controller" viewBox="0 0 24 24"><path d="m8 7-2.1.6a3 3 0 0 0-2.1 2.3L2.5 17a2.2 2.2 0 0 0 3.7 2l3-3h5.6l3 3a2.2 2.2 0 0 0 3.7-2l-1.3-7.1a3 3 0 0 0-2.1-2.3L16 7Z"/><path d="M6 11h4m-2-2v4m7-2h.01m3 2h.01"/></symbol>
+</svg>
+<div class="home cup">
+  <header class="site-header">
+    <a class="brand nolja-brand" href="../../index.html" aria-label="놀자 홈"><span class="brand-symbol"><svg aria-hidden="true"><use href="#i-controller"/></svg></span><span class="brand-word">nolja<span class="brand-dot">.</span></span><span class="brand-tag">PLAY<br>TOGETHER</span></a>
+    <nav class="header-nav" aria-label="놀자컵 메뉴"><button type="button" class="far-toggle" data-far title="거실 TV처럼 멀리서 볼 때">큰 글자</button><a id="btnHome" class="how-link" href="../../index.html">← 놀자 라운지</a></nav>
+  </header>
+  <main>
+    <section class="cup-hall" aria-labelledby="cupTitle">
+      <div id="cupConfetti" class="cup-confetti" aria-hidden="true"></div>
+      <div class="cup-side p1"><span class="cup-pic"><canvas width="360" height="360" aria-hidden="true"></canvas></span><b>P1</b></div>
+      <div class="cup-mid"><p class="eyebrow">NOLJA CUP.</p><h1 id="cupTitle">놀자컵</h1><p id="cupScore" class="cup-score"></p><p id="cupSay" class="cup-say" aria-live="polite"></p></div>
+      <div class="cup-side p2"><span class="cup-pic"><canvas width="360" height="360" aria-hidden="true"></canvas></span><b>P2</b></div>
+    </section>
+    <div id="cupEvents" class="cup-events"></div>
+    <div class="cup-foot"><a id="btnGo" class="cup-go" href="../tennis/index.html#cup"></a><button type="button" id="btnReset" class="cup-reset"></button><p id="cupHint" class="cup-hint"></p></div>
+  </main>
+</div>
+<script src="../../shared/store.js?v=20261228f"></script>
+<script src="../../shared/audio.js?v=20261228f"></script>
+<script src="../../shared/joycon.js?v=20261228f"></script>
+<script src="../../shared/pads.js?v=20261228f"></script>
+<script src="../../shared/couch.js?v=20261228f"></script>
+<script src="../../shared/stickers.js?v=20261228f"></script>
+<script src="../../shared/characters.js?v=20261228f"></script>
+<script src="../../shared/cup.js?v=20261228f"></script>
+<script src="board.js?v=20261228f"></script>
+</body>
+</html>

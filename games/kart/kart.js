@@ -60,6 +60,7 @@ settings.gp = settings.gp === true ? 1 : [1, 2, 3, 4].includes(settings.gp) ? se
 settings.random = settings.random === true && !settings.gp;
 if (!(settings.steerAngle >= 15 && settings.steerAngle <= 45)) settings.steerAngle = 28;
 for (const k of ['flip', 'help']) settings[k] = Array.isArray(settings[k]) && settings[k].length === 2 ? settings[k].map(v => !!v) : [false, false];
+const TOUR = N.cup && N.cup.enter('kart', settings, k => KEYS[k]);   // 놀자컵으로 들어온 판이면 짧은 규칙으로 (평소 설정은 그대로), 아니면 null (shared/cup.js)
 if (!Array.isArray(settings.chars) || settings.chars.length !== 2 || settings.chars.some(k => !Number.isInteger(k) || k < 0 || k >= CHARS.length)) settings.chars = [0, 1];
 const saveSettings = () => { for (const k in settings) S.set(KEYS[k], settings[k]); };
 JC.sensitivity = P0.sensitivity;   // 점프대 트릭(휙 튕기기) 감지는 테니스 스윙 감도를 같이 씀
@@ -2348,8 +2349,9 @@ function gpScore(order) {   // 레이스가 끝나면 등수대로 점수 (같�
 function gpStandings() {   // 종합 순위: 점수가 높은 순, 같으면 방금 레이스에서 앞선 순
   return karts.slice().sort((a, b) => gp.pts[b.slot] - gp.pts[a.slot] || gp.places[a.slot][gp.race] - gp.places[b.slot][gp.race]);
 }
-function resultNext() {   // 결과 화면 첫 버튼 · Enter · 조이콘 버튼: 그랑프리 다음 코스 / 그랑프리 다시 / 한 판 더
-  if (gpMid()) { gp.race++; startRace(); }
+function resultNext() {   // 결과 화면 첫 버튼 · Enter · 조이콘 버튼: 그랑프리 다음 코스 / 그랑프리 다시 / 한 판 더 / 놀자컵의 다음 종목
+  if (TOUR) TOUR.next();
+  else if (gpMid()) { gp.race++; startRace(); }
   else if (gp.on) startGP();
   else startRace();
 }
@@ -2378,6 +2380,7 @@ function startRace(sameCourse = false) {
   for (const p of [0, 1]) { const c = G3.camState[p]; if (c) c.snap = true; }
 }
 function toMenu() {
+  if (TOUR) { TOUR.leave(); return; }
   setDemoPaused(false);
   game.demo = true; game.paused = false; selStartAt = 0; gp.on = false;   // 그랑프리 중이었으면 여기서 끝
   hideOverlays('pause', 'result', 'select');
@@ -2392,7 +2395,7 @@ function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
   if (game.paused || !racingNow()) return;
   pausedAt = realNow(); pauseHold = why === 'lost' ? 2 : 1; game.paused = true; $('pause').classList.remove('hidden');
   $('pauseSub').textContent = gp.on ? `그랑프리 ${gp.race + 1}번째 코스예요. 나가면 그랑프리가 끝나요.` : '카트는 그대로 기다리고 있어요.';
-  $('btnQuit').textContent = gp.on ? '그랑프리 그만두기' : '레이스 설정으로';
+  $('btnQuit').textContent = TOUR ? TOUR.quit : gp.on ? '그랑프리 그만두기' : '레이스 설정으로';
   A.enginesOff();
   renderPauseKeys();
   $('pauseInfo').textContent = gfxInfoText(); renderHelp();
@@ -2480,7 +2483,7 @@ function showResult() {
   $('btnMenu').textContent = mid ? '그랑프리 그만두기' : '레이스 설정';
   $('resHint').textContent = `${PADS.goText()} = ${mid ? '다음 코스' : gp.on ? '그랑프리 다시' : '다시 달리기'}`;
   $('result').classList.toggle('gp-result', gp.on);
-  $('result').classList.remove('hidden');
+  $('result').classList.remove('hidden'); if (TOUR) TOUR.dress(PADS.goText());
   A.enginesOff(); A.tempo(1);
   snd.holdUntil = Math.max(snd.holdUntil, T() + 2);
   buildPodium(podium);
@@ -2695,7 +2698,7 @@ function syncMenu() {
 }
 if (N.screen) N.screen.keys = [...GAME_KEYS, 'Escape'];   // 전체화면에서는 Ctrl+W 같은 브라우저 단축키도 게임 키로 · Esc는 일시정지 (길게 누르면 전체화면이 풀림)
 const toggleFull = () => { if (N.screen) N.screen.full(); };
-window.addEventListener('beforeunload', e => { if (racingNow()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (racingNow() && !(TOUR && TOUR.gone)) { e.preventDefault(); e.returnValue = ''; } });
 
 // ============================================================
 // 그래픽 단계 · 화면 크기
@@ -6252,6 +6255,7 @@ else if (location.protocol === 'file:') showWarn('파일로 열면 조이콘 연
 assignJoyCons();
 JC.start();
 setupRace(true); game.goT = T();
+if (TOUR) { openSelect(); TOUR.hello(); }
 requestAnimationFrame(frame);
 
 // 테스트용 훅

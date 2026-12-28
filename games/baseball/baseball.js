@@ -32,6 +32,7 @@ if (![1, 3, 5].includes(settings.innings)) settings.innings = 3;
 if (![5, 10, 20].includes(settings.balls)) settings.balls = 10;
 settings.kids = pair(settings.kids, v => whole(v, 0, KIDS.length - 1), [0, 1]); settings.help = pair(settings.help, () => true, [false, false]).map(v => !!v); settings.ring = settings.ring !== false;
 const saveSettings = () => { for (const k in settings) STORE.set(SHARED.includes(k) ? k : 'baseball.' + k, settings[k]); };
+const TOUR = N.cup && N.cup.enter('baseball', settings, k => 'baseball.' + k);   // 놀자컵으로 들어온 판이면 짧은 규칙으로 (평소 설정은 그대로), 아니면 null (shared/cup.js)
 
 // ---------- 경기 상태 ----------
 const game = { state: 'play', demo: true, paused: false, told: false, flow: 1, slow: 0, miss: [0, 0] };   // state play(경기 · 시범) · select · result · flow 시간이 흐르는 빠르기 (맞는 순간 잠깐 느리게)
@@ -285,14 +286,15 @@ function startGame() {
   HUD.start({ derby: G.derby, two: two(), innings: G.innings, each: G.each, sides: G.sides.map((s, i) => ({ name: teamOf(i), tag: tagOf(i), human: s.human, off: s.off })) }); HUD.show(true);
   HUD.big(G.derby ? '홈런 더비' : '플레이 볼!', G.derby ? `공 ${G.each}개 · ${two() ? '다섯 개씩 번갈아 쳐요' : '담장을 넘겨요'}` : `${G.innings}회 승부 · ${teamOf(0)}이 먼저 쳐요`, 'start', 2.4, clock); sfx('organ');
 }
-function toMenu() { setDemoPaused(false); Object.assign(game, { demo: true, paused: false, state: 'play' }); selStartAt = 0; hideOverlays('pause', 'result', 'select'); $('menu').classList.remove('hidden'); HUD.show(false); makeGame(); syncMenu(); }
+const again = () => { if (TOUR) TOUR.next(); else startGame(); };   // 결과 화면 첫 단추 · Enter: 한 판 더 / 놀자컵의 다음 종목
+function toMenu() { if (TOUR) { TOUR.leave(); return; } setDemoPaused(false); Object.assign(game, { demo: true, paused: false, state: 'play' }); selStartAt = 0; hideOverlays('pause', 'result', 'select'); $('menu').classList.remove('hidden'); HUD.show(false); makeGame(); syncMenu(); }
 function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
   if (game.paused || !playing()) return; pausedAt = realNow(); pauseHold = why === 'lost' ? 2 : 1; game.paused = true; $('pause').classList.remove('hidden'); renderPauseKeys(); $('pauseInfo').textContent = gfxInfoText(); renderHelp();
 }
 function resume() { if (!game.paused) return; game.paused = false; $('pause').classList.add('hidden'); keys.clear(); Object.assign(arm, { on: false, want: null, joy: null, back: null }); HUD.gauge(null); if (G) G.redo(); }   // 누르고 있던 시간은 멈춘 동안 뜻이 없어졌고, 날아오던 공은 칠 채비를 못 하니까 다시
 const resultWait = () => realNow() - (game.resultReal || 0) <= 1.5, pauseWait = () => game.paused && realNow() - pausedAt < pauseHold;   // 뜬 직후엔 연타하던 버튼을 안 받음
 function onConfirm() {
-  if (resultOpen()) { if (!resultWait()) startGame(); return; } if (game.paused) { resume(); return; } if (menuOpen()) { openSelect(); return; }
+  if (resultOpen()) { if (!resultWait()) again(); return; } if (game.paused) { resume(); return; } if (menuOpen()) { openSelect(); return; }
   if (playing() && G) { if (G.ph === 'over') { if (G.pt > 1.2) showResult(); } else G.skip(); }
 }
 
@@ -315,7 +317,7 @@ function showResult() {
   const st = G.derby ? null : G.star, best = G.derby ? [derbyBest(G.each) ? `더비 공 ${G.each}개 최고 ${derbyBest(G.each)}점` : ''] : [], old = [...best, farBest() ? `가장 멀리 ${farBest()}m` : ''].filter(Boolean), line = recs.length ? `★ 새 기록! ${recs.join(' · ')}` : old.join(' · ');
   $('resRecord').textContent = line; $('resRecord').classList.toggle('hidden', !line); $('resRecord').classList.toggle('new', recs.length > 0);
   $('resStar').innerHTML = st ? `<span><svg aria-hidden="true" class="icon"><use href="#i-star"/></svg>오늘의 별 <b>${nameOf(st.id, st.side)}</b> ${[st.hr ? `홈런 ${st.hr}` : '', st.hit ? `안타 ${st.hit}` : '', st.rbi ? `타점 ${st.rbi}` : ''].filter(Boolean).join(' · ')}</span>` : ''; $('resStar').classList.toggle('hidden', !st);
-  $('resHint').textContent = `${PADS.goText()} = 한 판 더`; $('result').classList.remove('hidden'); HUD.show(false); Object.assign(V, { win: w < 0 ? -1 : G.derby && solo ? 0 : w, star: st ? st.id : null, since: SC ? SC.t : 0 }); if (recs.length) sfx('jingle', true);
+  $('resHint').textContent = `${PADS.goText()} = 한 판 더`; $('result').classList.remove('hidden'); if (TOUR) TOUR.dress(PADS.goText()); HUD.show(false); Object.assign(V, { win: w < 0 ? -1 : G.derby && solo ? 0 : w, star: st ? st.id : null, since: SC ? SC.t : 0 }); if (recs.length) sfx('jingle', true);
 }
 // 회마다 점수 · 합계 · 안타 · 홈런
 const lineTable = () => { const n = Math.max(G.innings, G.inn), cells = f => Array.from({ length: n }, (_, i) => f(i)).join(''); return `<table class="line-score"><thead><tr><th></th>${cells(i => `<th>${i + 1}</th>`)}<th class="sum">점수</th><th>안타</th><th>홈런</th></tr></thead><tbody>${[0, 1].map(s => `<tr class="s${s}${G.over.win === s ? ' won' : ''}"><th><i></i>${teamOf(s)} <em>${tagOf(s)}</em></th>${cells(i => `<td>${G.line[s][i] === undefined ? '–' : G.line[s][i]}</td>`)}<td class="sum">${G.score[s]}</td><td>${G.stat[s].hits}</td><td>${G.stat[s].hr}</td></tr>`).join('')}</tbody></table>`; };
@@ -406,14 +408,14 @@ function hudFrame() { if (!playing() || !G) return; showKeys(); HUD.update(clock
 // ============================================================
 if (N.screen) N.screen.keys = [...GAME_KEYS, 'Escape'];
 const toggleFull = () => { if (N.screen) N.screen.full(); };
-window.addEventListener('beforeunload', e => { if (playing() && G && G.ph !== 'over') { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (playing() && G && G.ph !== 'over' && !(TOUR && TOUR.gone)) { e.preventDefault(); e.returnValue = ''; } });
 function bindMenu() {
   const each = (id, f) => document.querySelectorAll(`#${id} button`).forEach(b => { b.onclick = () => { f(b); syncMenu(); saveSettings(); }; });
   each('modeRow', b => { settings.mode = b.dataset.mode; assignJoyCons(); }); each('lvRow', b => { settings.level = +b.dataset.lv; }); each('playRow', b => { settings.play = b.dataset.play; }); each('innRow', b => { settings.innings = +b.dataset.inn; }); each('ballRow', b => { settings.balls = +b.dataset.balls; });
   each('qRow', b => { settings.quality = b.dataset.q; gfx.locked = false; gfx.pending = null; gfx.note = ''; if (settings.quality === 'auto') gfx.autoLevel = PADS.tv ? 'low' : 'high'; applyQuality(levelFor(settings.quality)); });
   $('sens').oninput = e => { settings.sensitivity = +e.target.value; JC.sensitivity = settings.sensitivity; syncMenu(); saveSettings(); }; $('lat').oninput = e => { settings.latencyMs = +e.target.value; syncMenu(); saveSettings(); }; $('ring').onchange = e => { settings.ring = e.target.checked; saveSettings(); };
   for (const [id, k] of VOL) { $(id).oninput = e => { sfxInit(); A.setVolume(k, e.target.value / 100); $(id + 'V').textContent = e.target.value + '%'; }; $(id).onchange = () => { if (k === 'sfx') sfx('bat', 0.9, { sweet: true }); else if (k === 'crowd') A.applause(0.35); }; }
-  $('btnSwap').onclick = () => { JC.swapped = !JC.swapped; STORE.set('swapped', JC.swapped); assignJoyCons(); }; $('btnStart').onclick = openSelect; $('btnHome').onclick = () => { location.href = '../../index.html'; }; $('btnFull').onclick = toggleFull; $('btnResume').onclick = resume; $('btnQuit').onclick = toMenu; $('btnRestart').onclick = () => { resume(); startGame(); }; $('btnAgain').onclick = startGame; $('btnReselect').onclick = openSelect; $('btnMenu').onclick = toMenu; $('btnSelBack').onclick = toMenu;
+  $('btnSwap').onclick = () => { JC.swapped = !JC.swapped; STORE.set('swapped', JC.swapped); assignJoyCons(); }; $('btnStart').onclick = openSelect; $('btnHome').onclick = () => { location.href = '../../index.html'; }; $('btnFull').onclick = toggleFull; $('btnResume').onclick = resume; $('btnQuit').onclick = toMenu; $('btnRestart').onclick = () => { resume(); startGame(); }; $('btnAgain').onclick = again; $('btnReselect').onclick = openSelect; $('btnMenu').onclick = toMenu; $('btnSelBack').onclick = toMenu;
   document.querySelectorAll('#select [data-p], #pause [data-p]').forEach(b => { b.onclick = () => { const i = +b.dataset.p; if (b.dataset.help) toggleHelp(i); else if (b.dataset.d) selMove(i, +b.dataset.d, true); else selReady(i, !sel[i].ready); }; });
   $('btnConnect').onclick = async () => { sfxInit(); const r = await JC.connect(); showWarn(r.error || ''); };
   document.addEventListener('click', e => { const a = document.activeElement; if (e.detail > 0 && a && a.matches && a.matches('button, summary, input[type=checkbox], input[type=range]')) a.blur(); });   // 마우스로 누른 단추에 초점이 남아 게임 키가 막히지 않게
@@ -429,8 +431,8 @@ if (SC) SC.onFire = f => { if (!game.paused && !(game.demo && !menuOpen())) sfx(
 bindMenu(); if (settings.quality !== 'auto' && !Q[settings.quality]) gfx.note = '테니스의 2D 설정이라 가장 가벼운 3D로 보여요';
 if (!JC.supported) showWarn(PADS.noHidText()); else if (location.protocol === 'file:') showWarn('파일로 열면 조이콘 연결이 막혀요. 키보드 테스트는 OK — 조이콘은 인터넷 주소나 start-game.bat으로 열어주세요.');
 assignJoyCons(); JC.start(); makeGame(); syncMenu();
-function build() { applyQuality(levelFor(settings.quality)); if (SC && SC.ready) { SC.cast(G.sides.map(s => s.order)); drawBoard(); } const load = $('stageLoading'); if (load) load.classList.remove('on'); syncMenu(); requestAnimationFrame(frame); }
-if (HEADLESS) { applyQuality('mid'); requestAnimationFrame(frame); } else { const load = $('stageLoading'); if (load) load.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(build)); }   // '세우는 중'부터 보여 준 뒤에 (느린 TV는 1초쯤)
+function build() { applyQuality(levelFor(settings.quality)); if (SC && SC.ready) { SC.cast(G.sides.map(s => s.order)); drawBoard(); } const load = $('stageLoading'); if (load) load.classList.remove('on'); syncMenu(); if (TOUR) { openSelect(); TOUR.hello(); } requestAnimationFrame(frame); }
+if (HEADLESS) { applyQuality('mid'); if (TOUR) { openSelect(); TOUR.hello(); } requestAnimationFrame(frame); } else { const load = $('stageLoading'); if (load) load.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(build)); }   // '세우는 중'부터 보여 준 뒤에 (느린 TV는 1초쯤)
 
 // 시험용
 window.__BB = { game, settings, sel, keys, hands, arm, grip, known, gfx, GL, Q, V, view, SC, update, render: renderFrame, hudFrame, startGame, toMenu, openSelect, pause, resume, selMove, selReady, selBack, toggleHelp, onConfirm, resultWait, pauseWait, setDemoPaused, showResult, readInputs, act, swing, letGo, joyStart, joySwing, joyOf, body, batRows, pitRows, renderPauseKeys, updateSelectHints, applyQuality, autoStep, levelFor, derbyBest, farBest, beaten, aidUsed, lag, syncMenu, drawBoard,

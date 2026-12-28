@@ -16,23 +16,24 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<script src="shared/load.js?v=20261228e"></script>
-<script src="shared/screen.js?v=20261228e"></script>
-<link rel="stylesheet" href="shared/home.css?v=20261228e">
-<link rel="stylesheet" href="shared/brand.css?v=20261228e">
-<link rel="stylesheet" href="shared/couch.css?v=20261228e">
-<link rel="stylesheet" href="shared/far.css?v=20261228e">
+<script src="shared/load.js?v=20261228f"></script>
+<script src="shared/screen.js?v=20261228f"></script>
+<link rel="stylesheet" href="shared/home.css?v=20261228f">
+<link rel="stylesheet" href="shared/brand.css?v=20261228f">
+<link rel="stylesheet" href="shared/couch.css?v=20261228f">
+<link rel="stylesheet" href="shared/far.css?v=20261228f">
 </head>
 <body>
 <a class="skip-link" href="#games">게임 고르기로 바로 가기</a>
 <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-cup" viewBox="0 0 100 100"><path d="M24 20H9c-1 22 8 32 23 34M76 20h15c1 22-8 32-23 34" fill="none" stroke="#e6ac26" stroke-width="8" stroke-linecap="round"/><path d="M45 60h10l5 22H40Z" fill="#e0a21c"/><path d="M29 80h42l5 13H24Z" fill="#94703d"/><path d="M22 9h56c1 34-6 56-28 58C28 65 21 43 22 9Z" fill="#ffcb3d"/><path d="M31 21c0 17 3 28 9 35" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="6" stroke-linecap="round"/></symbol>
   <symbol id="i-controller" viewBox="0 0 24 24"><path d="m8 7-2.1.6a3 3 0 0 0-2.1 2.3L2.5 17a2.2 2.2 0 0 0 3.7 2l3-3h5.6l3 3a2.2 2.2 0 0 0 3.7-2l-1.3-7.1a3 3 0 0 0-2.1-2.3L16 7Z"/><path d="M6 11h4m-2-2v4m7-2h.01m3 2h.01"/></symbol>
 </svg>
 <div class="home">
   <header class="site-header">
     <a class="brand nolja-brand" href="index.html" aria-label="놀자 홈"><span class="brand-symbol"><svg aria-hidden="true"><use href="#i-controller"/></svg></span><span class="brand-word">nolja<span class="brand-dot">.</span></span><span class="brand-tag">PLAY<br>TOGETHER</span></a>
-    <nav class="header-nav" aria-label="홈 메뉴"><span class="club-status"><i></i> 우리 집 게임 클럽</span><a class="book-link" href="games/stickers/index.html">스티커북</a><button type="button" class="far-toggle" data-far title="거실 TV처럼 멀리서 볼 때">큰 글자</button><a class="how-link" href="#how-to-play">플레이 방법 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></nav>
+    <nav class="header-nav" aria-label="홈 메뉴"><span class="club-status"><i></i> 우리 집 게임 클럽</span><a class="book-link cup-link" href="games/cup/index.html"><svg class="stk" aria-hidden="true"><use href="#i-cup"/></svg><span>놀자컵</span> <b></b></a><a class="book-link" href="games/stickers/index.html">스티커북</a><button type="button" class="far-toggle" data-far title="거실 TV처럼 멀리서 볼 때">큰 글자</button><a class="how-link" href="#how-to-play">플레이 방법 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></nav>
   </header>
   <main>
     <section id="games" aria-labelledby="page-title">
@@ -114,12 +115,13 @@
   </main>
   <footer class="site-footer"><span>NOLJA CLUB</span><p>좋은 시간은, 함께 플레이할 때.</p><span>MADE FOR TOGETHER.</span></footer>
 </div>
-<script src="shared/store.js?v=20261228e"></script>
-<script src="shared/joycon.js?v=20261228e"></script>
-<script src="shared/pads.js?v=20261228e"></script>
-<script src="shared/couch.js?v=20261228e"></script>
-<script src="shared/stickers.js?v=20261228e"></script>
-<script src="shared/characters.js?v=20261228e"></script>
+<script src="shared/store.js?v=20261228f"></script>
+<script src="shared/joycon.js?v=20261228f"></script>
+<script src="shared/pads.js?v=20261228f"></script>
+<script src="shared/couch.js?v=20261228f"></script>
+<script src="shared/stickers.js?v=20261228f"></script>
+<script src="shared/cup.js?v=20261228f"></script>
+<script src="shared/characters.js?v=20261228f"></script>
 <script>
 (() => {
   'use strict';
@@ -147,7 +149,7 @@
     e.preventDefault(); location.href = tiles[choice].href;
   });
   // 소파에서 조이콘·게임패드·방향키(TV 리모컨)로 고르기 (예전에 허락한 조이콘은 저절로 붙음)
-  const { joycon, couch, pads, store, versus, stickers, screen: view } = window.Nolja, padHint = document.getElementById('padHint');
+  const { joycon, couch, pads, store, versus, stickers, cup, screen: view } = window.Nolja, padHint = document.getElementById('padHint');
   const showPadHint = () => { padHint.hidden = !joycon.list.some(j => j.ok) && !pads.live().length; };
   document.getElementById('fullHint').hidden = !!pads.tv;   // TV에는 F 키가 없음
   const note = document.querySelector('.intro-note'); if (pads.tv) note.innerHTML = `TV에 연결한 ${pads.wakeText}.<br>스틱이나 리모컨 방향키로 게임을 골라요.`;
@@ -157,11 +159,15 @@
     note.innerHTML = !rows.length ? invite : `오늘 둘의 대결 <b>P1 ${sum(0)} : ${sum(1)} P2</b><br>${rows.length > 1 ? rows.map(([name, w]) => `${name} ${w.join(' : ')}`).join(' · ') : `${rows[0][0]} 다음은 어떤 게임으로 붙어 볼까요?`}`;
   };
   // 스티커북: 모은 수와 마지막에 받은 그림. 아직 안 본 새 스티커가 있으면 빨간 점
-  const book = document.querySelector('.book-link'), showBook = () => {
+  const book = document.querySelector('.book-link:not(.cup-link)'), showBook = () => {
     const mine = Object.entries(stickers.got()).sort((a, b) => b[1][0] - a[1][0]), n = mine.length, fresh = stickers.fresh().length;
     book.innerHTML = `${stickers.svg(n ? mine[0][0] : 'k-gold', true)}<span>스티커북</span> <b>${n} / ${stickers.total}</b>`; book.setAttribute('aria-label', `스티커북. ${stickers.total}장 가운데 ${n}장${fresh ? `, 새 스티커 ${fresh}장` : ''}`); book.classList.toggle('new', fresh > 0);
   };
-  for (const show of [showToday, showBook]) { show(); window.addEventListener('pageshow', show); }
+  // 놀자컵: 하다 만 대회가 있으면 지금 점수
+  const arena = document.querySelector('.cup-link'), showCup = () => {
+    const c = cup.read(), going = !!c && c.list.length > 0 && !cup.over(c), p = cup.points(c).join(' : '); arena.querySelector('b').textContent = going ? p : ''; arena.setAttribute('aria-label', `놀자컵. 둘이서 다섯 게임을 겨루는 대회${going ? `, 지금 ${p}` : ''}`);
+  };
+  for (const show of [showToday, showBook, showCup]) { show(); window.addEventListener('pageshow', show); }
   // PC를 TV에 연결해 쓰는 집: 컨트롤러가 처음 잡히면 '큰 글자'가 있다고 딱 한 번 알려 줌 (TV 브라우저에선 저절로 켜져 있음)
   const tipFar = () => {
     if (view.on() || store.get('farTip', false) || !document.querySelector('.far-toggle').offsetWidth || !(pads.live().length || joycon.list.some(j => j.ok))) return;

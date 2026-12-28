@@ -8,6 +8,9 @@
 .couch-toast .stk { flex: none; width: 58px; height: auto; animation: couch-stick .5s ease-out; }
 @keyframes couch-stick { 0% { opacity: 0; transform: scale(1.9) rotate(-24deg); } 45% { opacity: 1; transform: scale(.9) rotate(5deg); } 100% { transform: none; } }
 @keyframes couch-in { from { opacity: 0; transform: translateY(-10px); } }
+/* 놀자컵: 다음 종목이 열리는 동안 메뉴 대신 (shared/load.js가 달고 뗌) */
+html[data-wait]::after { content: attr(data-wait); position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 99000; display: grid; place-items: center; padding: 0 6vw; background: #f8f7f2; color: #5d4a94; font: 800 30px/1.4 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; text-align: center; word-break: keep-all; }
+html.far[data-wait]::after { font-size: 44px; }
 .couch-nocursor, .couch-nocursor * { cursor: none !important; }
 /* 패드 버튼 맞추기 (shared/padtune.js) */
 .pad-tune-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px; }

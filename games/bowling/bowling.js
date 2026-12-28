@@ -62,6 +62,7 @@ if (!Array.isArray(settings.chars) || settings.chars.length !== 4 || settings.ch
 settings.bumpers = Array.isArray(settings.bumpers) && settings.bumpers.length === 4 ? settings.bumpers.map(v => !!v) : [false, false, false, false];
 const saveSettings = () => { for (const k in KEYS) S.set(KEYS[k], settings[k]); JC.sensitivity = settings.sensitivity; };
 JC.sensitivity = settings.sensitivity;
+const TOUR = N.cup && N.cup.enter('bowling', settings, k => KEYS[k]);   // 놀자컵으로 들어온 판이면 짧은 규칙으로 (평소 설정은 그대로), 아니면 null (shared/cup.js)
 
 // ---------- 게임 상태 ----------
 const game = {
@@ -604,7 +605,7 @@ function showResult() {
   $('resRecord').textContent = record;
   $('resRecord').classList.toggle('hidden', !record);
   $('resBody').innerHTML = `<ol class="bw-rank${rows.length > 2 ? ' pair' : ''}">${rows.map((r, k) => `<li${k === 0 && !game.tie ? ' class="win"' : ''}><span class="badge" style="background:${r.p.color}">${labelOf(r.p)}</span><b>${nameOf(r.p)}</b><strong>${r.score}점</strong><span>스트라이크 ${r.p.strikes} · 스페어 ${r.p.spares}</span></li>`).join('')}</ol>${humans.length === 2 ? N.versus('bowling', duel > 0 ? 0 : duel < 0 ? 1 : -1) : ''}`;
-  $('result').classList.remove('hidden');
+  $('result').classList.remove('hidden'); if (TOUR) TOUR.dress(PADS.goText());
 }
 function showMsg(text, color = '#fff', sub = '', big = false) { game.msg = { text, color, sub, big, t: T() }; }
 
@@ -831,7 +832,9 @@ function startDemo() {
   game.F = 10;
   rebuildMonsters(); newGame(T());
 }
+const again = () => { if (TOUR) TOUR.next(); else startMatch(); };   // 결과 화면 첫 단추 · Enter: 다시 하기 / 놀자컵의 다음 종목
 function toMenu() {
+  if (TOUR) { TOUR.leave(); return; }
   setDemoPaused(false);
   game.paused = false; sel.startAt = 0; game.msg = null;
   hideOverlays('pause', 'result', 'select');
@@ -857,7 +860,7 @@ const resultWait = () => T() - game.resultAt <= 1.5;
 // 멈춘 직후도: 같이 하던 사람이 누르고 있던 버튼에 바로 풀리지 않게 (끊겨서 멈췄으면 더 길게. 안 그러면 한 사람 없이 경기가 이어짐)
 const pauseWait = () => game.paused && realNow() - pausedAt < pauseHold;
 function onConfirm() {
-  if (resultOpen()) { if (!resultWait()) startMatch(); return; }
+  if (resultOpen()) { if (!resultWait()) again(); return; }
   if (game.paused) { resume(); return; }
   if (menuOpen()) openSelect();
 }
@@ -2274,7 +2277,7 @@ function bindMenu() {
   $('btnHome').onclick = () => { location.href = '../../index.html'; };
   $('btnFull').onclick = toggleFull;
   $('btnResume').onclick = resume; $('btnRestart').onclick = () => { resume(); startMatch(); }; $('btnQuit').onclick = toMenu;
-  $('btnAgain').onclick = startMatch; $('btnReselect').onclick = openSelect; $('btnMenu').onclick = toMenu;
+  $('btnAgain').onclick = again; $('btnReselect').onclick = openSelect; $('btnMenu').onclick = toMenu;
   $('btnSelBack').onclick = toMenu;
   $('btnConnect').onclick = async () => {
     sfx.init();
@@ -2317,6 +2320,7 @@ JC.start();
 drawBowlArt();
 startDemo();
 syncMenu();
+if (TOUR) { openSelect(); TOUR.hello(); }
 requestAnimationFrame(frame);
 
 // 테스트용 훅

@@ -9,12 +9,13 @@
  *   swapped      조이콘 P1 ↔ P2 바꿈 여부
  *   sound        소리 크기 { music, sfx, crowd } (0~1, shared/audio.js)
  *   versus       오늘 둘의 대결 { day, wins: { 게임: [P1이 이긴 판, P2가 이긴 판] } }
+ *   cup · cups   놀자컵 진행 상황 · 우승 횟수 (shared/cup.js)
  * 게임 전용 설정은 '게임이름.키' 형식으로 저장 (예: tennis.mode)
  * ============================================================ */
 (function () {
   'use strict';
   const N = window.Nolja = window.Nolja || {};
-  const PREFIX = 'nolja.';
+  const PREFIX = 'nolja.', held = new Set();   // held: 이 페이지에선 저장하지 않을 것
 
   N.store = {
     get(key, fallback) {
@@ -24,8 +25,10 @@
       } catch (e) { return fallback; }
     },
     set(key, value) {
+      if (held.has(key)) return;
       try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch (e) { /* 저장이 막힌 환경은 무시 */ }
     },
+    hold(key) { held.add(key); },   // 놀자컵의 짧은 규칙이 평소 설정을 덮어쓰지 않게
   };
 
   // 공용 설정 읽기 (값이 이상하면 기본값으로)
@@ -49,7 +52,7 @@
   N.versus = function (game, winner) {
     const w = N.versus.wins(game);
     if (winner === 0 || winner === 1) w[winner]++;
-    today.wins[game] = w; N.store.set('versus', today);
+    today.wins[game] = w; N.store.set('versus', today); const cup = N.cup && N.cup.line(game, winner); if (cup) return cup;   // 놀자컵으로 치른 판이면 놀자컵 점수를
     return `<p class="versus">오늘 둘의 대결 <span class="badge b1">P1</span> <b>${w[0]} : ${w[1]}</b> <span class="badge b2">P2</span></p>`;
   };
   // 오늘 그 게임에서 [P1, P2]가 이긴 판 수. 세지 않고 읽기만 함 (홈 화면이 씀)

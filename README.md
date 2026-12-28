@@ -9,6 +9,7 @@
   - 🎳 볼링: 닌텐도 위 볼링처럼 R을 쥔 채 휘두르다 놓으면 굴러가는 1~4인 볼링 (+ CPU 친구) · 화면 속 팔이 내 팔을 그대로 따라감 · 빠르기·손목 비틀기·방향이 공에 그대로 · 3·5·10프레임 정식 점수 · 아이용 범퍼 · 핀 10개가 서로 부딪히는 물리 · 3D
   - 🌃 네온 드리프트: 불빛 가득한 밤길을 미끄러지며 달리는 1~2인 + CPU 자동차 경주 · 조이콘을 기울이면 화면 속 핸들이 손목을 그대로 따라 돎 · 2인은 화면 위아래로 나눔 · 코스 셋(네온 시티·선셋 코스트·오로라 고개)과 셋을 이어 달리는 네온 컵 · 모으는 트로피 · 차 여섯 대 · 드리프트로 모아 쏘는 니트로 · 젖은 길에 비치는 불빛, 반짝이는 빛 번짐 · 3D
   - ⚾ 별밤 야구: 조이콘을 방망이처럼 휘둘러 치고 공을 던지듯 뿌리는 1~2인 야구 (혼자면 CPU 팀과) · 화면 속 방망이와 팔이 손을 그대로 따라감 · 공을 잡고 달리는 건 선수들이 알아서 · 한 판 승부(1·3·5회)와 홈런 더비 · 동물 선수 여덟 · 보름달과 등불이 뜬 밤 야구장, 담장을 넘기면 불꽃놀이 · 3D
+- 🏆 놀자컵: 둘이서 다섯 게임을 짧게 한 판씩 이어서 겨루는 대회. 마지막 종목은 2점이라 끝까지 모름
 - 🌟 스티커북: 게임을 하다 재미있는 일을 처음 해낼 때마다 스티커가 한 장씩. 게임마다 여덟 장, 모두 마흔 장
 
 ## 하는 법
@@ -227,6 +228,15 @@ CPU 실력은 사람을 흉내 낸 시뮬레이션으로 맞춤 (3회 경기): *
 
 **소리**: 경기 중엔 오르간이 이끄는 야구장 노래, 메뉴에선 귀뚜라미 우는 밤의 느긋한 곡. 방망이 "딱!"은 잘 맞을수록 맑고 크게, 공이 글러브에 "팡", 심판이 "스트라이크!" "아웃!" "세이프!"를 외치고, 담장을 넘기면 불꽃놀이.
 
+## 놀자컵
+
+홈 위쪽의 **놀자컵**을 열면 둘이서 다섯 게임을 짧게 한 판씩 겨룸. 다 하면 15분쯤.
+
+- 이기면 1점, 비기면 둘 다 1점, **마지막 종목은 2점**. 다섯 종목을 마치면 점수가 높은 사람이 우승컵을 들고, 같으면 함께 우승
+- 규칙은 대회용으로 짧게: 테니스 한 게임 · 카트 둘 중 먼저 들어오기(짧은 코스 세 바퀴나 도전 코스 두 바퀴) · 볼링 3프레임 · 네온 드리프트 두 바퀴 · 야구 1회. 카트와 네온은 코스가 매번 바뀜. 게임마다 해 둔 평소 설정은 그대로 남음
+- 한 종목이 끝나면 결과 화면에서 바로 다음 종목으로 (메뉴를 거치지 않고 캐릭터 고르기부터). 다른 종목을 하고 싶으면 **다른 종목 고르기**: 진 사람이 고름
+- 도중에 꺼도 점수는 그 기기에 남아서 이어서 할 수 있고, 경기 중에 나간 종목은 안 적힘. 지금까지 누가 몇 번 우승했는지도 시상식에서 보여 줌
+
 ## 스티커북
 
 어느 게임이든 재미있는 일을 처음 해내면 스티커가 한 장 붙음 (첫 스트라이크, 상대가 못 받는 서브, 만루 홈런 …). 게임마다 여덟 장씩 마흔 장이고, 둥근 것은 쉬운 것 · 꽃은 보통 · 뾰족한 별은 어려운 것. 홈 위쪽의 **스티커북**을 열면 모은 것이 보이고, 빈칸을 고르면 어떻게 받는지 나옴.
@@ -279,6 +289,7 @@ games/
     baseball-ui.js · baseball.css   메뉴 배치 · 화면 모양 (로비 모양은 shared/lobby.css. 그림 도구는 neon/gfx.js를 같이 씀)
     assets/           홈 카드 그림 (게임 속 장면을 찍은 것)
   check/            10초 점검: 이 TV나 PC에서 그림·컨트롤러·소리·리모컨·저장이 되는지 한 화면에 (index.html · check.js · check.css)
+  cup/              놀자컵: 점수판·종목 고르기·시상식 (index.html · board.js · board.css. 규칙과 저장은 shared/cup.js)
   stickers/         스티커북: 모은 스티커와 받는 법 (index.html · book.js · book.css. 스티커 목록과 그림은 shared/stickers.js)
 shared/
   store.js          설정 저장 (게임끼리 공유: 캐릭터·감도·그래픽)
@@ -286,6 +297,7 @@ shared/
   pads.js           게임패드: 상표마다 다른 패드를 같은 모양으로 · P1/P2 자리 · 합쳐진 조이콘 나누기 · 진동 · 끊김 · 버튼 맞추기 · 장면이 뜸해도 톡 누른 버튼을 안 놓침
   padtune.js        '패드 버튼 맞추기' 창
   couch.js          소파 조작: 컨트롤러·방향키·TV 리모컨으로 메뉴 고르기 · 끊김·배터리·소리 막힘 알림 · 화면 꺼짐 막기 · 뒤로 가기 (모습은 couch.css)
+  cup.js            놀자컵 규칙: 종목 다섯과 짧은 규칙 · 점수와 우승 · 게임을 대회로 열기(설정은 저장 안 함) · 결과 화면의 다음 종목 단추
   stickers.js       스티커 마흔 장: 이름·받는 법·그림 · 처음 해낸 것만 적고 알림 · 트로피와 최고 기록에서 챙기기
   load.js           파일을 다 못 받았을 때(와이파이가 끊긴 TV): 스크립트가 빠지면 알려 주고 이어지면 저절로 새로 고침(경기 중엔 안 함), 모양 파일이 빠지면 그 파일만 다시 받음 · 여는 중에 오류가 나면 무슨 오류인지 화면에 보여 줌 (지켜보려면 head에서 맨 먼저)
   screen.js         '큰 글자': TV 브라우저면 저절로 · PC는 단추로 켬 · 화면 크기에 맞춘 배율 · 노트북처럼 낮은 창에서는 캐릭터 고르기를 한 화면에 (모양은 far.css. 화면이 그려지기 전에 정해야 해서 head에서 부름)
@@ -305,11 +317,12 @@ tools/test_baseball.js 별밤 야구 테스트: 공·수비·규칙·더비·화
 tools/test_motion.js  조이콘 자세 추적 테스트 (node tools/test_motion.js)
 tools/test_pads.js    게임패드 테스트: 상표별 버튼 자리·톡 누르기·합쳐진 조이콘·자리·끊김·버튼 맞추기 (node tools/test_pads.js)
 tools/test_couch.js   소파 조작 테스트: 쥔 방향·칸 고르기·키보드·뒤로 가기·화면 꺼짐 막기·배터리·끊김 알림 (node tools/test_couch.js)
-tools/test_load.js    파일 받기 테스트: 못 받았을 때 알림·저절로 다시·끝없이 되풀이하지 않기·경기 중엔 안 건드리기·모양 파일만 다시·여는 중 오류 (node tools/test_load.js)
+tools/test_load.js    파일 받기 테스트: 못 받았을 때 알림·저절로 다시·끝없이 되풀이하지 않기·경기 중엔 안 건드리기·모양 파일만 다시·여는 중 오류·놀자컵에서 이어 열 때 (node tools/test_load.js)
 tools/test_screen.js  큰 글자 테스트: 켜지는 때·화면 크기별 배율·켜고 끄는 단추·뒤로 가기로 되살아난 화면 (node tools/test_screen.js)
 tools/test_tv.js      TV 테스트: 패드를 누를 때 TV가 리모컨 키·클릭·뒤로 가기도 보내는 상황을 시간차별로 (node tools/test_tv.js)
 tools/test_check.js   10초 점검 화면 테스트: 되는 것과 안 되는 것을 제대로 말하나 (node tools/test_check.js)
 tools/test_stickers.js 스티커 테스트: 한 번만 붙기·알림 차례·예전 기록에서 챙기기·스티커북 화면 (node tools/test_stickers.js. 언제 누구에게 붙는지는 게임마다 그 게임 테스트에서)
+tools/test_cup.js     놀자컵 테스트: 점수 규칙·평소 설정은 그대로·다섯 게임을 이어서 한 바퀴·그만두기·대회 화면 (node tools/test_cup.js)
 tools/test_all.js     위의 테스트를 모두 동시에 (카트는 여섯, 네온 드리프트는 넷, 별밤 야구는 여섯 조각으로 나눠 같이. node tools/test_all.js)
 tools/test_site.js    사이트 점검: 부르는 파일이 다 있는지 · ?v= 값 · 미니PC에 올라가는 자리인지 · '다 열림' 표시 · 스크립트가 찾는 화면 요소 (node tools/test_site.js)
 tools/joysim.js       가짜 조이콘: 몸짓(자세·손 위치)으로 진짜 조이콘이 보낼 가속도·자이로 리포트를 만듦 (테스트·화면 확인용)
@@ -333,10 +346,11 @@ tools/test_launch.js  실행기 테스트: 진짜로 켜 봄, 브라우저는 �
 1. `games/게임이름/index.html` 만들고 `shared/*.js`를 불러와서 사용 (`window.Nolja.joycon`, `.characters`, `.audio`, `.store`). `<head>`에서 `shared/load.js`를 맨 먼저, `shared/screen.js`는 모양(css)보다 먼저, `shared/far.css`는 css 중 맨 나중에. 맨 끝 스크립트의 마지막 줄에 `window.Nolja.ready = true;` (다 열렸다는 표시, `load.js`가 봄)
 2. 루트 `index.html`의 게임 타일(`#channels`)에 카드(`a.ch`, `data-name`)를 추가 (키보드 ← → 고르기는 이 카드들에서 저절로 만들어짐)
 3. 스티커를 붙이려면 `shared/stickers.js`의 `LIST`와 `GAMES`에 여덟 장을 더하고, 해낸 자리에서 `Nolja.stickers.give(번호, 누구)`를 부름 (사람이 한 일에만)
+4. 놀자컵에 넣으려면 `shared/cup.js`의 `EVENTS`에 짧은 규칙을 더하고, 게임에서 `Nolja.cup.enter(...)`가 돌려준 것으로 결과 단추와 나가기를 바꿈 (다섯 게임이 모두 같은 방식. 쓰는 법은 `shared/cup.js` 맨 위). 이긴 사람은 `Nolja.versus(게임, 이긴 사람)`이 적음
 
 ## 고친 걸 올릴 때
 
-js·css를 고쳤으면 `index.html`·`games/tennis/index.html`·`games/kart/index.html`·`games/bowling/index.html`·`games/neon/index.html`·`games/baseball/index.html`·`games/check/index.html`·`games/stickers/index.html`에서 파일 주소 끝의 `?v=날짜`를 새 값으로 바꿔서 올림. 안 바꾸면 전에 접속했던 브라우저가 옛 파일과 새 파일을 섞어 써서(GitHub Pages는 10분 동안 캐시) 게임이 멈출 수 있음. 올리기 전에 `node tools/test_all.js`로 테스트를 모두 돌림 (`test_site.js`가 빠뜨린 값을 잡아 줌).
+js·css를 고쳤으면 `index.html`·`games/tennis/index.html`·`games/kart/index.html`·`games/bowling/index.html`·`games/neon/index.html`·`games/baseball/index.html`·`games/check/index.html`·`games/stickers/index.html`·`games/cup/index.html`에서 파일 주소 끝의 `?v=날짜`를 새 값으로 바꿔서 올림. 안 바꾸면 전에 접속했던 브라우저가 옛 파일과 새 파일을 섞어 써서(GitHub Pages는 10분 동안 캐시) 게임이 멈출 수 있음. 올리기 전에 `node tools/test_all.js`로 테스트를 모두 돌림 (`test_site.js`가 빠뜨린 값을 잡아 줌).
 
 새 파일은 `games/`나 `shared/` 안에 둠. 미니PC 동기화는 `index.html`·`games/`·`shared/`만 가져가서, 맨 위 폴더에 둔 파일은 미니PC에 안 올라감.
 

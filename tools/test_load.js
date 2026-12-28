@@ -7,21 +7,21 @@ function assert(ok, msg) { if (ok) { pass++; console.log('  ✓ ' + msg); } else
 
 // 브라우저 하나 흉내. net(주소) = 그 파일을 받아 본 결과: true 받아짐 · false 404 · null 끊김 · 'cut' 머리말만 오고 몸통에서 끊김. scripts = 페이지에 적힌 스크립트들. session = 새로 고쳐도 남는 저장
 //  menu = 게임 페이지처럼 메뉴가 있음 (E.menu(false) = 경기를 시작함)
-function page({ net = () => null, scripts, session = {}, blocked = false, protocol = 'https:', now = 1e12, menu = true } = {}) {
-  const E = { win: {}, doc: {}, timers: [], asked: [], reloads: 0, resized: 0, now, net }, no = () => { throw new Error('막힘'); };
+function page({ net = () => null, scripts, session = {}, blocked = false, protocol = 'https:', now = 1e12, menu = true, hash = '' } = {}) {
+  const E = { win: {}, doc: {}, timers: [], asked: [], raf: [], reloads: 0, resized: 0, now, net }, no = () => { throw new Error('막힘'); };
   const node = tag => {
     const n = { tagName: tag.toUpperCase(), style: {}, attrs: {}, kids: [], on: {}, textContent: '', setAttribute(k, v) { n.attrs[k] = v; }, addEventListener(t, f) { n.on[t] = f; },
       appendChild(c) { n.kids.push(c); c.parentNode = n; return c; }, insertBefore(c, at) { n.kids.splice(n.kids.indexOf(at), 0, c); c.parentNode = n; return c; },
       removeChild(c) { n.kids = n.kids.filter(x => x !== c); c.parentNode = null; return c; }, remove() { if (n.parentNode) n.parentNode.removeChild(n); }, cloneNode: () => Object.assign(node(tag), { href: n.href, rel: n.rel }) };
     return n;
   };
-  const body = node('body'), head = node('head'), menuEl = { hidden: false, classList: { contains: () => menuEl.hidden } };
-  const sb = { console, JSON, Map, Date: { now: () => E.now }, location: { protocol, origin: 'https://x', reload: () => { E.reloads++; } }, setTimeout: (f, ms) => { E.timers.push({ f, at: E.now + ms }); },
+  const body = node('body'), head = node('head'), root = Object.assign(node('html'), { removeAttribute(k) { delete root.attrs[k]; } }), menuEl = { hidden: false, classList: { contains: () => menuEl.hidden } };
+  const sb = { console, JSON, Map, Date: { now: () => E.now }, location: { protocol, hash, origin: 'https://x', reload: () => { E.reloads++; } }, requestAnimationFrame: f => { E.raf.push(f); }, setTimeout: (f, ms) => { E.timers.push({ f, at: E.now + ms }); },
     sessionStorage: blocked ? { getItem: no, setItem: no } : { getItem: k => (k in session ? session[k] : null), setItem: (k, v) => { session[k] = String(v); } },
     fetch: (url, o) => { E.asked.push([url, o.cache]); const r = E.net(url); return r === null ? Promise.reject(new Error('끊김')) : r === 'hang' ? new Promise((_, no) => { if (o.signal) o.signal.on = no; }) : Promise.resolve({ ok: !!r, blob: () => (r === 'cut' ? Promise.reject(new Error('끊김')) : Promise.resolve()) }); },
     AbortController: function () { this.signal = {}; this.abort = () => { if (this.signal.on) this.signal.on(new Error('그만')); }; },
     addEventListener: (t, f, cap) => { (E.win[t] = E.win[t] || []).push([f, cap === true]); }, dispatchEvent: e => { if (e.type === 'resize') E.resized++; }, Event: function (type) { this.type = type; },
-    document: { body, scripts: scripts && scripts.map(src => ({ src })), readyState: 'loading', createElement: node, getElementById: id => (id === 'menu' && menu ? menuEl : null), addEventListener: (t, f) => { (E.doc[t] = E.doc[t] || []).push(f); } } };
+    document: { body, documentElement: root, scripts: scripts && scripts.map(src => ({ src })), readyState: 'loading', createElement: node, getElementById: id => (id === 'menu' && menu ? menuEl : null), addEventListener: (t, f) => { (E.doc[t] = E.doc[t] || []).push(f); } } };
   sb.window = sb; vm.createContext(sb); vm.runInContext(code, sb);
   E.lost = (target, more) => { for (const [f, cap] of E.win.error) if (cap) f({ target, ...more }); };
   E.script = (src = 'https://x/shared/audio.js?v=1') => E.lost({ tagName: 'SCRIPT', src });
@@ -31,7 +31,7 @@ function page({ net = () => null, scripts, session = {}, blocked = false, protoc
   E.key = code => { const e = { code, key: code, stopped: false, preventDefault() {}, stopImmediatePropagation() { e.stopped = true; } }; for (const [f] of E.win.keydown) f(e); return e.stopped; };
   E.fire = t => { for (const [f] of E.win[t] || []) f({}); };
   E.ready = (works = false) => { if (works) sb.Nolja = { ready: true }; sb.document.readyState = 'interactive'; for (const f of E.doc.DOMContentLoaded) f(); };   // works = 맨 끝 스크립트까지 돌았음
-  E.menu = on => { menuEl.hidden = !on; };
+  E.menu = on => { menuEl.hidden = !on; }; E.wall = () => root.attrs['data-wait'] || ''; E.paint = () => { for (const f of E.raf.splice(0)) f(); };
   E.wait = async s => { for (let i = 0; i < s * 10; i++) { E.now += 100; const due = E.timers.filter(t => t.at <= E.now); E.timers = E.timers.filter(t => t.at > E.now); for (const t of due) t.f(); for (let k = 0; k < 4; k++) await null; } };
   E.box = () => body.kids[0]; E.text = () => (E.box() ? E.box().kids.map(k => k.textContent).join(' ') : ''); E.button = () => E.box() && E.box().kids.find(k => k.tagName === 'BUTTON'); E.boxes = () => body.kids.length;
   E.noBody = on => { sb.document.body = on ? null : body; };
@@ -115,6 +115,13 @@ function page({ net = () => null, scripts, session = {}, blocked = false, protoc
     const r = page(); await r.wait(8); r.script(); assert(/다 받지 못했어요/.test(r.text()) && r.boxes() === 1, '기다리다 끊기면 그 알림으로 바뀜');
     const s = page(); s.noBody(true); await s.wait(9); s.noBody(false); s.ready(true); await s.wait(60); assert(!s.box(), '몸통이 생기기 전부터 느렸어도, 다 뜬 뒤에 알림이 남지 않음');
     const t = page(); t.noBody(true); await t.wait(9); t.noBody(false); await t.wait(1); assert(/불러오는 중/.test(t.text()), '몸통이 생겼는데 아직 받는 중이면 그때 띄움'); t.ready(true); assert(!t.box(), '다 받으면 치움');
+  }
+  console.log('\n[8] 놀자컵으로 이어서 들어올 때');
+  {
+    const p = page({ hash: '#cup' }), seen = [p.wall()]; p.ready(true); for (let i = 0; i < 4; i++) { p.paint(); seen.push(p.wall()); }
+    assert(/준비하는 중/.test(seen[0]) && seen[1] === seen[0] && seen[2] === seen[0] && !seen[3] && !seen[4] && !p.box(), '메뉴가 비치지 않게 가렸다가, 장면이 세 번 그려지면 치움');
+    const q = page({ hash: '#cup' }); q.throws(); q.ready(); for (let i = 0; i < 3; i++) q.paint(); assert(!q.wall() && /여는 중에 문제가/.test(q.text()), '여는 중에 오류가 나도 가린 채로 남지 않음'); const r = page({ hash: '#cup' }); r.script(); assert(r.wall() && /다 받지 못했어요/.test(r.text()), '파일이 빠졌으면 그 위에 알림');
+    const s = page(); assert(!s.wall(), '그냥 들어온 게임은 가리지 않음'); s.ready(true); assert(!s.raf.length, '…기다리는 일도 없음');
   }
   console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);
   process.exitCode = fail ? 1 : 0;

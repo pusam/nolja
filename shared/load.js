@@ -7,6 +7,7 @@
  *  - 모양 파일(css)이 빠지면 새로 고치지 않고 그 파일만 다시 받아 붙임
  *  - 다 받았는데도 여는 중에 오류가 나서 안 열리면 무슨 오류인지 화면에 보여 줌 (TV에는 개발자 도구가 없어서)
  *  - 받는 데 오래 걸리면 (느린 인터넷) 기다려 달라고 알려 줌
+ *  - 놀자컵으로 이어서 들어오면 (주소 끝 #cup) 메뉴가 비쳤다 사라지지 않게, 고르기 화면이 그려질 때까지 '준비하는 중'으로 가림 (모양은 couch.css)
  *  <head>에서 맨 먼저 부름: 이 뒤에 부르는 스크립트·모양 파일을 지켜봄. 모양 파일이 빠졌을 수도 있어서 모양은 여기서 바로 정함
  * ============================================================ */
 (function () {
@@ -108,6 +109,13 @@
     if (shown !== 'bad' && shown !== 'broken' || works() || e.code !== 'Enter' && e.key !== 'Enter') return;
     e.preventDefault(); e.stopImmediatePropagation(); retry();
   }, true);
+  // 놀자컵: 스크립트가 다 돌고 장면이 세 번 그려진 뒤에 치움 (야구는 두 번째에 구장을 세움). 파일이 빠졌을 때의 알림은 이 위에 뜸
+  const root = document.documentElement;
+  if (/^#cup/.test(location.hash) && root) {
+    root.setAttribute('data-wait', '경기장을 준비하는 중이에요…');
+    const after = n => requestAnimationFrame(() => { if (n > 1) after(n - 1); else root.removeAttribute('data-wait'); });
+    document.addEventListener('DOMContentLoaded', () => after(3));
+  }
   setTimeout(() => { slow = true; refresh(); }, SLOW);
   document.addEventListener('DOMContentLoaded', refresh);
   window.addEventListener('pagehide', () => { leaving = true; }); window.addEventListener('pageshow', () => { leaving = false; });   // 다른 곳으로 가느라 그만 받은 것은 실패가 아님

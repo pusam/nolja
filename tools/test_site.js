@@ -3,8 +3,8 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
-const PAGES = ['index.html', 'games/tennis/index.html', 'games/kart/index.html', 'games/bowling/index.html', 'games/neon/index.html', 'games/baseball/index.html', 'games/stickers/index.html', 'games/check/index.html'];
-const SCRIPTS = { 'games/check/index.html': ['check.js'], 'games/stickers/index.html': ['book.js'], 'games/tennis/index.html': ['tennis.js', 'tennis-ui.js'], 'games/kart/index.html': ['kart.js', 'kart-ui.js'], 'games/bowling/index.html': ['bowling.js', 'bowling-ui.js'], 'games/neon/index.html': ['neon.js', 'hud.js', 'neon-ui.js'], 'games/baseball/index.html': ['baseball.js', 'hud.js', 'baseball-ui.js'] };
+const PAGES = ['index.html', 'games/tennis/index.html', 'games/kart/index.html', 'games/bowling/index.html', 'games/neon/index.html', 'games/baseball/index.html', 'games/stickers/index.html', 'games/cup/index.html', 'games/check/index.html'];
+const SCRIPTS = { 'games/check/index.html': ['check.js'], 'games/stickers/index.html': ['book.js'], 'games/cup/index.html': ['board.js'], 'games/tennis/index.html': ['tennis.js', 'tennis-ui.js'], 'games/kart/index.html': ['kart.js', 'kart-ui.js'], 'games/bowling/index.html': ['bowling.js', 'bowling-ui.js'], 'games/neon/index.html': ['neon.js', 'hud.js', 'neon-ui.js'], 'games/baseball/index.html': ['baseball.js', 'hud.js', 'baseball-ui.js'] };
 let pass = 0, fail = 0;
 function assert(ok, msg) { if (ok) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg); } }
 const deployed = f => f === 'index.html' || f.startsWith('games/') || f.startsWith('shared/');   // tools/minipc-sync.sh가 올리는 자리
@@ -13,7 +13,7 @@ for (const page of PAGES) {
   console.log('\n' + page);
   const html = read(page), dir = path.posix.dirname(page);
   const refs = [...html.matchAll(/(?:src|href)="([^"#][^"]*)"/g)].map(m => m[1]).filter(u => !/^(https?:|data:|mailto:)/.test(u));
-  const files = refs.map(u => { const [f, q] = u.split('?'); return { u, f: path.posix.normalize(path.posix.join(dir, f)), q }; });
+  const files = refs.map(u => { const [f, q] = u.split('#')[0].split('?'); return { u, f: path.posix.normalize(path.posix.join(dir, f)), q }; });
   const missing = files.filter(x => !fs.existsSync(path.join(root, x.f)));
   assert(!missing.length, `부르는 파일 ${files.length}개가 다 있음${missing.length ? ' — 없음: ' + missing.map(x => x.u).join(', ') : ''}`);
   const outside = files.filter(x => !deployed(x.f));
@@ -62,12 +62,12 @@ console.log('\nTV 브라우저가 모르는 문법');
 console.log('\n홈으로 돌아왔을 때');
 {
   const html = read('index.html'), body = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1], cards = [...html.matchAll(/<a class="ch [^"]*" href="([^"]+)" data-name="([^"]+)"/g)];
-  let kept = {}, note, book, again, fulls = 0;   // 저장소는 진짜 shared/store.js · 스티커북은 진짜 shared/stickers.js를 씀
+  let kept = {}, note, book, arena, again, fulls = 0;   // 저장소는 진짜 shared/store.js · 스티커북과 놀자컵도 진짜(shared/stickers.js · cup.js)를 씀
   const open = (from, base) => {
-    const shop = {}; new Function('window', 'localStorage', read('shared/store.js'))(shop, { getItem: k => k in kept ? kept[k] : null, setItem: (k, v) => { kept[k] = String(v); } }); new Function('window', read('shared/stickers.js'))(shop); const shows = []; again = () => shows.forEach(f => f());
+    const shop = {}; new Function('window', 'localStorage', read('shared/store.js'))(shop, { getItem: k => k in kept ? kept[k] : null, setItem: (k, v) => { kept[k] = String(v); } }); new Function('window', read('shared/stickers.js'))(shop); new Function('window', 'location', read('shared/cup.js'))(shop, {}); const shows = []; again = () => shows.forEach(f => f());
     const node = () => ({ innerHTML: '안내 글', dataset: {}, marks: {}, classList: { toggle(k, on) { this.at[k] = !!on; } }, setAttribute(k, v) { this[k] = v; }, appendChild() {}, addEventListener() {} }), keys = [], fix = o => { o.classList.at = o.marks; return o; }, tiles = cards.map(([, href, name]) => ({ ...node(), href: new URL(href, base).href, dataset: { name } })), location = {}, none = { on() {}, start() {}, attach(o) { first = o.layers[0].first; }, live: () => [], list: [], rect: () => ({ top: 0, bottom: 0 }), get: () => true }; let first;
-    const window = { Nolja: { characters: { CHARS: [] }, joycon: none, couch: none, pads: none, store: none, versus: shop.Nolja.versus, stickers: shop.Nolja.stickers, screen: { ...none, on: () => true, full() { fulls++; } } }, addEventListener: (type, f) => { if (type === 'keydown') keys.push(f); if (type === 'pageshow') shows.push(f); } };
-    new Function('window', 'document', 'location', body)(window, { referrer: from ? new URL(from, base).href : '', getElementById: () => fix(node()), querySelector: s => { const o = fix(node()); if (s === '.intro-note') note = o; if (s === '.book-link') book = o; return o; }, querySelectorAll: () => tiles }, location);
+    const window = { Nolja: { characters: { CHARS: [] }, joycon: none, couch: none, pads: none, store: none, versus: shop.Nolja.versus, stickers: shop.Nolja.stickers, cup: shop.Nolja.cup, screen: { ...none, on: () => true, full() { fulls++; } } }, addEventListener: (type, f) => { if (type === 'keydown') keys.push(f); if (type === 'pageshow') shows.push(f); } };
+    new Function('window', 'document', 'location', body)(window, { referrer: from ? new URL(from, base).href : '', getElementById: () => fix(node()), querySelector: s => { const o = fix(node()); if (s === '.intro-note') note = o; if (s === '.book-link:not(.cup-link)') book = o; if (s === '.cup-link') { arena = o; const b = {}; o.querySelector = () => b; } return o; }, querySelectorAll: () => tiles }, location);
     const marked = tiles.filter(t => 'first' in t.dataset); keys.forEach(f => f({ key: 'ㄹ', code: 'KeyF', target: { closest: () => null } })); if (location.href) return 'F에 넘어감'; keys.forEach(f => f({ key: 'Enter', target: { closest: () => null }, preventDefault() {} }));
     return first === '[data-first]' && marked.length === 1 && location.href === marked[0].href ? marked[0].dataset.name : '어긋남';
   };
@@ -82,6 +82,9 @@ console.log('\n홈으로 돌아왔을 때');
   const label = () => `${book.innerHTML.replace(/<svg[\s\S]*<\/svg>/, '').replace(/<[^>]+>/g, '')}${book.marks.new ? ' ●' : ''}`, put = (o, seen) => { kept = o ? { 'nolja.stickers': JSON.stringify(o), 'nolja.stickersSeen': String(seen) } : {}; }, L = [];
   put(null); open('', bases[0]); L.push(label()); put({ 't-ace': [1000, 0], 'k-gold': [3000, -1], '없는것': [9000, 0] }, 2000); again(); L.push(label()); put({ 't-ace': [1000, 0] }, 2000); again(); L.push(label());
   assert(L.join() === '스티커북 0 / 40,스티커북 2 / 40 ●,스티커북 1 / 40' && /<svg class="stk"/.test(book.innerHTML) && book['aria-label'] === '스티커북. 40장 가운데 1장', `스티커북 단추: 모은 수와 새 스티커 표시, 되살아난 홈도 새로 셈 (${L.join(' · ')})`);
+  const cupNow = c => { kept = c ? { 'nolja.cup': JSON.stringify(c) } : {}; again(); return `${arena.querySelector('b').textContent || '-'}|${/지금/.test(arena['aria-label'])}`; }, K = ['tennis', 'kart', 'bowling', 'neon', 'baseball'];
+  const cups = [cupNow(null), cupNow({ list: [], won: {} }), cupNow({ list: ['kart', 'neon'], won: { kart: 1, neon: -1 } }), cupNow({ list: K, won: Object.fromEntries(K.map(k => [k, 0])) }), cupNow({ list: 'x' })];
+  assert(cups.join() === '-|false,-|false,1 : 2|true,-|false,-|false', `놀자컵 단추: 하다 만 대회가 있을 때만 지금 점수 (${cups.join(' · ')})`);
   assert(all(b => ['', 'index.html', 'games/check/index.html', 'https://other.test/games/kart/index.html'].every(from => open(from, b) === cards[0][2])), '처음 열거나 점검 화면·다른 곳에서 오면 첫 칸부터');
 }
 console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);

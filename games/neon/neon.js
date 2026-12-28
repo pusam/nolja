@@ -37,6 +37,7 @@ settings.cars = pair(settings.cars, v => whole(v, 0, CARS.length - 1), [0, 1]); 
 for (const k of ['help', 'flip']) settings[k] = pair(settings[k], () => true, [false, false]).map(v => !!v);
 if (!(settings.steerAngle >= 15 && settings.steerAngle <= 45)) settings.steerAngle = 28;
 const saveSettings = () => { for (const k in settings) STORE.set(k === 'quality' ? k : 'neon.' + k, settings[k]); };
+const TOUR = N.cup && N.cup.enter('neon', settings, k => 'neon.' + k);   // 놀자컵으로 들어온 판이면 짧은 규칙으로 (평소 설정은 그대로), 아니면 null (shared/cup.js)
 
 // 색: 그 차의 원래 색 + 모든 차가 같이 쓰는 색 일곱
 const PALETTE = [['#ff2358', '#19e3ff'], ['#ffd21f', '#ff2e9a'], ['#ff6a13', '#ffe14d'], ['#12c4d6', '#7dffb0'], ['#8a3dff', '#ff2e9a'], ['#35e070', '#fff06a'], ['#f2f4ff', '#3a8bff'], ['#15161f', '#ff2e9a']];
@@ -343,11 +344,12 @@ function startRace() {
   HUD.start({ two: two(), tr, cars, laps: game.laps }); HUD.show(true); HUD.big(TRACKS[course].name, 'where', cup.on ? `네온 컵 ${cup.race + 1} / ${TRACKS.length}` : `${game.laps}바퀴`); game.bigOff = clock + 2.2;
 }
 function toMenu() {
+  if (TOUR) { TOUR.leave(); return; }
   setDemoPaused(false); game.demo = true; game.paused = false; selStartAt = 0; cup.on = false; hideOverlays('pause', 'result', 'select'); $('menu').classList.remove('hidden'); HUD.show(false); switchCourse(homeCourse()); setupRace(true); game.state = 'race'; game.goT = clock; snd.tempo = 1; A.tempo(1); motorsOff(); syncMenu();
 }
 function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
   if (game.paused || !racingNow()) return; pausedAt = realNow(); pauseHold = why === 'lost' ? 2 : 1; game.paused = true; $('pause').classList.remove('hidden'); motorsOff(); renderPauseKeys(); $('pauseInfo').textContent = gfxInfoText(); renderHelp();
-  $('pauseSub').textContent = cup.on ? `네온 컵 ${cup.race + 1}번째 코스예요. 나가면 컵이 끝나요.` : '차는 그대로 기다리고 있어요.'; $('btnQuit').textContent = cup.on ? '컵 그만두기' : '경주 설정으로';
+  $('pauseSub').textContent = cup.on ? `네온 컵 ${cup.race + 1}번째 코스예요. 나가면 컵이 끝나요.` : '차는 그대로 기다리고 있어요.'; $('btnQuit').textContent = TOUR ? TOUR.quit : cup.on ? '컵 그만두기' : '경주 설정으로';
 }
 function resume() { if (!game.paused) return; game.paused = false; $('pause').classList.add('hidden'); dropTaps(); for (const c of cars) if (c.human >= 0) c.prev.held = true; }   // '계속 달리기'를 누른 그 버튼으로 니트로가 나가지 않게
 const resultWait = () => realNow() - (game.resultReal || 0) <= 1.5, pauseWait = () => game.paused && realNow() - pausedAt < pauseHold;   // 뜬 직후엔 연타하던 버튼을 안 받음
@@ -370,7 +372,7 @@ function showResult() {
   // 단추: 컵 도중이면 다음 코스 · 그만두기만 (차는 끝까지 그대로)
   $('btnAgain').innerHTML = mid ? `다음 코스 · ${TRACKS[cup.race + 1].name} <span aria-hidden="true">→</span>` : `${last ? '컵 한 번 더!' : '한 판 더!'} <span aria-hidden="true">↗</span>`; $('resHint').textContent = `${PADS.goText()} = ${mid ? '다음 코스' : last ? '컵 한 번 더' : '다시 달리기'}`;
   $('btnNext').textContent = `다음 코스 · ${TRACKS[nextOf()].name}`; $('btnNext').classList.toggle('hidden', cup.on); $('btnReselect').textContent = '차 바꾸기'; $('btnReselect').classList.toggle('hidden', mid); $('btnMenu').textContent = mid ? '컵 그만두기' : '경주 설정';
-  $('result').classList.remove('hidden'); HUD.show(false); motorsOff(); A.tempo(1); const show = last ? total : order; lineUp(show, show.filter(c => c.human >= 0));
+  $('result').classList.remove('hidden'); if (TOUR) TOUR.dress(PADS.goText()); HUD.show(false); motorsOff(); A.tempo(1); const show = last ? total : order; lineUp(show, show.filter(c => c.human >= 0));
   view.joy = (last ? rank : best.place) <= 3 || pairUp; view.prize = last ? (rank <= 3 ? rank : 0) : won.length ? won[0].p : 0;   // 차 위에 뜨는 트로피: 컵이 끝났을 때와 코스 트로피를 새로 받았을 때
 }
 // 컵 순위표: 종합 순위 · 차 · 코스마다 등수 칸(금·은·동) · 점수 (+방금 얻은 점수)
@@ -385,8 +387,8 @@ function build(id, to, go) {
   requestAnimationFrame(() => requestAnimationFrame(() => { building = false; if (still()) go(); }));
 }
 const nextOf = () => (course + 1) % TRACKS.length, goMenu = id => build(id, homeCourse(), toMenu);
-function resultNext() {   // 결과 화면 첫 단추 · Enter: 컵의 다음 코스 / 컵 한 번 더 / 한 판 더
-  if (cupMid()) build('btnAgain', cup.race + 1, () => { cup.race++; startRace(); }); else if (cup.on) build('btnAgain', 0, startCup); else if (!building) startRace();
+function resultNext() {   // 결과 화면 첫 단추 · Enter: 컵의 다음 코스 / 컵 한 번 더 / 한 판 더 / 놀자컵의 다음 종목
+  if (TOUR) TOUR.next(); else if (cupMid()) build('btnAgain', cup.race + 1, () => { cup.race++; startRace(); }); else if (cup.on) build('btnAgain', 0, startCup); else if (!building) startRace();
 }
 function nextCourse() { if (building) return; const to = nextOf(); settings.course = to; saveSettings(); build('btnNext', to, startRace); }   // 같은 차로 바로 다음 코스에
 // 결과 화면 뒤: 출발선 앞에 모두 세워 둠. 가장 잘한 사람 차가 맨 앞 가운데, 둘이면 다른 사람 차가 그 옆
@@ -511,7 +513,7 @@ function hudFrame() { if (game.demo || game.state === 'select' || game.state ===
 // ============================================================
 if (N.screen) N.screen.keys = [...GAME_KEYS, 'Escape'];
 const toggleFull = () => { if (N.screen) N.screen.full(); };
-window.addEventListener('beforeunload', e => { if (racingNow()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (racingNow() && !(TOUR && TOUR.gone)) { e.preventDefault(); e.returnValue = ''; } });
 function pickCourse(i) {   // 누른 표시부터 보여 준 뒤에 코스를 세움 (느린 TV에서는 1~2초 걸림)
   settings.cup = i === 'cup'; if (!settings.cup) settings.course = +i; saveSettings(); syncMenu(); const load = $('stageLoading'); if (load && course !== homeCourse()) load.classList.add('on');
   requestAnimationFrame(() => requestAnimationFrame(() => { if (game.demo && course !== homeCourse()) { switchCourse(homeCourse()); setupRace(true); } if (load) load.classList.remove('on'); }));
@@ -538,7 +540,7 @@ bindMenu(); courseThumbs();
 if (settings.quality !== 'auto' && !Q[settings.quality]) gfx.note = '테니스의 2D 설정이라 가장 가벼운 3D로 달려요';
 applyQuality(levelFor(settings.quality)); syncMenu();
 if (!JC.supported) showWarn(PADS.noHidText()); else if (location.protocol === 'file:') showWarn('파일로 열면 조이콘 연결이 막혀요. 키보드 테스트는 OK — 조이콘은 인터넷 주소나 start-game.bat으로 열어주세요.');
-assignJoyCons(); JC.start(); switchCourse(homeCourse()); setupRace(true); game.goT = clock; requestAnimationFrame(frame);
+assignJoyCons(); JC.start(); switchCourse(homeCourse()); setupRace(true); game.goT = clock; if (TOUR) { openSelect(); TOUR.hello(); } requestAnimationFrame(frame);
 
 // 시험용
 window.__ND = { game, settings, sel, tilt, wheel, keys, taps, gfx, G, Q, view, LEVELS, T, update, render: renderFrame, hudFrame, startRace, toMenu, openSelect, pause, resume, selMove, selPaint, selReady, selBack, toggleHelp, onConfirm, resultWait, pauseWait, setDemoPaused, showResult, readInputs, joySteer, human, setupRace, switchCourse, advance, rubber, paintOf, recOf, raceTime, applyQuality, autoStep, levelFor, howKeys, renderPauseKeys, updateSelectHints, revOf, pickCourse, cup, startCup, standings, resultNext, nextCourse, trophyOf, newTrophy, homeCourse, POINTS,

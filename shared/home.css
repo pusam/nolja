@@ -30,7 +30,7 @@ a:focus-visible { outline: 3px solid var(--purple); outline-offset: 5px; }
 .far-toggle:hover { border-color: #a899cc; }
 .book-link { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 15px 0 9px; border: 1px solid #ead9ad; border-radius: 12px; background: #fff9e8; color: #77591a; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .book-link:hover { border-color: #d6b25a; }
-.book-link .stk { width: 27px; height: auto; }
+.book-link .stk { width: 27px; height: auto; } .cup-link .stk { height: 27px; } .cup-link b:empty { display: none; } .cup-link + .book-link { margin-left: -18px; }
 .book-link.new::after { content: ''; position: absolute; top: -5px; right: -5px; width: 9px; height: 9px; border: 2px solid var(--paper); border-radius: 50%; background: #e2496b; }
 .how-link .icon { width: 18px; }
 .intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding: 34px 0 26px; }
@@ -133,7 +133,7 @@ kbd { font: inherit; border: 1px solid #d9d4e0; border-bottom-width: 2px; border
   .club-lounge { grid-template-columns: 1fr; gap: 28px; } .plaza { max-width: 540px; }
 }
 @media (max-width: 560px) {
-  .home { padding: 0 20px; } .site-header { min-height: 76px; gap: 16px; } .how-link { font-size: 12px; gap: 8px; white-space: nowrap; } .header-nav { gap: 16px; } .book-link { padding: 0 12px 0 8px; } .book-link span { display: none; }
+  .home { padding: 0 20px; } .site-header { min-height: 76px; gap: 16px; } .how-link { font-size: 12px; gap: 8px; white-space: nowrap; } .header-nav { gap: 16px; } .book-link { padding: 0 12px 0 8px; } .book-link span, .cup-link { display: none; } .cup-link + .book-link { margin-left: 0; }
   .intro { padding: 25px 0 22px; } h1 { font-size: clamp(23px, 5.8vw, 30px); letter-spacing: -1.1px; }
   .intro .eyebrow { font-size: 9px; letter-spacing: 1.4px; } .channels { gap: 14px; }
   .hero { grid-template-columns: 1fr .7fr; min-height: 234px; border-radius: 20px; }

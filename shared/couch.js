@@ -21,6 +21,7 @@
  *  - pad(p)         shared/pads.js의 패드 하나 읽기. true면 메뉴가 받은 입력이라 게임은 넘어감 (게임이 자기 루프에서 부름)
  *  - toast(글, ms)  화면 위 짧은 알림
  *  - byPad()        TV에서 지금 온 '뒤로'나 전체화면 풀림이 패드 버튼과 겹친 것인가
+ *  - away(할 일)     패드로 눌러 다른 페이지로 갈 때: TV에서는 버튼을 놓고 잠잠해진 뒤에 (누르고 있던 버튼이 다음 페이지로 새지 않게)
  *  - current()      지금 고른 칸 · poll() 한 번 살피기 (테스트에서도 직접 부름) · used() 누가 조작함 (화면 꺼짐 시계를 되돌림)
  *  - pick(지금 칸 사각형, [{ el, rect }], 방향)  다음 칸 고르기
  *  - tickDir(상태, x, y, 초, 켜짐)  스틱 → 방향 (밀면 한 번, 오래 밀면 되풀이)
@@ -137,12 +138,14 @@
     if (!el || el.matches('input[type=range]')) return;
     if (el.matches('a[href], #btnHome, #btnFull')) leaveBy(el); else el.click();
   }
-  function leaveBy(el) {
-    if (!TV) { el.click(); return; }
+  const leaveBy = el => away(() => el.click(), el.matches('a[href], #btnHome'));
+  function away(go, page = true) {   // page: 다른 페이지로 가나 (전체화면이면 false)
+    if (!TV) { go(); return; }
     if (opening) return;   // TV에서 다른 페이지로 가는 칸 · 전체화면: 패드의 '뒤로'가 겹쳐 오면 취소돼서, 버튼을 놓고 잠잠해진 뒤에 누름
     opening = true; if (VIEW) VIEW.leave(true);
-    calm(() => { opening = false; if (VIEW) VIEW.leave(el.matches('a[href], #btnHome')); el.click(); });
+    calm(() => { opening = false; if (VIEW) VIEW.leave(page); go(); });
   }
+  C.away = go => away(go);
   let backT = -9, homeT = -9, been = false;   // been: 이 페이지에서 한 번이라도 메뉴를 떠나 봤나 (캐릭터 고르기 · 경기)
   const backName = p => (p.joy ? '아래' : p.known && !PADS.tuned(p) ? PADS.btn(p, 1) : '같은');   // 배치를 모르거나 직접 맞춘 패드는 글자를 모름
   function backBtn() { const t = clock(), fast = t - backT < 0.8; backT = t; return fast; }   // '뒤로' 버튼을 누를 때마다. true면 연타
