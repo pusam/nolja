@@ -6,7 +6,7 @@
  *  햇빛은 왼쪽 앞에서 → 그림자는 오른쪽 뒤로. 그림자는 물건을 땅에 납작하게 눌러 한 번 더 그린 것 (겹쳐도 안 진해지게 스텐실로 한 번만)
  *
  *  make(간단히)  → { root, tick(초), cheer(쪽 0 · 1 · -1 모두, 세기, 초), board({ title, score, sub }) 점수판, drop() }
- *  OVAL          이어달리기 길: at(온 거리, 안쪽·바깥쪽 m) → { x, y, dir }
+ *  OVAL          이어달리기 길: pos(온 거리, 안쪽·바깥쪽 m) → { x, y, dir }
  *  shade(uniforms, 뼈로 옮기는 셰이더 조각) → 납작한 그림자 재질
  * ============================================================ */
 (() => {
@@ -19,7 +19,7 @@
 
   // ---------- 이어달리기 길: 곧은 길 둘 + 반원 둘 = 한 바퀴 160m ----------
   const OVAL = { y: -10, R: 12, half: (160 - TAU * 12) / 4, len: 160 };
-  OVAL.at = (s, out = 0) => {   // s 0 = 앞쪽 곧은 길(천막 쪽)의 왼쪽 끝. 시계 방향(위에서 볼 때)으로 오른쪽 → 아래 → 왼쪽
+  OVAL.pos = (s, out = 0) => {   // s 0 = 앞쪽 곧은 길(천막 쪽)의 왼쪽 끝. 시계 방향(위에서 볼 때)으로 오른쪽 → 아래 → 왼쪽
     const { R, half, y } = OVAL, L = half * 2, A = Math.PI * R; s = ((s % 160) + 160) % 160; const r = R + out;
     if (s < L) return { x: -half + s, y: y + r, dir: Math.PI / 2 }; s -= L; if (s < A) { const a = s / R; return { x: half + Math.sin(a) * r, y: y + Math.cos(a) * r, dir: Math.PI / 2 + a }; } s -= A;
     if (s < L) return { x: half - s, y: y - r, dir: Math.PI * 1.5 }; s -= L; const a = s / R; return { x: -half - Math.sin(a) * r, y: y - Math.cos(a) * r, dir: Math.PI * 1.5 + a };

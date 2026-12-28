@@ -4,7 +4,7 @@
 
 @media (max-width: 959px), (max-height: 499px) { .far-toggle, .far-row { display: none; } }   /* 작은 창에선 켜도 쉬니까 단추도 숨김 */
 
-/* ---------- 홈: 게임 다섯과 조작 안내가 한 화면에 (작은 카드의 '시작하기' 줄은 접음: 카드 전체가 단추) ---------- */
+/* ---------- 홈: 게임 여섯과 조작 안내가 한 화면에 (작은 카드의 '시작하기' 줄은 접음: 카드 전체가 단추) ---------- */
 .far .home { zoom: var(--far); width: auto; max-width: 1477px; padding: 0 60px; }
 .far .site-header { min-height: 62px; }
 .far .club-status { font-size: 16px; }
@@ -22,8 +22,8 @@
 .far .game-tags { font-size: 17px; }
 .far .play-button { min-height: 58px; font-size: 20px; }
 .far .play-button .icon { width: 22px; height: 22px; }
-.far .channels, .far .game-grid { gap: 14px; }
-.far .today-tag { top: 14px; right: 14px; padding: 5px 16px 5px 8px; font-size: 20px; } .far .today-tag small { font-size: 16px; } .far .today-tag .stk { width: 50px; } .far .today-tag.done .stk { width: 60px; }
+.far .channels, .far .game-grid, .far .scene-row { gap: 14px; }
+.far .today-tag { top: 14px; right: 14px; padding: 5px 16px 5px 8px; font-size: 20px; } .far .today-tag small { font-size: 16px; } .far .today-tag .stk { width: 50px; } .far .today-tag.done .stk { width: 60px; } .far .night .today-tag { top: auto; right: auto; bottom: 9px; left: 16px; padding: 3px 15px 3px 7px; } .far .night .today-tag .stk { width: 44px; }
 .far .game-card { min-height: 204px; } .far .game-card.night { min-height: 0; }
 .far .game-copy { padding: 17px 0 17px 26px; } .far .game-illustration svg { max-height: 190px; }
 .far .game-index { margin-bottom: 6px; font-size: 12px; }

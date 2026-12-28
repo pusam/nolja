@@ -123,29 +123,30 @@ function syncSound() {   // 줄다리기와 줄넘기는 박자를 들어야 하
 // 입력 — 키보드 · 게임패드 · 조이콘
 // ============================================================
 //  달리기 왼쪽·오른쪽을 번갈아 (어깨 버튼 L·R, 방향키 ←→, 스틱 좌우) · 나머지 버튼과 위쪽 = 뛰기 · 당기기 · 던지기 · 바통 (한 가지뿐이라 아무 버튼이나)
-const keys = new Set(), hands = [0, 1].map(() => ({ x: 0, y: 0, go: false, tx: 0, ty: 0, joy: false })), taps = [0, 0];   // hands: 스틱 방향과 누르고 있는지 · tx·ty 숟가락 기울기 (키보드는 천천히 기울어짐)
+const keys = new Set(), hands = [0, 1].map(() => ({ x: 0, y: 0, go: false, tx: 0, ty: 0 })), taps = [0, 0], hit = [-9, -9];   // hands: 스틱 방향과 누르고 있는지 · tx·ty 숟가락 기울기 (키보드는 천천히 기울어짐) · hit 마지막으로 누른 때
 const KB = [{ left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], go: ['Space'] }, { left: ['ArrowLeft', 'KeyJ'], right: ['ArrowRight', 'KeyL'], up: ['ArrowUp', 'KeyI'], down: ['ArrowDown', 'KeyK'], go: ['Slash', 'ShiftRight', 'Period', 'KeyU'] }];
 const GAME_KEYS = new Set(KB.flatMap(m => Object.values(m).flat())), KEYOF = {}; KB.forEach((m, i) => Object.entries(m).forEach(([k, l]) => l.forEach(c => { KEYOF[c] = [i, k]; })));
 const padPrev = {}, padDir = {}, padSel = {};
 function press(p, what, at) {   // what: left · right · up · down · go(버튼)
-  if (!human(p)) return; if (game.step === 'intro' && playing() && !game.paused) { setOk(p); return; } if (!live()) { if (playing() && !game.paused && what === 'go') onConfirm(); return; }
+  if (!human(p)) return; const now = realNow(), calm = now - hit[p] > 0.35; hit[p] = now;   // 앞 종목에서 두드리던 손이 이긴 쪽 알림과 다음 소개를 넘겨 버리지 않게: 잠깐 쉬었다 누른 것만 받음 (계속 두드려도 2초 넘게 봤으면 받음)
+  if (game.step === 'intro' && playing() && !game.paused) { if (calm || clock - game.at > 2.2) setOk(p); return; } if (!live()) { if (playing() && !game.paused && what === 'go' && calm) onConfirm(); return; }
   const id = G.id, late = lateOf(at), side = what === 'left' || what === 'right'; if (id === 'dash' || id === 'relay') { if (side) G.input(p, 'step', { side: what === 'left' ? -1 : 1 }, late); else if (what !== 'down') { taps[p]++; G.input(p, 'jump', 1, late); } } else if (id === 'tug') G.input(p, 'pull', 1, late); else if (id === 'rope') G.input(p, 'jump', 1, late); else if (id === 'gourd' && (what === 'go' || what === 'up')) throwBag(p, 0.6, at);
 }
 const throwBag = (p, pow, at) => G.input(p, 'throw', { pow, aim: Math.abs(hands[p].x) > 0.35 ? hands[p].x * 0.8 : 0 }, lateOf(at));   // 스틱을 안 밀면 가운데로 (박이 가운데 올 때 던지면 됨)
 function readInputs(dt) {
   const now = realNow(), any = l => l.some(c => keys.has(c));
-  for (const p of [0, 1]) { const h = hands[p]; let x = 0, y = 0; h.x = h.y = 0; h.go = h.joy = false; for (const m of two() ? [KB[p]] : p ? [] : KB) { if (any(m.left)) x--; if (any(m.right)) x++; if (any(m.up)) y++; if (any(m.down)) y--; if (any(m.go)) h.go = true; } h.x = clamp(x, -1, 1); h.y = clamp(y, -1, 1); const k = dt * 4.6; h.tx += clamp(h.x * 0.95 - h.tx, -k, k); h.ty += clamp(h.y * 0.95 - h.ty, -k, k); }
+  for (const p of [0, 1]) { const h = hands[p]; let x = 0, y = 0; h.x = h.y = 0; h.go = false; for (const m of two() ? [KB[p]] : p ? [] : KB) { if (any(m.left)) x--; if (any(m.right)) x++; if (any(m.up)) y++; if (any(m.down)) y--; if (any(m.go)) h.go = true; } h.x = clamp(x, -1, 1); h.y = clamp(y, -1, 1); const k = dt * 4.6; h.tx += clamp(h.x * 0.95 - h.tx, -k, k); h.ty += clamp(h.y * 0.95 - h.ty, -k, k); }
   for (const gp of PADS.frame()) {
     const p = gp.player, on = gp.buttons.map(b => b.pressed), prev = padPrev[gp.index] || [], [ax, ay] = gp.axes, rise = i => on[i] && !prev[i], ago = i => (gp.buttons[i] && gp.buttons[i].ago) || 0; padPrev[gp.index] = on; if (COUCH && COUCH.pad(gp)) continue;
     if (selectOpen()) { const st = padSel[gp.index] || {}, dir = { l: on[14] || ax < -0.6, r: on[15] || ax > 0.6 }; if (dir.l && !st.l) selMove(p, -1); if (dir.r && !st.r) selMove(p, 1); padSel[gp.index] = dir; if (rise(0) || rise(9) || rise(5) || rise(7)) selReady(p, true); if (rise(1)) selBack(p); if (rise(2) || rise(3)) toggleHelp(p); continue; }
-    if (rise(9) && playing() && !game.paused && game.step !== 'intro') { pause(); continue; } if ((rise(0) || rise(9)) && (menuOpen() || resultOpen() || game.paused)) { onConfirm(); continue; } if (!playing() || game.paused) continue;
+    if (rise(9) && playing() && !game.paused) { if (game.step === 'intro') setOk(p); else pause(); continue; } if ((rise(0) || rise(9)) && (menuOpen() || resultOpen() || game.paused)) { onConfirm(); continue; } if (!playing() || game.paused) continue;
     const h = hands[p], x = on[14] ? -1 : on[15] ? 1 : Math.abs(ax) > 0.15 ? ax : 0, y = on[12] ? 1 : on[13] ? -1 : Math.abs(ay) > 0.15 ? -ay : 0, odd = gp.known === false; if (Math.abs(x) > Math.abs(h.x)) h.x = x; if (Math.abs(y) > Math.abs(h.y)) h.y = y; if (x || y) { h.tx = x * 1.1; h.ty = y * 1.1; } if (on.some((b, i) => b && i < (odd ? 12 : 8))) h.go = true;
     const d = ax < -0.6 || on[14] ? 'left' : ax > 0.6 || on[15] ? 'right' : ay < -0.6 || on[12] ? 'up' : Math.abs(ax) < 0.4 && Math.abs(ay) < 0.4 ? '' : padDir[gp.index]; if (d !== padDir[gp.index]) { padDir[gp.index] = d; if (d && G && (G.id === 'dash' || G.id === 'relay') && live()) press(p, d, now - Math.max(ago(12), ago(14), ago(15))); }
     for (let i = 0; i < (odd ? 12 : 8); i++) if (rise(i)) { const race = G && (G.id === 'dash' || G.id === 'relay'); press(p, race && odd ? (i % 2 ? 'right' : 'left') : race && (i === 4 || i === 6) ? 'left' : race && (i === 5 || i === 7) ? 'right' : 'go', now - ago(i)); }   // 자리를 모르는 패드는 번호가 짝수면 왼발, 홀수면 오른발 (뛰기는 스틱 위로)
   }
 }
 function hold(dt) {   // 누르고 있거나 기울이고 있는 것
-  if (G.id !== 'spoon') return; for (const p of [0, 1]) { if (!human(p)) continue; const jc = joyOf(p), u = jc && !hands[p].joy ? M.tilt(jc) : null, h = hands[p]; let go = h.go; if (jc) go = go || !!((jc.hold || 0) & ~(B.PLUS | B.MINUS)); G.input(p, 'tilt', u ? [clamp(u[0], -1.5, 1.5), clamp(u[1], -1.5, 1.5)] : [h.tx, h.ty]); G.input(p, 'hurry', go); }
+  if (G.id !== 'spoon') return; for (const p of [0, 1]) { if (!human(p)) continue; const jc = joyOf(p), u = jc ? M.tilt(jc) : null, h = hands[p]; let go = h.go; if (jc) go = go || !!((jc.hold || 0) & ~(B.PLUS | B.MINUS)); G.input(p, 'tilt', u ? [clamp(u[0], -1.5, 1.5), clamp(u[1], -1.5, 1.5)] : [h.tx, h.ty]); G.input(p, 'hurry', go); }
 }
 
 // ---------- 조이콘 (몸짓은 moves.js가 알아들음) ----------
