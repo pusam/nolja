@@ -2,7 +2,7 @@
 // 데모·대전·캐릭터 선택·조이콘 입력·그래픽 자동 조절을 확인.  실행: node tools/test_tennis.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..');
-const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/pads.js', 'shared/characters.js', 'games/tennis/stadium.js', 'games/tennis/tennis.js'];
+const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/pads.js', 'shared/characters.js', 'shared/fans.js', 'games/tennis/stadium.js', 'games/tennis/tennis.js'];
 const scripts = files.map(f => fs.readFileSync(path.join(root, f), 'utf8'));
 for (const s of scripts) new vm.Script(s);
 console.log('문법 OK');

@@ -2,7 +2,7 @@
 // 트랙·주행·드리프트·아이템·점프·바퀴 수·CPU 완주·조이콘 핸들·소리, 메뉴·입력 막 누르기를 확인.  실행: node tools/test_kart.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..');
-const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/pads.js', 'shared/characters.js', 'games/kart/kart.js'];
+const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/pads.js', 'shared/characters.js', 'shared/fans.js', 'games/kart/kart.js'];
 const scripts = files.map(f => fs.readFileSync(path.join(root, f), 'utf8'));
 for (const s of scripts) new vm.Script(s);
 console.log('문법 OK');
@@ -2218,6 +2218,26 @@ console.log('\n[38] 둘이 할 때 많이 뒤처지면 조금 빨라짐');
   assert(no === 'false,false,false' && yes === 'true,true,false', `밀어 준 바퀴는 최고 바퀴로 안 적고, 다음 바퀴부터는 다시 적음 (${no} → ${yes})`);
   b.finished = true; const wait = gap(400, a, b); b.finished = false; startRace('1p'); skipCountdown(); const me = KT.humanKart(0); G.only = []; for (const k of karts) k.prog = k === me ? 10 : 600; run(2); const solo = me.speedMul; assert(wait.startsWith('1.06') && solo === 1, `먼저 들어온 사람을 뒤쫓는 동안에도 · 혼자 할 때는 없음 (${wait} · ${solo})`);
   KT.REC[0] = { lap: 0, race: {} }; G.only = null; S.mode = '2p'; KT.toMenu(); run(0.2);
+}
+
+// ---------- 39. 출발선 구경꾼 ----------
+console.log('\n[39] 출발선 구경꾼 (shared/fans.js)');
+{
+  const S = KT.settings, keep = { ...S }, kept = [], sheets = new Set(), off = []; Object.assign(S, { gp: 0, laps: 3, cpuLevel: 1, random: false, mode: '2p' });
+  for (let c = 0; c < KT.COURSES.length; c++) {
+    S.course = c; KT.toMenu(); run(0.1); const F = G3.fans, p = F.mesh.geometry.attributes.aP; sheets.add(F.uni.uTex.value); kept.push(F.full);
+    for (let i = 0; i < p.count; i++) { const at = KT.locate(p.getX(i), p.getZ(i)); if (![p.getX(i), p.getY(i), p.getZ(i), p.getW(i)].every(Number.isFinite) || p.getZ(i) > -23 || p.getY(i) < 1.2) off.push(`${KT.COURSE.name} ${i}`); }
+    if (F.mesh.parent !== G3.course) off.push(KT.COURSE.name + ' 장면 밖');
+  }
+  assert(!off.length && Math.min(...kept) > 150 && sheets.size === 1, `코스 ${kept.length}개 모두 관중석에 구경꾼 ${Math.min(...kept)}~${Math.max(...kept)}마리, 그림은 한 장을 같이 씀${off.length ? ' — ' + off.slice(0, 3).join(', ') : ''}`);
+  S.course = 0; KT.toMenu(); startRace('2p'); const F = G3.fans, U = F.uni, joy = () => [U.uCheer.value.x, U.uCheer.value.y], fmt = l => l.map(v => v.toFixed(2)).join(' · ');
+  run(3); const calm = joy(); run(1.8); const go = joy(); assert(calm.every(v => v < 0.75) && go.every(v => v > 0.8), `출발하면 와! (카운트다운 ${fmt(calm)} → 출발 ${fmt(go)})`);
+  const [a, b] = [KT.humanKart(0), KT.humanKart(1)], far = KT.L / 2, park = (x, y) => { G.only = []; G.goT = KT.T() - 30; karts.forEach((k, i) => placeK(k, k === a ? x : k === b ? y : far + i * 6, 0)); run(2.2); return joy(); };
+  const p1 = park(4, far), at1 = U.uBall.value, miss = Math.hypot(at1.x - a.x, at1.z - a.z), p2 = park(far, 4), none = park(far, far + 40);
+  assert(p1[0] > 0.6 && p1[1] < 0.35 && p2[1] > 0.6 && p2[0] < 0.35 && none.every(v => v < 0.2), `제 편이 앞을 지나갈 때 신남 (P1 지나감 ${fmt(p1)} · P2 지나감 ${fmt(p2)} · 아무도 없음 ${fmt(none)})`);
+  assert(miss < 3, `가장 가까운 카트를 바라봄 (${miss.toFixed(1)}m 어긋남)`);
+  const lv = KT.gfx.level, many = ['high', 'mid', 'low', 'lowest'].map(q => { KT.applyQuality(q); return F.mesh.geometry.instanceCount; }); KT.applyQuality(lv); assert(many[0] === F.full && many[1] === F.full && many[2] < many[1] && many[3] < many[2], `그래픽을 낮추면 구경꾼도 줄임 (${many.join(' → ')})`);
+  G.only = null; Object.assign(S, keep); KT.toMenu(); run(0.2);
 }
 
 assert(draw.nan === 0, 'HUD 그리기에 NaN 없음' + (draw.nan ? ' (' + draw.nanAt + ')' : ''));

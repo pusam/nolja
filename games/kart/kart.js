@@ -2760,7 +2760,7 @@ function applyQuality(level) {
     gfx.note = '3D를 켤 수 없어요 (크롬 설정 > 시스템 > 그래픽 가속 사용 켜기)';
     showWarn('이 컴퓨터에서 3D 그래픽을 켤 수 없어서 카트를 달릴 수 없어요. 크롬 설정 > 시스템 > "그래픽 가속 사용"을 켜 주세요.');
   }
-  gfx.level = level;
+  gfx.level = level; fanDetail();
   gfx.ignoreUntil = realNow() + 2.5; gfx.acc = 0; gfx.frames = 0;
   resize(true);
 }
@@ -3207,7 +3207,7 @@ function splitInst(o) {   // 나무·관중처럼 가만히 있는 인스턴스:
 function splitCourse(grp) {
   const moving = [...Object.values(G3.haz || {}), G3.fish && G3.fish.m].filter(Boolean), still = [];
   grp.updateMatrixWorld(true);
-  for (const o of [...grp.children, ...G3.crowd.children]) {
+  for (const o of [...grp.children]) {
     if (!o.isMesh || moving.includes(o) || !o.visible) continue;
     const g = o.geometry, plain = o.matrix.equals(new THREE.Matrix4());   // 옮기거나 돌려 놓은 것(땅·바다)은 그대로
     if (o.isInstancedMesh ? o.count > 1 : plain && g.index && o.frustumCulled && !Array.isArray(o.material) && !o.material.transparent && g.index.count / 3 > SPLIT * 1.5) still.push(o);
@@ -4137,18 +4137,13 @@ function buildScenery(Sc, th) {
     for (let k = 0; k < 4; k++) cp.push({ geo: sph, matrix: partM(x + (k - 1.5) * s * 0.9, y + (k % 2) * s * 0.3, z + rng() * 4, 0, 0, 0, s * (0.9 + rng() * 0.5), s * 0.6, s * 0.8), color: white });
   }
   if (cp.length) Sc.add(new THREE.Mesh(mergeGeoms(cp), basic(0xffffff, { vertexColors: true, fog: false })));
-  // 관중석: 출발선 바깥쪽 계단 + 알록달록 관중
+  // 관중석: 출발선 바깥쪽 계단 + 구경꾼
   const sp = [], box = new THREE.BoxGeometry(1, 1, 1), lav = new THREE.Color('#75aaa2'), cre = new THREE.Color('#fff4db'), roofC = new THREE.Color('#ed784f');
   for (let st = 0; st < 4; st++) sp.push({ geo: box, matrix: partM(-5, 0.6 * (st + 1), -24 - st * 2.6, 0, 0, 0, 72, 1.2 * (st + 1), 2.6), color: st % 2 ? lav : cre });
   sp.push({ geo: box, matrix: partM(-5, 9.2, -29, -0.18, 0, 0, 74, 0.3, 10), color: roofC });
   for (const x of [-40, -5, 30]) sp.push({ geo: box, matrix: partM(x, 4.6, -33.6, 0, 0, 0, 0.5, 9.2, 0.5), color: cre });
   Sc.add(new THREE.Mesh(mergeGeoms(sp), G3.matLit));
-  const fans = [];
-  for (let st = 0; st < 4; st++) for (let x = -38; x <= 28; x += 1.6) if (rng() < 0.82) fans.push([x + rng() * 0.6, 1.2 * (st + 1) + 0.45, -24 - st * 2.6 + rng() * 0.4]);
-  const crowd = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 8, 6), lam(0xffffff), fans.length);
-  const fanCols = ['#f28b82', '#fbbc04', '#a7d1f0', '#c5a3e8', '#81c995', '#f6aea9', '#ffe08a', '#9fb4f2'];
-  fans.forEach(([x, y, z], i) => { K.m.compose(K.v.set(x, y, z), K.q.identity(), K.w.set(1, 1.25, 1)); crowd.setMatrixAt(i, K.m); crowd.setColorAt(i, K.col.set(fanCols[Math.floor(rng() * fanCols.length)])); });
-  G3.crowd = new THREE.Group(); G3.crowd.add(crowd); Sc.add(G3.crowd);
+  buildFans(Sc, th, rng);
   // 출발 문 (기둥 둘 + 현수막)
   const banner = canvasTex(512, 64, (g, w, h) => {
     g.fillStyle = '#ed683a'; g.fillRect(0, 0, w, h);
@@ -4176,6 +4171,24 @@ function buildScenery(Sc, th) {
   pd.position.set(6, 0, 0); pd.visible = false; Sc.add(pd); G3.podiumBase = pd;
   cosmeticBuild(() => buildCourseAccents(Sc, th, spots, marks));
   sph.dispose(); box.dispose(); hill.dispose(); peak.dispose(); butte.dispose();
+}
+// 구경꾼: 출발선 관중석의 동물 친구들 (shared/fans.js). 파란 옷은 P1 편 · 분홍 옷은 P2 편. 어두운 코스에서는 그곳 빛깔로
+const FANS = N.fans, FAN_LIGHT = { aurora: [0.62, 0.72, 0.96], haunted: [0.68, 0.62, 0.9], space: [0.74, 0.76, 0.96], deep: [0.58, 0.82, 0.96], lava: [0.96, 0.78, 0.7], beach: [1, 0.93, 0.85] };
+function buildFans(Sc, th, rng) {
+  const seats = [], c = new THREE.Color(th.fog[0]);
+  for (let st = 0; st < 4; st++) for (let x = -39.4; x <= 29.4; x += 1.24) if (rng() < 0.88) { const u = rng(); seats.push({ x: x + rng() * 0.3, y: 1.2 * (st + 1), z: -23.7 - st * 2.6 - rng() * 0.3, back: st / 4, size: 1.5, team: u < 0.3 ? 0 : u < 0.6 ? 1 : 0.5 }); }
+  G3.fans = FANS ? FANS.make(seats, { seed: 9, lite: PADS.tv, look: { x: 0, y: 1, z: 0 }, haze: [c.r, c.g, c.b], fog: [0.02, th.fog[1], th.fog[2] - th.fog[1], 1], light: FAN_LIGHT[COURSE.theme] }) : null;
+  if (G3.fans) { Sc.add(G3.fans.mesh); fanDetail(); }
+}
+const fanDetail = () => { if (G3.fans) G3.fans.detail({ low: 0.8, lowest: 0.55 }[gfx.level] || 1, !!G3.aa); };
+// 출발선에 가장 가까운 카트를 바라봄. 출발할 때 · 제 편이 앞을 지나갈 때 · 골인하면 신나서 팔을 듦 (사람이 하나면 모두 그 편)
+function syncFans(t, dt) {
+  if (!G3.fans) return;
+  const race = !['select', 'result'].includes(game.state), go = t - game.goT, base = race && game.goT > 0 && go >= 0 && go < 3 ? 0.9 : 0.1, joy = [base, base], near = k => clamp(1.15 - Math.hypot(k.x + 5, k.z) / 60, 0, 1);
+  let at = null, best = 1e9; if (race) for (const k of karts) { const d = Math.hypot(k.x + 5, k.z); if (d < best) { best = d; at = k; } }
+  if (race) for (const k of karts) { const own = k.human >= 0 && k.human < 2, v = own && k.finished && T() - game.goT - k.finishT < 5 ? 1 : near(k) * (own ? 0.8 : 0.3); for (const i of [0, 1]) if (!own || i === k.human || !karts.some(o => o.human === i)) joy[i] = Math.max(joy[i], v); }
+  else if (game.state === 'result') for (const i of [0, 1]) { const k = karts.find(o => o.human === i) || karts.find(o => o.human >= 0); joy[i] = k && k.place > 3 ? 0.5 : 1; }
+  G3.fans.tick(dt, at ? { x: at.x, y: at.y + 0.8, z: at.z } : { x: 0, y: 1.2, z: 0 }, joy);
 }
 // 길 바로 바깥의 낮은 군집과 접지 그림자. 모든 소품은 한 덩어리, 그림자도 한 장으로 묶는다.
 function buildCourseAccents(Sc, th, treeSpots, marks) {
@@ -5547,7 +5560,7 @@ function sync3D(dt) {
   if (G3.fish) syncFish(t);
   syncJets(t);
   syncHazards(t);
-  G3.crowd.position.y = Math.abs(Math.sin(t * 7)) * (game.state === 'finish' || game.state === 'result' ? 0.25 : 0.04);
+  syncFans(t, dt);
   syncPoints();
 }
 // 새 아이템 그리기: 로켓은 날아가는 쪽을 보고, 회오리는 빙글빙글, 눈덩이는 구르며 커지고, 폭탄은 터지기 전 빨갛게 깜빡, 얼음은 카트를 감쌈
