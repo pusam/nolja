@@ -119,6 +119,18 @@ if (on('a')) {   // 트로피: 더 좋아질 때만 바뀜
   N.toMenu(); const d = X.courseBtns.map(b => `${b.dataset.won}${b.dataset.crown ? '왕관' : ''}`).join(); assert(d === '1왕관,,,' && /왕관/.test(X.courseBtns[0].title) && !X.errors.length, '메뉴의 코스 단추에 받은 트로피가 보임');
   const Y = boot({ store: { 'neon.records': { trophy: 'junk', cup: 'x', city: 3 }, 'neon.cup': 'yes', 'neon.mode': '1p' } }); Y.N.toMenu(); assert(!Y.errors.length && !Y.N.settings.cup && Y.courseBtns.every(b => b.dataset.won === ''), '저장된 트로피가 망가져 있어도 열림');
 }
+if (on('a')) {   // 스티커북 (shared/stickers.js): 사람이 해낸 순간에만, 해낸 사람 것으로
+  const id = ND.TRACKS[0].id, make = (store = {}) => { const X = boot({ store: { 'neon.mode': '1p', 'neon.laps': 2, 'neon.course': 0, ...store } }), got = [], N = X.sb.Nolja; N.stickers = { give(id, who) { got.push(`${id} ${who}`); return true; }, look(loud, who = -1) { const t = X.N.trophyOf(id), c = X.N.trophyOf('cup'); got.push(`기록 ${who} ${t ? t.p : '-'}${c ? ' 컵' + c.p : ''}`); return 0; } }; return { ...X, seen: () => [...new Set(got.splice(0))].sort().join(' · ') }; };
+  const goal = (X, slots) => { X.N.game.goT = X.N.T() - 85; slots.forEach((i, k) => Object.assign(X.N.cars[i], { s: X.N.tr.len * 2 - 3 - k * 12, d: k % 2 ? 3 : -3, dir: 0, v: 50, slip: 0, steer: 0, drift: 0, boostT: 0, lapN: 1, lapAt: 40, laps: [40], best: 40 })); X.until(() => X.N.game.state === 'result', 12); };
+  const X = make(), { N } = X; N.toMenu(); X.run(60); const demo = X.seen(); assert(N.game.demo && !demo, `스티커북: 시범 경기에서는 안 붙음 (${demo || '없음'})`);
+  X.race('1p'); const me = N.human(0), use = v => { X.up('KeyE'); X.run(0.1); me.nitro = v; me.boostT = 0; me.v = 50; X.down('KeyE'); X.run(0.1); X.up('KeyE'); return X.seen(); }, part2 = use(2.2), full = use(3); assert(!part2 && full === 'n-nitro -1', `니트로를 가득 채워서 쓸 때만 (${full})`);
+  const slide = v => { Object.assign(me, { drift: 1, driftT: 1, charge: v, v: 45, dir: 0, d: 0, wallT: -9 }); X.run(0.05); return X.seen(); }, one = slide(1.2), two = slide(2.4); assert(!one && two === 'n-drift -1', `불꽃 색을 끝까지 바꾼 드리프트만 (${two})`);
+  goal(X, [0, 1, 2, 3, 4, 5]); const won = X.seen(); assert(won === '기록 -1 1', `들어오면 트로피를 적은 다음에 셈 · 처음 남긴 바퀴 기록은 '새로 쓴 것'이 아님 (${won})`);
+  const R = make({ 'neon.records': { [id]: { lap: 41 } } }); R.race('1p'); goal(R, [1, 0, 2, 3, 4, 5]); const slow = R.seen(); assert(slow === '기록 -1 2', `기록보다 느린 바퀴는 아직 (${slow})`); R.race('1p'); Object.assign(R.N.human(0), { s: R.N.tr.len - 3, v: 60, dir: 0, d: 0, lapN: 0, lapAt: 0 }); R.N.game.goT = R.N.T() - 30; R.run(0.4); const fast = R.seen(); assert(fast === 'n-record -1', `전 기록을 깨면 바람보다 빠르게 (${fast})`);
+  const D2 = make({ 'neon.mode': '2p' }); D2.race('2p'); goal(D2, [0, 2, 1, 3, 4, 5]); const duel = D2.seen(); assert(duel === 'n-duel -1 · 기록 0 1 · 기록 1 1', `둘 다 끝까지 달리면 옆자리 대결 (${duel})`);
+  D2.N.settings.cup = true; D2.N.startCup(); for (let k = 0; k < 3; k++) { D2.until(() => D2.N.game.state === 'race', 8); D2.seen(); goal(D2, [1, 0, 2, 3, 4, 5]); if (k < 2) { D2.run(1.7); D2.tap('Enter'); D2.paint(2); } } const cup = D2.seen().split(' · ').filter(q => /컵/.test(q)).join(); assert(cup === '기록 1 1 컵1' && !D2.errors.length, `컵이 끝나면 앞선 사람 것으로 (${cup})`);
+  X.sb.Nolja.stickers = undefined; X.race('1p'); goal(X, [0, 1, 2, 3, 4, 5]); assert(!X.errors.length, '스티커북 파일을 못 받았어도 경주는 그대로');
+}
 if (on('a')) {   // 로켓 스타트: '1'이 뜰 때 밟기 시작
   const go = lead => { const X = boot({ store: { 'neon.mode': '1p' } }), { N } = X; Object.assign(N.settings, { mode: '1p' }); N.startRace(); X.until(() => N.game.goT - N.T() <= lead, 8); X.down('KeyW'); X.until(() => N.game.state === 'race', 8); return N.human(0).boostT > 0.5; }; assert(go(0.8) && !go(2.5) && !go(0.1), "로켓 스타트: 출발 0.8초 전부터 밟으면 됨 · 너무 일찍(2.5초)이나 늦게(0.1초)는 안 됨");
 }

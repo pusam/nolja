@@ -5,7 +5,7 @@ const root = path.join(__dirname, '..');
 let now = 1.0, ticks = null;
 const docEvents = {}, winEvents = {};
 const fire = (map, type, e) => { if (type === 'keydown' || type === 'pointerdown') touched = everTouched = true; for (const f of map[type] || []) f(e); };
-function classes() { const c = new Set(); return { add: x => c.add(x), remove: x => c.delete(x), contains: x => c.has(x) }; }
+function classes() { const c = new Set(); return { add: x => c.add(x), remove: x => c.delete(x), contains: x => c.has(x), toggle: (x, on) => (on ? c.add(x) : c.delete(x)) }; }
 function mkEl(sel, rect, opt = {}) {
   const e = Object.assign({ sel, clicks: 0, disabled: false, tabIndex: 0, classList: classes(), kids: [], events: [],
     getBoundingClientRect: () => e.rect, focus() { doc.activeElement = e; fire(docEvents, 'focusin', { target: e }); }, scrollIntoView() {},
@@ -22,7 +22,7 @@ function layerEl(kids) {
   e.scrollHeight = 2000; e.clientHeight = 800; e.scrolled = 0; e.scrollBy = o => { e.scrolled += o.top; }; e.parentElement = null;
   return e;
 }
-const rootClass = classes(); rootClass.toggle = (k, on) => (on ? rootClass.add(k) : rootClass.remove(k));
+const rootClass = classes();
 const doc = { activeElement: null, hidden: false, documentElement: { classList: rootClass }, body: { appendChild: n => { doc.kids.push(n); } }, kids: [],
   getElementById: id => doc.kids.find(k => k.id === id) || null,
   createElement: () => { const n = { kids: [], style: {}, classList: classes(), setAttribute() {}, appendChild(c) { n.kids.push(c); n.children = n.kids; c.remove = () => { n.kids.splice(n.kids.indexOf(c), 1); }; }, children: [] }; return n; },
@@ -375,7 +375,8 @@ console.log('\n[8] 배터리 · 끊김 알림');
   Object.assign(state, { menu: false, play: true, pause: false, result: false });
   state.at = 'bottom'; assert(at() === 'auto/16px', '경기 중 알림은 게임이 정한 자리에: 맨 아래');
   state.at = 180.4; assert(at() === '180px/', '또는 점수판 바로 밑');
-  state.pause = true; assert(at() === '/', '일시정지하면 도로 맨 위'); Object.assign(state, was); tick();
+  const side = () => doc.getElementById('couchToasts').classList.contains('side'); state.at = 'right'; assert(at() === '/' && side(), '또는 오른쪽 위'); state.at = 180.4; assert(at() === '180px/' && !side(), '자리를 바꾸면 오른쪽 표시도 지움'); state.at = 'right';
+  state.pause = true; assert(at() === '/' && !side(), '일시정지하면 도로 맨 위 가운데'); Object.assign(state, was); tick();
 }
 
 console.log('\n[9] 소식이 끊긴 조이콘 (브라우저가 끊김을 안 알려 줄 때)');

@@ -120,6 +120,7 @@ function setDemoPaused(on) {
 const C = { halfW: 4.115, dblHalfW: 5.485, len: 23.77, net: 11.885, netH: 0.914, svc: 6.40, g: 9.8 };
 const BASE = [-0.9, C.len + 0.9];              // 기본 서는 깊이
 const BACK_LIMIT = [-2.2, C.len + 2.2];        // 최대로 물러나는 깊이
+const DASH = 1.4;                              // 로브를 내려치러 앞으로 뛰어드는 빠르기 (평소의 몇 배)
 // 라켓을 쥔 쪽 (화면·월드의 x, 오른쪽이 +): 화면에서 그 사람 손과 같은 쪽. 이쪽을 보고 선 캐릭터(건너편 P2 · 고르기 · 결과)는 거울에 비친 것처럼 반대 손에 쥠
 //  → 누구든 공이 화면 오른쪽에 오면 오른쪽에서, 왼쪽에 오면 왼쪽에서 휘두르면 됨. 컴퓨터는 오른손
 const racketX = i => (isCPU(i) ? i === 0 : !settings.lefty[i]) ? 1 : -1;
@@ -127,7 +128,7 @@ const racketX = i => (isCPU(i) ? i === 0 : !settings.lefty[i]) ? 1 : -1;
 // ---------- 선수 ----------
 function makePlayer(i) {
   return { i, x: 0, y: BASE[i], tx: 0, ty: BASE[i], speed: 4.4, swingT: -9, anim: 'drive', lastPow: 0, lastPowT: -9, tries: 9, flash: '', flashT: -9,
-    lastSpin: 0.5, swingSpin: 0.5, lastSpeed: 0, lastSpeedT: -9, motion: null, motionJc: null, motionT: -9, swingLive: false, run: 0 };
+    lastSpin: 0.5, swingSpin: 0.5, lastSpeed: 0, lastSpeedT: -9, motion: null, motionJc: null, motionT: -9, swingLive: false, run: 0, leapT: -9 };
 }
 const players = [makePlayer(0), makePlayer(1)];
 const isCPU = i => game.demo || (game.forceCPU ? !!game.forceCPU[i] : (settings.mode === 'cpu' && i === 1));
@@ -291,15 +292,16 @@ function computeIntercept(s) {
   const i1 = Math.min(s.n, Math.ceil(s.T1 / dt));                                              // 첫 바운드 직후
   const i2 = s.bounces.length > 1 ? Math.min(s.n, Math.floor(s.bounces[1].t / dt)) : s.n;       // 두 번째 바운드 전
   let hit = null, speed = 0;
-  // 로브는 바운드 전 2.3m로 내려올 때 받기(스매시 찬스)
+  // 로브는 튀기 전에 머리 위에서 받기 (스매시 찬스): 높이 뜬 걸 보고 앞으로 뛰어들어(DASH) 2.3m로 내려올 때, 늦으면 1.95m까지 내려왔을 때. 그래도 못 따라가는 낮은 로브는 튄 뒤에
+  s.dash = 1;
   if (s.kind === 'lob') {
-    let i = 1;
-    while (i < i1 && !(P[3 * i + 2] <= 2.3 && P[3 * i + 2] < P[3 * i - 1])) i++;
-    if (i < i1) {
-      const cand = at(i);
-      const okY = s.receiver === 1 ? (cand.y > C.net + 4 && cand.y < BACK_LIMIT[1]) : (cand.y < C.net - 4 && cand.y > BACK_LIMIT[0]);
-      const sx = cand.x - racketX(s.receiver) * 0.35;
-      if (okY && Math.hypot(sx - r.x, cand.y - r.y) <= r.speed * Math.max(0, cand.t - now - REACT)) { hit = cand; speed = hSpeed(i); }
+    const run = game.coop ? 1 : DASH;
+    for (let i = 1; i < i1; i++) {
+      const z = P[3 * i + 2]; if (z > 2.3 || z >= P[3 * i - 1]) continue;
+      if (z < 1.95) break;
+      const cand = at(i), okY = s.receiver === 1 ? (cand.y > C.net + 4 && cand.y < BACK_LIMIT[1]) : (cand.y < C.net - 4 && cand.y > BACK_LIMIT[0]);
+      if (okY && Math.hypot(cand.x - racketX(s.receiver) * 0.35 - r.x, cand.y - r.y) <= r.speed * run * Math.max(0, cand.t - now - REACT)) { hit = cand; speed = hSpeed(i); s.dash = run; break; }
+      if (game.coop) break;   // 함께 랠리는 느긋하게: 못 따라가면 튄 뒤에
     }
   }
   if (!hit) {
@@ -321,7 +323,7 @@ function computeIntercept(s) {
   const off = hit.z > 1.8 ? 0.35 : 0.7;
   s.stand = { x: hit.x - rx * off * (s.side === 'fh' ? 1 : -1), y: hit.y };
   const dist = Math.hypot(s.stand.x - r.x, s.stand.y - r.y);
-  s.reachable = !s.out && s.netT == null && (game.coop || dist <= r.speed * Math.max(0, hit.t - now - REACT) + 0.35);
+  s.reachable = !s.out && s.netT == null && (game.coop || dist <= r.speed * s.dash * Math.max(0, hit.t - now - REACT) + 0.35);
   s.W = clamp(0.26 - speed * 0.0076, 0.13, 0.23);   // 판정 창(±초): 빠른 공일수록 좁음 (speed = 타점에서 공의 수평 속도 m/s)
   if (game.coop) s.W *= COOP.tight(game.rally);
   s.W0 = s.W;
@@ -470,7 +472,8 @@ function scheduleCPU(s) {
   if (Math.random() < [0.25, 0.4, 0.55][lv]) aim = (Math.random() < 0.5 ? -1 : 1) * rand(0.35, 0.75) * s.W;   // 각도 노리기
   const at = s.hit.t + aim + gauss() * sigma;
   let pow = rand(0.32, [0.7, 0.85, 1.0][lv]);
-  if (s.hit.z > 1.9 && lv >= 1 && Math.random() < 0.8) pow = rand(0.6, 1);
+  if (s.hit.z > 1.9 && lv === 0) pow = rand(0.32, 0.48);   // 쉬움은 스매시를 안 함
+  else if (s.hit.z > 1.9 && Math.random() < 0.8) pow = rand(0.6, 1);
   else if (Math.random() < 0.08) pow = rand(0.05, 0.22);   // 가끔 로브
   // 스핀: 대부분 탑스핀, 낮게 깔린 공이나 가끔은 슬라이스, 세게 칠 땐 플랫도
   let spin = rand(0.3, 0.85);
@@ -601,26 +604,26 @@ function hitBall(pi, u, pow, spin, side, tc = T(), kept = false) {   // kept: �
   s.resolved = true;
   game.rally++;
   const bp = ballPos(s, tc);
-  const from = { x: bp.x, y: bp.y, z: clamp(bp.z, 0.4, 3.2) };
+  const from = { x: bp.x, y: bp.y, z: clamp(bp.z, 0.4, 3.2) }, high = (game.coop ? from.z : s.hit.z) > 1.85;   // high: 머리 위로 치는 공 (조금 늦어서 그새 내려왔어도)
   // 공은 백핸드 쪽인데 포핸드로 휘두르는 등 반대로 치면: 맞기는 하지만 힘없고 방향이 흔들림
-  const wrong = !!(!anySide(pi) && side && side !== s.side && from.z <= 1.85);
+  const wrong = !!(!anySide(pi) && side && side !== s.side && !high);
   if (wrong) pow = Math.min(pow, 0.3);
   const perfect = !wrong && Math.abs(u) < 0.22;
   let kind = 'drive';
-  if (from.z > 1.85 && pow >= 0.5) kind = 'smash';
+  if (high && pow >= 0.5) kind = 'smash';
   else if (pow < 0.25) kind = 'lob';
   const sp = kind === 'smash' ? 0.1 : spin;
   if (kind === 'smash') p.anim = 'smash';
   const special = !game.coop && game.rally >= 8 && perfect && kind !== 'lob';
   // 방향: 라켓이 화면 오른쪽이면 포핸드는 일찍(u<0) 치면 화면 왼쪽, 늦으면 오른쪽. 백핸드는 반대 (일찍 맞히면 오른쪽 대각선)
-  const dirSign = racketX(pi) * (s.side === 'bh' && from.z <= 1.85 ? -1 : 1);
+  const dirSign = racketX(pi) * (s.side === 'bh' && !high ? -1 : 1);
   //  조금만 어긋나게 쳐도 꽤 벌어지고('나이스' 안에서 2m까지) 많이 어긋나도 옆줄 안에 떨어짐: 상대가 끌려 나간 빈 쪽을 노릴 수 있게.
   //  반대쪽으로 휘두른 공과 너무 일찍 휘둘러 붙잡아 둔 공은 어긋난 만큼 흔들려서 옆으로 나가기도 함 (버튼만 마구 눌러서 구석을 찌르지는 못하게)
   const spread = kind === 'smash' ? 3.2 : kind === 'lob' ? 2.7 : 3.7;
   let tx = (wrong ? u * 1.55 : kept ? u * 1.19 : Math.tanh(u / 0.35) * (helped(pi) ? 0.8 : 1)) * spread * dirSign * (game.coop ? 0.55 : 1);
   const depth = kind === 'lob' ? 0.88 : kind === 'smash' ? 0.6 : lerp(0.62, 0.88, pow);
   let ty = pi === 0 ? C.net + depth * C.net : C.net - depth * C.net;
-  let flight = kind === 'lob' ? (game.coop ? 1.4 : 1.7) : kind === 'smash' ? (game.coop ? 0.85 : 0.6) : lerp(1.3, 0.8, pow);
+  let flight = kind === 'lob' ? (game.coop ? 1.4 : 1.7) : kind === 'smash' ? (game.coop ? 0.85 : 0.48) : lerp(1.3, 0.8, pow);   // 스매시는 그물 가까이서 내리꽂아 시속 120km를 넘음
   if (perfect && kind === 'drive') flight *= 0.9;
   // 랠리가 길수록 빨라짐: 잘 치는 둘이 끝없이 주고받지 않게. 아이 도움을 켠 사람이 있으면 덜 (안 놓치는 아이와 주고받는 어른만 힘들지 않게)
   flight *= game.coop ? COOP.pace(game.rally) : helped(0) || helped(1) ? Math.max(0.8, 1 - 0.012 * game.rally) : Math.max(0.62, 1 - 0.014 * game.rally);
@@ -642,8 +645,9 @@ function hitBall(pi, u, pow, spin, side, tc = T(), kept = false) {   // kept: �
     flight = Math.max(0.3, flight * Math.abs(ny - from.y) / Math.max(1, Math.abs(ty - from.y)));
     tx *= 0.5; ty = ny;
   }
-  const ns = makeShot(pi, from, { x: tx, y: ty }, Math.max(err === 'net' ? 0.3 : 0.55, flight), kind, special, sp, err === 'net', tc);
+  const ns = makeShot(pi, from, { x: tx, y: ty }, Math.max(err === 'net' ? 0.3 : kind === 'smash' ? 0.42 : 0.55, flight), kind, special, sp, err === 'net', tc);
   game.shot = ns;
+  if (ns.hit.z > 1.9 && ns.reachable && !game.coop && !game.demo) { sfx.ooh(); if (!isCPU(1 - pi)) { players[1 - pi].flash = '스매시 찬스!'; players[1 - pi].flashT = t; } }   // 높이 뜬 공: 관중이 "오~"
   p.tx = 0; p.ty = BASE[pi];                          // 친 사람은 가운데로 복귀
   p.lastSpin = sp; p.lastSpeed = ns.speed; p.lastSpeedT = t;
   let text = '', color = '#fff';
@@ -912,7 +916,8 @@ function update() {
   if (game.paused || demoPauseAt !== null) return;
   easeJoy(); followMotion(t);
   for (const p of players) {
-    const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy), step = p.speed * dt;
+    const s = game.state === 'rally' ? game.shot : null, dash = s && s.receiver === p.i && !s.resolved ? s.dash : 1;
+    const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy), step = p.speed * dash * dt;
     if (d > step) { p.x += dx / d * step; p.y += dy / d * step; p.run += step; continue; }
     p.x = p.tx; p.y = p.ty;
     if (p.run > 1.5) sfx.squeak();   // 크게 뛰다 멈추면 운동화 "끽"
@@ -1410,13 +1415,18 @@ function drawTag(g, p, tag, t) {
   const fa = t - p.flashT;
   if (p.flash && fa < 0.9) {
     const fy = tag.y - 22 - fa * 18;
-    g.globalAlpha = 1 - fa / 0.9;
+    g.globalAlpha = Math.min(1, (0.9 - fa) / 0.45);   // 반은 또렷하게 있다가 사라짐 (소파에서도 읽게)
     g.font = `900 ${Math.round(clamp(0.32 * tag.s, 24, 42))}px ${FONT}`;
     g.lineWidth = 6; g.strokeText(p.flash, tag.x, fy); g.fillStyle = '#fff'; g.fillText(p.flash, tag.x, fy);
     g.globalAlpha = 1;
   }
 }
 const isMoving = p => Math.hypot(p.tx - p.x, p.ty - p.y) > 0.08;
+// 스매시: 높은 공이 내려오는 순간에 맞춰 폴짝 (땅에서 발까지 m)
+function leapOf(p, t) {
+  const s = game.shot; if (game.state === 'rally' && s && s.receiver === p.i && !s.resolved && s.reachable && s.hit.z > 1.9) p.leapT = s.hit.t;
+  const u = (t - p.leapT) / 0.26; return Math.abs(u) < 1 ? 0.45 * (1 - u * u) : 0;
+}
 
 function currentBall(t) {
   if (game.state === 'select' || game.state === 'matchEnd') return null;
@@ -1559,7 +1569,7 @@ function drawPlayer2D(g, p) {
   const hand = racketX(p.i);              // 화면에서 라켓 손 방향
   const moving = isMoving(p);
   const won = cheers(p.i);
-  const bob = won ? Math.abs(Math.sin(t * 6.5)) * 0.3 : moving ? Math.abs(Math.sin(t * 13)) * 0.06 : 0;
+  const bob = won ? Math.abs(Math.sin(t * 6.5)) * 0.3 : Math.max(leapOf(p, t), moving ? Math.abs(Math.sin(t * 13)) * 0.06 : 0);
   const foot = proj(p.x, p.y, 0), s = foot.s * ch.h;
   const sh = proj(p.x, p.y, (0.9 + bob) * ch.h), top = proj(p.x, p.y, (1.78 + bob) * ch.h), bottom = proj(p.x, p.y, bob * ch.h);
   const skin = ch.skin, accent = COLORS[p.i];
@@ -2024,7 +2034,7 @@ function syncPlayer3D(p, t) {
   const won = cheers(p.i), lost = st === 'matchEnd' && !won;
   const ready = st === 'select' && sel[p.i].ready;
   const moving = isMoving(p), ph = t * 13;
-  let lift = moving ? Math.abs(Math.sin(ph)) * 0.05 : 0;
+  let lift = Math.max(leapOf(p, t), moving ? Math.abs(Math.sin(ph)) * 0.05 : 0);
   if (won) lift = Math.abs(Math.sin(t * 6.5)) * 0.32;
   else if (ready) lift = Math.abs(Math.sin(t * 5)) * 0.07;
   pl.root.position.set(p.x, lift, -p.y);

@@ -501,7 +501,7 @@ KT.settings.cpuLevel = 1; startRace('1p'); skipCountdown();
   // 슬립스트림: 앞 카트 바로 뒤에 붙어 달리면 부스트
   G.only = [me, cpu]; placeK(cpu, 60, 0, 21); placeK(me, 52, 0, 21); cpu.speedMul = cpu.ai.base = 1; me.draft = 0;
   const b0 = G.stats.boosts; let drafted = false;
-  run(2.5, () => { if (me.boostT > 0 && G.stats.boosts > b0) { drafted = true; return false; } });
+  run(2.5, () => { cpu.v = Math.max(cpu.v, me.v); if (me.boostT > 0 && G.stats.boosts > b0) { drafted = true; return false; } });   // 앞차가 제멋대로 늦추지 않게
   assert(drafted, '앞 카트 바로 뒤에 1.3초 붙어 있으면 슬립스트림 부스트');
   { const trial = age => { G.msg[0] = { text: '마지막 바퀴!', color: '#fff', sub: '', t: KT.T() - age }; placeK(cpu, 60, 0, 21); placeK(me, 52, 0, 21); me.boostT = 0; me.draft = 1.25; const n = G.stats.boosts; run(0.4, () => { if (G.stats.boosts > n) return false; }); return G.stats.boosts > n && G.msg[0].text; };
     const soon = trial(0.2), late = trial(2.5); assert(soon === '마지막 바퀴!' && late === '슬립스트림!', `막 뜬 바퀴 글씨는 슬립스트림 글씨가 덮지 않음 (0.2초 뒤 '${soon}' · 2.5초 뒤 '${late}')`); }
@@ -2171,6 +2171,24 @@ console.log('\n[36] 손을 떼도 한쪽으로 밀려 있는 스틱');
   pads = []; KT.toMenu(); JC.list.push(jc); run(2, feed); me = go(); run(0.6, feed); const straight = me.ctl.steer; tilt = 25; run(0.8, feed); const right = me.ctl.steer; tilt = -25; run(0.8, feed);
   assert(Math.abs(straight) < 0.05 && right > 0.5 && me.ctl.steer < -0.5, `스틱이 0.55 쏠린 조이콘도 기울이는 대로 (가만히 ${straight.toFixed(2)} · 오른쪽 ${right.toFixed(2)} · 왼쪽 ${me.ctl.steer.toFixed(2)})`);
   JC.list.length = 0; pads = []; P.busy = was; G.only = null; run(0.2); S.mode = '2p'; KT.toMenu();
+}
+
+// ---------- 37. 스티커북 ----------
+console.log('\n[37] 스티커북');
+{
+  const S = KT.settings, N = sandbox.Nolja, was = N.stickers, got = [], keep = { trophy: KT.REC.trophy }, seen = () => [...new Set(got.splice(0))].sort().join(' · ');
+  N.stickers = { give(id, who) { got.push(`${id} ${who}`); return true; }, look(loud, who = -1) { got.push(`기록 ${who} ${KT.trophyOf(0) ? KT.trophyOf(0).p : '-'}${KT.trophyOf('gp') ? ' 컵' + KT.trophyOf('gp').p : ''}`); return 0; } };
+  Object.assign(S, { mode: '2p', course: 0, laps: 2, cpuLevel: 1, help: [false, false], random: false, gp: 0, autoGas: true }); KT.toMenu(); G.only = null; got.length = 0; run(60); const demo = seen(); assert(G.demo && !demo, `시범 경기에서는 안 붙음 (${demo || '없음'})`);
+  startRace('2p'); G.only = null; run(2.95); press('ArrowUp'); run(0.8); release('ArrowUp'); const go = seen(); assert(go === 'k-start 1', `로켓 스타트를 한 사람 것으로 (${go})`);
+  const [me, you] = [KT.humanKart(0), KT.humanKart(1)], cpu = karts.find(k => k.human < 0); G.only = [me, you];
+  const slide = level => { placeK(me, 40, 0, 25); me.drift = { dir: 1, charge: KT.DRIFT[level].charge + 0.01, level }; run(0.1); return seen(); }, s1 = slide(1), s2 = slide(2), s3 = slide(3); assert(!s1 && !s2 && s3 === 'k-drift 0', `가장 센 터보까지 모아야 미끄럼 박사 (${s3})`);
+  KT.hitBy(cpu, me, 'zap'); KT.hitBy(me, me, 'bomb'); const no = seen(); KT.hitBy(you, cpu, 'zap'); const hit = seen(); assert(!no && hit === 'k-item 1', `내 아이템으로 남을 맞히면 명중 (${hit})`);
+  KT.REC.trophy = {}; G.finishOrder.length = 0; KT.finishKart(you); const first = seen(); KT.finishKart(me); const second = seen(); assert(first === '기록 1 1' && second === '기록 0 1', `골인하면 트로피를 적은 다음에 셈 (${first} → ${second})`);
+  // 그랑프리 마지막 코스가 끝나면 컵 트로피까지
+  S.gp = 1; KT.toMenu(); KT.openSelect(); KT.selReady(0, true); KT.selReady(1, true); run(20, () => { if (G.state === 'race') return false; }); KT.gp.race = 3; KT.gp.scored = 2; KT.gp.pts = karts.map(k => (k.human === 1 ? 26 : 1)); KT.REC.trophy = {}; got.length = 0; KT.finishKart(KT.humanKart(1)); KT.finishKart(KT.humanKart(0)); run(20, () => { if (G.state === 'result') return false; });
+  const cup = seen().split(' · ').filter(q => /컵/.test(q)).join(); assert(cup === '기록 1 1 컵1', `그랑프리가 끝나면 앞선 사람 것으로 (${cup})`);
+  N.stickers = undefined; S.gp = 0; startRace('2p'); skipCountdown(); KT.hitBy(KT.humanKart(0), karts.find(k => k.human < 0), 'zap'); KT.finishKart(KT.humanKart(0)); run(0.2); assert(!errors.length, '스티커북 파일을 못 받았어도 경주는 그대로');
+  N.stickers = was; KT.REC.trophy = keep.trophy; G.only = null; KT.toMenu(); run(0.2);
 }
 
 assert(draw.nan === 0, 'HUD 그리기에 NaN 없음' + (draw.nan ? ' (' + draw.nanAt + ')' : ''));

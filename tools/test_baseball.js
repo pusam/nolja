@@ -239,6 +239,27 @@ if (on('a')) {
     const d = finish({ mode: '1p', play: 'match', level: 1 }, [5, 2], [100, 140], 0), d2 = finish({ mode: '1p', play: 'match', level: 1 }, [5, 2], [100, 140], 0); N.toMenu(); assert(/‘보통’을 처음 이겼어요/.test(d) && !/처음/.test(d2) && N.beaten(1) && !N.beaten(2) && X.btns.lvRow[1].dataset.won === '1' && N.farBest() === 131, `컴퓨터를 처음 이긴 것과 메뉴의 표시, 컴퓨터가 멀리 친 공은 안 셈 (${d})`);
     const e = finish({ mode: '2p', play: 'derby', balls: 5 }, [20, 35], [90, 135]), v = el('resBody').innerHTML; assert(e === '★ 새 기록! P2 더비 공 5개 35점 · P2 가장 멀리 135m' && /derby-score/.test(v) && !/undefined|NaN/.test(v) && el('resTitle').textContent === 'P2 승리!', `둘이 하면 누가 세웠는지도 (${e})`); assert(!X.errors.length && JSON.parse(X.st['nolja.baseball.records']).far === 135, '기록이 저장됨');
   }
+
+  console.log('\n[9] 스티커북');
+  {   // shared/stickers.js: 사람이 해낸 순간에만, 해낸 사람 것으로 (혼자면 -1)
+    const X = boot({ seed: 12 }), { N } = X, got = [], seen = () => [...new Set(got.splice(0))].sort().join(' · '); X.sb.Nolja.stickers = { give(id, who) { got.push(`${id} ${who}`); return true; }, look(loud, who = -1) { got.push(`기록 ${who}`); return 0; } };
+    N.toMenu(); X.run(90); const demo = seen(); assert(N.game.demo && !demo, `시범 경기에서는 안 붙음 (${demo || '없음'})`);
+    const start = more => { X.begin({ mode: '2p', innings: 3, ...more }); X.until(() => N.G.ph === 'set', 6); got.length = 0; return N.G; }, end = r => { N.G.settle({ outs: 0, bases: [null, null, null], hit: false, kind: 'single', runs: [], dist: 40, text: '시험', ...r }); X.run(0.05); return seen(); };
+    let G = start(); const hit = end({ hit: true, text: '안타!' }); G.call('볼', 0.5, 'ball'); X.run(0.05); const after = seen(); assert(hit === 's-hit 0' && !after, `안타는 친 사람 것 · 그다음 판정에 또 세지 않음 (${hit})`);
+    const hr = end({ hit: true, kind: 'hr', runs: [1], dist: 90, text: '홈런!' }), slam = end({ hit: true, kind: 'hr', runs: [1, 2, 3, 4], dist: 90, text: '만루 홈런!' }), inside = end({ hit: true, kind: 'inside', runs: [1], text: '장내 홈런!' }); assert(hr === 's-hit 0 · s-homer 0' && slam === hr + ' · s-slam 0' && inside === 's-hit 0', `담장을 넘기면 홈런, 넷이 들어오면 만루 홈런 (${slam})`);
+    const one1 = end({ outs: 1, text: '뜬공 아웃!' }); G = start(); const dbl = end({ outs: 2, text: '더블 플레이!' }); G = start(); G.out('삼진 아웃!'); X.run(0.05); const so = seen(); assert(!one1 && dbl === 's-double 1' && so === 's-out 1', `아웃은 던진 사람 것: 병살 · 삼진만 (${dbl} · ${so})`);
+    // 뒤집기: 한 번이라도 지고 있다가 이긴 사람
+    const over = (first, last, more) => { G = start(more); G.runIn([1]); X.run(0.05); G.score = first.slice(); G.say('score', { side: 0, n: 1 }); X.run(0.05); G.score = last.slice(); G.finish(''); X.run(0.05); return seen(); };
+    const back = over([1, 0], [1, 3]), lead = over([2, 0], [3, 1]), draw = over([1, 0], [1, 1]), cpu = over([1, 0], [1, 3], { mode: '1p' }), mine = over([0, 2], [3, 2], { mode: '1p' }); assert(back === 's-back 1 · 기록 -1' && lead === '기록 -1' && draw === lead && cpu === lead && mine === 's-back -1 · 기록 -1', `지고 있다가 이기면 뒤집기 한 판, 컴퓨터가 뒤집은 것은 안 셈 (${[back, lead, mine].join(' / ')})`);
+    // 혼자: 컴퓨터가 친 것은 안 셈
+    G = start({ mode: '1p' }); G.half = 1; const theirs = end({ hit: true, kind: 'hr', runs: [1, 2, 3, 4], dist: 90, text: '만루 홈런!' }); G.half = 1; G.out('삼진 아웃!'); X.run(0.05); const alone = seen(); assert(!theirs && alone === 's-out -1', `컴퓨터가 친 만루 홈런은 안 셈 · 내가 잡은 삼진은 내 것 (${alone})`);
+    // 더비: 홈런 다섯 개째에
+    G = start({ play: 'derby', balls: 10 }); const many5 = []; for (let i = 0; i < 5; i++) { G.lampHit = -1; G.fly = X.BB.ball.flight(HOMER, 0.77); G.derbyScore(); X.run(0.05); many5.push(seen()); } assert(many5.slice(0, 4).every(v => v === 's-homer 0') && many5[4] === 's-derby 0 · s-homer 0', `더비에서 홈런 다섯 개 (${many5[4]})`);
+    // 통째로 한 판: 기록에 남은 것과 받은 스티커가 맞나
+    X.begin({ mode: '2p', innings: 3 }); got.length = 0; const r = rng(77), men = [keyMan(X, 0, r, { err: 0.02 }), keyMan(X, 1, r, { err: 0.02 })]; play(X, men, 16); X.run(1); const all = seen(), st = N.G.stat, want = []; for (const i of [0, 1]) { if (st[i].hits) want.push(`s-hit ${i}`); if (st[i].hr) want.push(`s-homer ${i}`); if (st[i].k) want.push(`s-out ${1 - i}`); }
+    assert(N.G.over && want.length > 1 && want.every(w => all.includes(w)) && ['s-hit', 's-homer', 's-out'].every(k => [0, 1].every(i => all.includes(`${k} ${i}`) === want.includes(`${k} ${i}`))), `둘이 3회를 통째로: 안타 ${st.map(s => s.hits)} · 홈런 ${st.map(s => s.hr)} · 당한 삼진 ${st.map(s => s.k)} → ${all}`);
+    X.sb.Nolja.stickers = undefined; start(); end({ hit: true, kind: 'hr', runs: [1], dist: 90, text: '홈런!' }); N.G.finish(''); X.run(0.1); assert(!X.errors.length, '스티커북 파일을 못 받았어도 경기는 그대로');
+  }
 }
 
 // ============================================================

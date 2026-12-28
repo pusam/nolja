@@ -849,4 +849,23 @@ console.log('\n[15] 손을 떼도 한쪽으로 밀려 있는 스틱');
   bent.axes[0] = -1; run(0.5, null, false); assert(me.x < x0 - 0.05, `밀면 움직임 (${(me.x - x0).toFixed(3)}m)`); bent.axes[0] = 0.45; pads = []; P.busy = was; BW.toMenu();
 }
 
+// ---------- 16. 스티커북 ----------
+console.log('\n[16] 스티커북');
+{
+  const N = sandbox.Nolja, was = N.stickers, got = [], seen = () => [...new Set(got.splice(0))].sort().join(' · '), none = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]; pads = []; JC.list.length = 0;
+  N.stickers = { give(id, who) { got.push(`${id} ${who}`); return true; }, look(loud, who = -1) { got.push(`기록 ${who}`); return 0; } };
+  const gutter = () => { runUntil(() => G.state === 'aim', 8, false); BW.startThrow(0.5); run(0.4, null, false); ball.st = 'pit'; ball.gutT = 0.5; ball.hitT = -1; runUntil(() => G.state === 'result', 3, false); runUntil(() => G.state === 'turn' || G.state === 'end', 6, false); };
+  const finish = () => { runUntil(() => G.resultShown, 12, false); return seen(); }, solo = [{ cpu: -1 }];
+  BW.toMenu(); got.length = 0; run(60, null, false); const demo = seen(); assert(G.demo && !demo, `시범 경기에서는 안 붙음 (${demo || '없음'})`);
+  startGame(solo, 3); playBall([5]); playBall([]); const sp = seen(); playBall([7, 10]); playBall([]); const split = seen(); assert(sp === 'b-spare -1' && split === 'b-spare -1 · b-split -1', `스페어 · 멀리 떨어진 핀까지 (${sp} → ${split})`);
+  startGame(solo, 5); playBall([]); const x1 = seen(); playBall([]); const x2 = seen(); playBall([]); const x3 = seen(); assert(x1 === 'b-strike -1' && x2 === x1 && x3 === 'b-strike -1 · b-turkey -1', `스트라이크 · 세 번 이어지면 터키 (${x3})`);
+  startGame([{ cpu: -1 }, { cpu: -1 }, { cpu: 2 }], 3); G.forceCPU = false; playBall([5]); playBall([5]); playBall([]); const two = seen(); assert(two === 'b-strike 1', `여럿이면 친 사람 것으로 (${two})`); runUntil(() => G.cur === 2 && G.state === 'aim', 8, false); runUntil(() => G.cur !== 2, 20, false); const cpu = seen(); assert(!cpu, `CPU 친구가 친 것은 안 셈 (${cpu || '없음'})`);
+  // 열 프레임을 다 친 점수
+  const game = (open, more = {}, frames = 10, first) => { startGame([Object.assign({ cpu: -1 }, more)], frames); if (first) first(); for (let i = 0; i < 30 && G.state !== 'end'; i++) { playBall(open); } finish(); const s = BW.totalOf(G.players[0]); return `${s} `; };
+  const run10 = (...a) => { got.length = 0; const all = [], push = got.push; const s = (() => { startGame([Object.assign({ cpu: -1 }, a[1] || {})], a[2] || 10); if (a[3]) a[3](); for (let i = 0; i < 30 && G.state !== 'end'; i++) playBall(a[0]); runUntil(() => G.resultShown, 12, false); return BW.totalOf(G.players[0]); })(); all.push(...new Set(got.splice(0))); return `${s}: ${all.filter(q => /b-(\d|h|c)/.test(q)).map(q => q.slice(2)).join(' ')}`; };
+  const best = run10([]), nine = run10([5]), short = run10([], {}, 3), wall = run10([], { bumper: true }), slip = run10([], {}, 10, () => gutter());
+  assert(best === '300: hundred -1 150 -1 200 -1 clean -1' && nine === '90: clean -1' && short === '90: ' && wall === '300: hundred -1 150 -1 200 -1' && !/clean/.test(slip) && /hundred/.test(slip), `백 점 · 백오십 점 · 이백 점 · 도랑 없는 한 판은 열 프레임을 다 쳤을 때 (${[best, nine, short].join(' / ')} · 범퍼 ${wall} · 한 번 빠지면 ${slip})`);
+  N.stickers = undefined; startGame(solo, 3); playBall([]); N.stickers = was; BW.toMenu(); run(0.2, null, false);
+}
+
 console.log('\n' + (process.exitCode ? '실패한 검사가 있어요' : '모두 통과'));

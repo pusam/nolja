@@ -3,7 +3,7 @@
 //  네온 드리프트 시험(tools/test_neon.js)은 a·b·c·d 넷, 별밤 야구 시험(tools/test_baseball.js)은 a~f 여섯으로. 따로 돌리면 처음부터 끝까지 차례로
 const fs = require('fs'), path = require('path'), os = require('os'), Module = require('module'), { spawn } = require('child_process');
 const KART = path.join(__dirname, 'test_kart.js');
-const SUITES = ['site', 'load', 'screen', 'launch', 'pads', 'couch', 'tv', 'motion', 'check', 'tennis', 'bowling'];
+const SUITES = ['site', 'load', 'screen', 'launch', 'pads', 'couch', 'tv', 'motion', 'check', 'stickers', 'tennis', 'bowling'];
 const PARTS = ['a', 'b', 'c', 'd', 'e', 'f'];
 
 function kartPart(name) {

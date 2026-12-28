@@ -15,7 +15,7 @@
  *      lost    조이콘·패드가 끊겼을 때 부름 (경기 일시정지)
  *      leave   뒤로 가기를 눌렀는데 열린 화면(layers)이 없을 때: 경기 중이면 일시정지, 캐릭터 고르기면 메뉴로. true면 여기 남음
  *      playing 지금 경기 중인가 (화면 꺼짐 막기 · 커서 숨기기)
- *      toastAt 경기 중에 알림을 띄울 자리: 'bottom'(맨 아래) 또는 위에서 몇 px. 점수판을 가리지 않게. 메뉴·일시정지에선 늘 맨 위
+ *      toastAt 경기 중에 알림을 띄울 자리: 'bottom'(맨 아래) · 'right'(오른쪽 위) 또는 위에서 몇 px. 점수판과 큰 글씨를 가리지 않게. 메뉴·일시정지에선 늘 맨 위 가운데
  *      tick    칸을 옮길 때 부름 (소리) · audio Nolja.audio (소리가 막혔는지 살핌)
  *      wheel   조이콘을 가로로 쥐는 게임 · pads 게임패드를 여기서 읽음 (게임 루프가 없는 홈 화면)
  *  - pad(p)         shared/pads.js의 패드 하나 읽기. true면 메뉴가 받은 입력이라 게임은 넘어감 (게임이 자기 루프에서 부름)
@@ -378,7 +378,7 @@
   };
   function placeToasts() {
     const box = document.getElementById('couchToasts'); if (!box || !box.children.length) return;
-    const at = opts.toastAt && opts.playing && opts.playing() && !active() ? opts.toastAt() : '', low = at === 'bottom', top = low ? 'auto' : at === '' ? '' : Math.round(at) + 'px';
+    const at = opts.toastAt && opts.playing && opts.playing() && !active() ? opts.toastAt() : '', low = at === 'bottom', side = at === 'right', top = low ? 'auto' : at === '' || side ? '' : Math.round(at) + 'px'; box.classList.toggle('side', side);
     if (box.style.top !== top) { box.style.top = top; box.style.bottom = low ? '16px' : ''; }
   }
   // TV: 패드는 페이지가 바뀔 때마다 버튼을 한 번 눌러야 보임. L·R은 TV가 아무 데도 안 쓰는 버튼이라 먼저 누르기에 안전함 (닌텐도 A부터 누르면 TV의 '뒤로'가 먼저 와서 홈으로 돌아가 버릴 수 있음)

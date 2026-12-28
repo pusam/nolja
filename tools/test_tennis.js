@@ -1279,6 +1279,54 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   N.store.get = get; N.store.set = set; Object.assign(S, keep); ST.toMenu(); flush();
 }
 
+// 25) 스티커북 (shared/stickers.js): 사람이 해낸 순간에만, 해낸 사람 것으로. 시범 경기나 CPU가 한 일로는 안 붙음
+{
+  const S = ST.settings, N = sandbox.Nolja, keep = JSON.parse(JSON.stringify(S)), was = N.stickers, got = [], get = N.store.get, set = N.store.set; N.store.get = (k, d) => d; N.store.set = noop;
+  N.stickers = { give(id, who) { got.push(`${id} ${who}`); return true; }, look(loud, who = -1) { got.push(`기록 ${who}`); return 0; } };
+  const tick = () => { now += 1 / 60; ST.update(); }, seen = () => [...new Set(got.splice(0))].sort().join(' · ');
+  // 공 하나. off(누가, 몇 번째): 박자를 얼마나 어긋나게 칠지 (판정 창의 몇 배 · null이면 안 침)
+  const point = (off, on) => { let i = 0; const st = G.state; while (G.state === 'pointEnd' && i++ < 300) tick(); while (G.state === 'serve' && i++ < 1200) { if (!ST.isCPU(G.server) && ST.T() - G.stateT > 0.6) { if (G.serveStage === 'ready') ST.emitSwing(G.server, 0.5, now); else if (ST.T() >= G.toss.t0 + ST.TOSS.top + lat()) ST.emitSwing(G.server, 0.6, now); } tick(); }
+    while (G.state === 'rally' && i++ < 60 * 400) { const s = G.shot; if (on) on(s); if (!s.resolved && !ST.isCPU(s.receiver) && !s.asked) { const o = off(s.receiver, G.rally); if (o !== null && ST.T() >= s.hit.t + lat() + o * s.W) { s.asked = true; ST.emitSwing(s.receiver, 0.6, now); } } tick(); } return seen(); };
+  const start = more => { Object.assign(S, { mode: '2p', gamesToWin: 2, cpuLevel: 1, help: [false, false] }, more); ST.startMatch(); got.length = 0; return G.server; }, none = () => null, flat = n => (p, k) => (k < n ? 0.3 : null);
+  ST.toMenu(); got.length = 0; step(300, { render: false }); const demo = seen(); assert(G.demo && demo === '', `시범 경기 5분 동안 아무것도 안 붙음 (${demo || '없음'})`);
+  let a = start(); const ace = point(none); assert(ace === `t-ace ${a}`, `상대가 못 받은 서브 = 번개 서브 (${ace})`);
+  a = start(); const rough = point(flat(3)), nice = point((p, k) => (k < 3 ? 0 : null)); assert(rough === '' && nice === 't-nice 0 · t-nice 1', `박자가 맞아야 나이스 샷, 친 사람 것으로 (${nice})`);
+  start(); let by = -1; const smash = point(flat(2), s => { if (G.rally === 2) { s.kind = 'smash'; by = s.hitter; } }); assert(by >= 0 && smash === `t-smash ${by}`, `스매시로 점수를 내면 (${smash})`);
+  start(); const back = point(flat(4), s => { if (G.rally === 2) s.kind = 'smash'; }); assert(back === '', '스매시를 상대가 받아 내면 아직');
+  start(); const long = point(flat(18)); assert(long === 't-rally -1', `열다섯 번 넘게 이어지면 둘이 함께 받음 (${long})`); start(); assert(point(flat(14)) === '', '열네 번은 아직');
+  start(); const sp = point((p, k) => (k < 10 ? 0 : null)); assert(/t-special [01]/.test(sp) && !/t-rally/.test(sp), `랠리 뒤의 필살 샷 (${sp})`);
+  start({ gamesToWin: 0 }); const few = point(flat(59)), sixty = point(flat(3)); assert(few === 't-rally -1' && sixty === 't-team -1', `함께 랠리는 모두 더해 예순 번째에 (${few} → ${sixty})`); start({ gamesToWin: 0 }); const full = point(flat(999)); assert(full === 't-hundred -1 · t-rally -1 · t-team -1', `공 하나로 백 번 (${full})`);
+  // 어려움을 이기기: 게임 포인트에서 CPU가 안 치게 해서
+  const last = (level, mine) => { start({ mode: 'cpu', gamesToWin: 1, cpuLevel: level }); G.points = mine ? [3, 0] : [0, 3]; for (let k = 0; k < 5 && G.points[0] + G.points[1] && G.state !== 'matchEnd'; k++) { point(mine ? flat(9) : none, () => { if (mine) G.cpuSwing = null; }); got.push('.'); for (let j = 0; G.state === 'pointEnd' && j < 300; j++) tick(); } const s = seen(); let i = 0; while (G.state === 'pointEnd' && i++ < 300) tick(); return `${G.state} ${G.winner} ${[...new Set([...s.split(' · '), ...got.splice(0)])].filter(q => /champ/.test(q)).join()}`; };
+  const hard = last(2, true), mid = last(1, true), lost = last(2, false); assert(hard === 'matchEnd 0 t-champ -1' && mid === 'matchEnd 0 ' && lost === 'matchEnd 1 ', `CPU '어려움'을 이겼을 때만 코트의 왕 (${[hard, mid, lost].join(' / ')})`);
+  start({ mode: 'cpu', cpuLevel: 2 }); let cpu = '', bad = 0; for (let k = 0; k < 6 && G.state !== 'matchEnd'; k++) { const r = point(flat(12)); if (/t-(nice|special)/.test(r) || /t-smash/.test(r) && G.shot.hitter !== 0) bad++; cpu += r + ' '; } assert(!bad, `CPU가 잘 친 것은 안 셈 (${cpu.trim() || '없음'})`);
+  N.stickers = undefined; start(); point((p, k) => (k < 3 ? 0 : null)); assert(errors.length === 0, '스티커북 파일을 못 받았어도 경기는 그대로');
+  N.stickers = was; N.store.get = get; N.store.set = set; Object.assign(S, keep); ST.toMenu(); for (let i = 0; i < 40; i++) tick();
+}
+
+// 26) 스매시 찬스: 살살 띄운 로브는 받는 사람이 앞으로 뛰어들어 튀기 전에 머리 위에서 받음 → 세게 내리치면 스매시. 예전엔 로브까지 1m쯤 못 미치고 튄 공도 3cm가 모자라서, 넣어 놓고도 한 번도 안 나왔음
+{
+  const S = ST.settings, N = sandbox.Nolja, keep = JSON.parse(JSON.stringify(S)), was = N.stickers, got = []; N.stickers = { give: (id, who) => got.push(`${id} ${who}`), look: () => 0 };
+  const tick = () => { now += 1 / 60; ST.update(); }, start = more => { Object.assign(S, { mode: '2p', gamesToWin: 3, cpuLevel: 1, help: [false, false] }, more); ST.startMatch(); got.length = 0; };
+  // 공 하나. how(누가, 몇 번째 친 공 다음인지) → [세기, 박자] 또는 null. seen(공): 새 공이 날아갈 때마다 · each(): 장면마다
+  const point = (how, seen = noop, each = noop) => { let i = 0, last = null; while (G.state === 'pointEnd' && i++ < 300) tick(); while (G.state === 'serve' && i++ < 1200) { if (!ST.isCPU(G.server) && ST.T() - G.stateT > 0.6) { if (G.serveStage === 'ready') ST.emitSwing(G.server, 0.5, now); else if (ST.T() >= G.toss.t0 + ST.TOSS.top + lat()) ST.emitSwing(G.server, 0.6, now); } tick(); }
+    while (G.state === 'rally' && i++ < 9000) { const s = G.shot; if (s !== last) { last = s; seen(s); } if (!s.resolved && !ST.isCPU(s.receiver) && !s.asked) { const h = how(s.receiver, G.rally); if (h && ST.T() >= s.hit.t + lat() + h[1] * s.W) { s.asked = true; ST.emitSwing(s.receiver, h[0], now); } } tick(); each(); if (ST.T() < s.hit.t) s.near = Math.hypot(ST.players[s.receiver].x - s.stand.x, ST.players[s.receiver].y - s.stand.y); } return G.log[G.log.length - 1]; };
+  const lobs = [], smashes = []; let told = 0, won = 0;
+  for (let k = 0; k < 12; k++) { start(); let lob = null; const off = [-0.6, -0.3, 0, 0.3, 0.6][k % 5], end = point((p, n) => (n < 1 + k % 3 ? [0.6, 0] : n === 1 + k % 3 ? [0.1, off] : n === 2 + k % 3 ? [0.9, k % 2 ? 0.5 : -0.5] : null), s => { if (s.kind === 'lob') { lob = s; lobs.push(s); if (ST.players[s.receiver].flash === '스매시 찬스!') told++; } if (s.kind === 'smash') smashes.push(s); }); if (lob && end.winner === lob.receiver && got.includes(`t-smash ${lob.receiver}`)) won++; }
+  assert(lobs.length === 12 && lobs.every(s => s.reachable && s.hit.z >= 1.9 && s.hit.z <= 2.31 && s.hit.t < s.t0 + s.T1), `로브가 뜨면 뛰어들어 튀기 전에 머리 위에서 (12번 중 ${lobs.filter(s => s.hit.t < s.t0 + s.T1).length}번 · 높이 ${lobs.map(s => s.hit.z.toFixed(1)).join(' ')}m)`);
+  assert(lobs.every(s => s.near < 0.15), `칠 순간에는 그 자리에 가 있음 (가장 먼 ${Math.max(...lobs.map(s => s.near)).toFixed(2)}m)`);
+  { start(); let lob = null, top = 0, when = 9, run = 0; point((p, n) => (n < 3 ? [[0.6, 0.1, 0.9][n], 0] : null), s => { if (s.kind === 'lob') lob = s; }, () => { if (!lob || ST.T() > lob.hit.t + 0.5) return; ST.render(); const y = G3.players[lob.receiver].root.position.y, d = ST.T() - lob.hit.t; if (Math.abs(d) > 0.28) run = Math.max(run, y); if (y > top) { top = y; when = d; } }); assert(top > 0.4 && top < 0.5 && Math.abs(when) < 0.04 && run < 0.06, `공이 오는 순간에 맞춰 폴짝 (발 높이 ${top.toFixed(2)}m, ${when.toFixed(2)}초 · 뛰어가는 동안은 ${run.toFixed(2)}m)`); }
+  assert(smashes.length === 12 && smashes.every(s => s.speed > 112 && !s.out && s.netT == null), `세게 치면 스매시: 안 나가고 안 걸리고 빠르게 (${smashes.length}번 · 시속 ${Math.min(...smashes.map(s => s.speed)).toFixed(0)}~${Math.max(...smashes.map(s => s.speed)).toFixed(0)}km)`); assert(won === 12, `스매시로 점수를 내면 스티커 (${won}번)`);
+  start(); let soft = []; point((p, n) => (n < 5 ? [[0.6, 0.1, 0.35][n] || 0.6, 0] : null), s => soft.push(s.kind)); assert(soft[2] === 'lob' && soft[3] === 'drive' && !soft.includes('smash'), `살살 치면 스매시가 아니라 그냥 넘김 (${soft.join(' → ')})`);
+  // CPU: 쉬움은 아이에게 스매시를 안 함, 보통부터는 함. 함께 랠리는 예전 그대로 (알림도 없음)
+  const cpu = level => { let n = 0, hard = 0; for (let k = 0; k < 24; k++) { start({ mode: 'cpu', cpuLevel: level }); point((p, n) => [n < 4 ? 0.12 : 0.6, 0], s => { if (s.hitter === 0 && s.kind === 'lob' && s.hit.z > 1.9 && G.cpuSwing) { n++; if (G.cpuSwing.pow >= 0.5) hard++; G.cpuSwing = null; } }); } return [n, hard]; };
+  const e = cpu(0), m = cpu(1); assert(e[0] >= 15 && e[1] === 0 && m[0] >= 15 && m[1] > m[0] * 0.5, `CPU 쉬움은 스매시를 안 하고 보통부터 함 (머리 위 공 ${e[0]}번 중 ${e[1]}번 · ${m[0]}번 중 ${m[1]}번)`);
+  start({ gamesToWin: 0 }); let co = 0, coLob = 0; point((p, n) => (n > 30 ? null : [n % 3 ? 0.6 : 0.1, 0]), s => { if (s.kind === 'lob') coLob++; if (/찬스/.test(ST.players[0].flash + ST.players[1].flash)) co++; }); assert(coLob > 5 && co === 0, `함께 랠리에서는 '스매시 찬스!'라고 부추기지 않음 (로브 ${coLob}번)`);
+  // 아무 세기로나 치는 둘: 놀다 보면 자연스럽게 나옴
+  let n = 0, hi = 0, sm = 0; start(); for (let k = 0; k < 40; k++) { if (G.state === 'matchEnd') start(); point(() => [0.1 + testMath.random() * 0.9, (testMath.random() - 0.5) * 1.4], s => { if (s.kind === 'lob') { n++; if (s.hit.z > 1.9) hi++; } if (s.kind === 'smash') sm++; }); } assert(hi > n * 0.5 && sm >= 4, `아무 세기로나 주고받는 40점 동안 로브 ${n}번 → 찬스 ${hi}번 → 스매시 ${sm}번`);
+  assert(errors.length === 0, '스매시를 주고받는 동안 오류 없음'); N.stickers = was; Object.assign(S, keep); ST.toMenu(); for (let i = 0; i < 40; i++) tick();
+}
+
 // 16) 조이콘 자리 (가짜 WebHID): 하나가 끊겨도 남은 조이콘 자리는 그대로 · 못 열면 오류를 알려주고 목록에서 빠짐
 const finishChecks = () => {
   assert(errors.length === 0, '전체 예외 없음' + (errors[0] ? ' — ' + errors[0] : ''));
