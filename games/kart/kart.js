@@ -2604,7 +2604,7 @@ function swapKey(p) {
   return p === 0 ? 'Q · R' : ', · P';
 }
 // 그 사람이 쥔 것으로 달리는 버튼 이름. 자리를 모르는 패드 · 직접 맞춘 패드는 이름을 알 수 없어서 null
-const KEYNAMES = [{ steer: 'A · D', gas: 'W', brake: 'S', drift: 'Space', item: 'Ctrl' }, { steer: '← · →', gas: '↑', brake: '↓', drift: '/', item: '오른쪽 Ctrl' }];
+const KEYNAMES = [{ steer: 'A · D', gas: 'W', brake: 'S', drift: 'Space', item: 'E' }, { steer: '← · →', gas: '↑', brake: '↓', drift: '/', item: '. >' }];   // Ctrl도 되지만 안내는 안 함: 창에서 가속 W와 겹치면 탭 닫기(Ctrl+W)가 됨
 const SIDENAMES = { gas: '오른쪽 버튼', brake: '아래 버튼', drift: '위 버튼', item: '왼쪽 버튼' };   // 가로로 쥔 조이콘
 function howKeys(p, fresh) {
   const { kind, btn } = PADS.grip(p, fresh);

@@ -396,10 +396,10 @@ function lineUp(order, hum) {
 }
 
 // ---------- 버튼 이름 (쥔 것에 맞게) ----------
-const KEYNAMES = [{ steer: 'A · D', gas: 'W', brake: 'S', drift: 'Space', nitro: 'Ctrl' }, { steer: '← · →', gas: '↑', brake: '↓', drift: '/', nitro: '오른쪽 Ctrl' }], SIDENAMES = { gas: '오른쪽 버튼', brake: '아래 버튼', drift: '위 버튼', nitro: '왼쪽 버튼' };
+const KEYNAMES = [{ steer: 'A · D', gas: 'W', brake: 'S', drift: 'Space', nitro: 'E' }, { steer: '← · →', gas: '↑', brake: '↓', drift: '/', nitro: '. >' }], SIDENAMES = { gas: '오른쪽 버튼', brake: '아래 버튼', drift: '위 버튼', nitro: '왼쪽 버튼' };
 function howKeys(p, fresh) {
   const { kind, btn } = PADS.grip(p, fresh); if (kind === 'joy' || kind === 'side') return { steer: kind === 'joy' ? '기울이기' : '스틱', ...SIDENAMES };
-  if (kind === 'pad') return { steer: '스틱', gas: btn(PADS.tv ? 7 : 0), brake: btn(PADS.tv ? 6 : 1), drift: btn(5), nitro: btn(4) }; return kind === 'key' ? KEYNAMES[p] : null;   // TV는 A·B를 리모컨으로도 받아서 위쪽 버튼으로
+  if (kind === 'pad') return { steer: '스틱', gas: btn(PADS.tv ? 7 : 0), brake: btn(PADS.tv ? 6 : 1), drift: btn(5), nitro: btn(4) }; return kind === 'key' ? KEYNAMES[p] : null;   // 키보드는 Ctrl도 되지만 안내는 안 함(창에서 가속 W와 겹치면 탭 닫기) · TV는 A·B를 리모컨으로도 받아서 위쪽 버튼으로
 }
 function renderSlots() {
   const el = $('slots'); if (!el) return; el.innerHTML = [0, 1].map(pi => { const solo = !two() && pi === 1, inputs = solo ? ['컴퓨터 차 다섯 대와 달리기'] : PADS.withKeys([...JC.list.filter(j => j.player === pi).map(j => JC.stateText(j)), ...PADS.labels(pi)], pi === 0 ? '키보드 W·A·S·D' : '키보드 방향키'); return `<div class="slot"><span class="badge b${pi + 1}">${solo ? 'CPU' : 'P' + (pi + 1)}</span><div style="flex:1;min-width:0"><div style="font-size:15px">${inputs.join(' · ')}</div><div class="row" style="margin-top:6px;flex-wrap:nowrap"><div class="steer-meter"><i id="m${pi}"></i></div><span id="s${pi}" class="small" style="min-width:150px"></span></div></div></div>`; }).join('');
