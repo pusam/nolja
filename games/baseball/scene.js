@@ -126,7 +126,7 @@ void main() { vec2 z = vec2(${ZONE.x.toFixed(2)}, ${((ZONE.hi - ZONE.lo) / 2).to
 
   // ---------- 수비 ----------
   function fielder(i, G, dt) {
-    const a = men[i], P = G.play, side = G.fld, id = i === 1 ? -1 : S.order[side][i ? i - 1 : 0]; a.who(id, side, { glove: true }); const bx = BA.x, by = BA.y, bh = BA.h;
+    const a = men[i], P = G.play, side = G.fld, id = i === 1 ? -1 : S.order[side][i === 2 ? 1 - G.hurl : i ? i - 1 : G.hurl]; a.who(id, side, { glove: true }); const bx = BA.x, by = BA.y, bh = BA.h;
     if (P) {
       const m = P.men[i], since = P.t - m.actT, B = P.ball, b = P.best, mine = b && b.m === m; a.to(m.x, m.y, dt); a.ph += m.run * dt * 14; let p, rate = 14; const soon = mine && B.st === 'fly' && b.t - P.t < 0.4, get = B.st === 'thrown' && P.cover[B.to] === i && B.end - P.t < 0.35;
       if (m.act === 'throw' && since < 0.55) { p = POSE.toss(clamp(since / 0.42, 0, 1)); rate = 30; } else if (m.act === 'catch' && since < 0.38) { p = POSE.grab(a.grabH); rate = 24; } else if (m.act === 'drop' && since < 0.9) p = POSE.grab(0.14, 0.4);
@@ -142,7 +142,7 @@ void main() { vec2 z = vec2(${ZONE.x.toFixed(2)}, ${((ZONE.hi - ZONE.lo) / 2).to
     a.act(p, dt, rate);
   }
   function pitcher(G, dt, V) {
-    const a = men[0], side = G.fld; a.who(S.order[side][0], side, { glove: true }); const run = a.walk(MOUND[0], MOUND[1], 7, dt); a.h = mound(a.x, a.y); if (run > 0.02) { a.act(POSE.run(a.ph, run), dt); a.show(); M.rel = null; return; } a.turn(Math.PI, dt, 10);
+    const a = men[0], side = G.fld, id = S.order[side][G.hurl]; if (a.id !== id && a.side === side && G.duo) dust(MOUND[0], MOUND[1], 12, 1.4, SOIL, 0.34); a.who(id, side, { glove: true }); const run = a.walk(MOUND[0], MOUND[1], 7, dt); a.h = mound(a.x, a.y); if (run > 0.02) { a.act(POSE.run(a.ph, run), dt); a.show(); M.rel = null; return; } a.turn(Math.PI, dt, 10);
     let w = 0, p = null, rate = 12; if (G.ph === 'wind') { const W = G.wind; if (W.out) { if (!M.rel || M.rel.out !== W.out) M.rel = { out: W.out, from: G.t, w0: V.arm ? 0.8 : clamp(M.w || 0.3, 0.3, 0.6) }; const r = M.rel; w = lerp(r.w0, 1, clamp((G.t - r.from) / Math.max(0.05, r.out - r.from), 0, 1)); rate = 40; } else { w = Math.min(0.6, G.pt / 0.5 * 0.5); if (w >= 0.5) w = 0.5 + 0.05 * Math.sin(S.t * 5); rate = 20; } }
     else if (M.rel && G.t - M.rel.out < 1.1) { w = 1 + clamp((G.t - M.rel.out) / 0.55, 0, 1); rate = 22; }
     M.w = w; if (V.arm && !(G.ph === 'wind' && G.wind.out) && w < 1) { p = POSE.arm(V.arm, G.ph === 'wind' ? 1 : 0); rate = 30; } else p = w > 0 ? POSE.wind(w) : look(a, POSE.wind(0.02 * Math.sin(S.t * 2) + 0.02), 0, 0, 1, 0.5); if (G.ph === 'call' && G.said && G.said.cls === 'out' && !G.play) p = POSE.cheer(S.t, 1); a.act(p, dt, rate); a.show();
@@ -209,10 +209,11 @@ void main() { vec2 z = vec2(${ZONE.x.toFixed(2)}, ${((ZONE.hi - ZONE.lo) / 2).to
 
   // ---------- 고르기 · 결과 화면의 선수들 ----------
   function selectStage(V, dt) {
-    for (const a of [...men, ...runs]) if (a !== men[2] && a !== men[3]) a.hide(); bat.hide(); putBall(0, 0, 0, false); const n2 = V.two ? 2 : 1; for (let i = 0; i < 2; i++) { const a = men[2 + i]; if (i >= n2) { a.hide(); continue; } const id = V.picks[i], since = S.t - (V.pickAt[i] || -9), hop = Math.max(0, Math.sin(Math.min(1, since / 0.36) * Math.PI)) * 0.3; if (a.id !== id || a.side !== i) a.fresh = true; a.who(id, i, { bat: !!V.ok[i] }); a.x = n2 > 1 ? (i ? 1.12 : -1.12) : 0; a.y = 0.4; a.h = hop; a.dir = Math.PI + (n2 > 1 ? (i ? 0.16 : -0.16) : 0) + (since < 0.5 ? (1 - ease(since / 0.5)) * 2.6 : 0); a.act(V.ok[i] ? POSE.cheer(S.t, i) : since < 1.6 ? POSE.wave(S.t) : POSE.stand(S.t + i), dt, 12); a.show(); }
+    for (const a of [...men, ...runs]) if (a !== men[2] && a !== men[3]) a.hide(); bat.hide(); putBall(0, 0, 0, false); const n2 = V.two ? 2 : 1; for (let i = 0; i < 2; i++) { const a = men[2 + i]; if (i >= n2) { a.hide(); continue; } const id = V.picks[i], since = S.t - (V.pickAt[i] || -9), hop = Math.max(0, Math.sin(Math.min(1, since / 0.36) * Math.PI)) * 0.3; const sd = V.team ? 0 : i; if (a.id !== id || a.side !== sd) a.fresh = true; a.who(id, sd, { bat: !!V.ok[i] }); a.x = n2 > 1 ? (i ? 1.12 : -1.12) : 0; a.y = 0.4; a.h = hop; a.dir = Math.PI + (n2 > 1 ? (i ? 0.16 : -0.16) : 0) + (since < 0.5 ? (1 - ease(since / 0.5)) * 2.6 : 0); a.act(V.ok[i] ? POSE.cheer(S.t, i) : since < 1.6 ? POSE.wave(S.t) : POSE.stand(S.t + i), dt, 12); a.show(); }
   }
   function resultStage(V, dt) {
-    const o = S.order, w = V.win, cast = w < 0 ? [[0, o[0][0]], [1, o[1][0]], [0, o[0][1]], [1, o[1][1]], [0, o[0][2]]] : [[w, V.star !== undefined && V.star !== null ? V.star : o[w][0]], ...o[w].filter(i => i !== V.star).slice(0, 4).map(i => [w, i])], at = [[-0.35, 0.9], [-1.65, 1.7], [0.95, 1.8], [-0.95, 2.9], [0.4, 3.1]], off = V.wide ? -1.15 : 0;
+    const o = S.order, w = V.win, us = V.team && w < 1, rest = us ? o[0].slice(2).sort((p, q) => (q === V.star) - (p === V.star)) : [];   // 둘이 한 팀이면 두 사람의 친구가 나란히 앞에
+    const cast = us ? [[0, o[0][0]], [0, o[0][1]], ...(w < 0 ? [[1, o[1][0]], [1, o[1][1]], [0, rest[0]]] : rest.slice(0, 3).map(i => [0, i]))] : w < 0 ? [[0, o[0][0]], [1, o[1][0]], [0, o[0][1]], [1, o[1][1]], [0, o[0][2]]] : [[w, V.star !== undefined && V.star !== null ? V.star : o[w][0]], ...o[w].filter(i => i !== V.star).slice(0, 4).map(i => [w, i])], at = us ? [[-0.6, 0.95], [0.6, 0.95], [-1.5, 2.3], [0, 2.4], [1.5, 2.5]] : [[-0.35, 0.9], [-1.65, 1.7], [0.95, 1.8], [-0.95, 2.9], [0.4, 3.1]], off = V.wide ? -1.15 : 0;
     all.forEach((a, i) => { const c = cast[i]; if (!c) { a.hide(); return; } if (a.id !== c[1] || a.side !== c[0]) a.fresh = true; a.who(c[1], c[0], {}); a.x = at[i][0] + off; a.y = at[i][1]; a.h = 0; a.dir = Math.PI + at[i][0] * 0.12; a.act(V.sad ? POSE.sad(S.t + i) : POSE.cheer(S.t, i * 1.7), dt); a.show(); }); putBall(0, 0, 0, false); if (S.t > (M.shout || 0) && !V.sad) { M.shout = S.t + rnd(0.7, 1.5); show(1, 0.1); }
   }
 

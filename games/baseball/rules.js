@@ -7,6 +7,7 @@
  *    swing({ lead 방망이가 공을 만나는 데까지 남은 시간, pow, loft, live 조이콘인가 })      휘두르기 (사람 타자)
  *    ph   'intro' 소개 · 'set' 투수가 던지길 기다림 · 'wind' 와인드업 · 'fly' 공이 날아옴 · 'catch' 포수가 받음 · 'play' 맞은 공이 구르는 중 · 'call' 판정 · 'swap' 공수 교대 · 'over' 끝
  *    inn 몇 회 · half 0 초 / 1 말 · bat · fld 공격 · 수비 쪽 · outs · balls · strikes · bases [1루, 2루, 3루의 선수 번호 | null] · score · line [쪽][회] · who 지금 타자
+ *    now 지금 타석이 그 팀의 몇 번째인가 · duo 둘이 한 팀일 때 저마다 해낸 것 [{ hit, hr, rbi, k }, …] (sides의 both: true — 타자가 바뀔 때마다 P1과 P2가 번갈아 치고 던짐) · hurler 지금 투수
  *    ball { x, y, h, st }  · pit 지금 던진 공 · ft 손을 떠난 뒤 지난 시간 · play (play.js) · fly 더비·파울에서 날아가는 공
  *  더비: 홈런 10점 · 담장 맞힘 5점 · 멀리(보이는 거리 100m) 3점 · 앞으로 1점 · 등불을 맞히면 +10점. 마지막 공은 황금 공이라 두 배
  * ============================================================ */
@@ -26,13 +27,15 @@
     constructor(o) {
       Object.assign(this, { mode: o.mode || 'match', innings: o.innings || 3, level: clamp(o.level === undefined ? 1 : o.level, 0, 2), help: o.help || [false, false], sides: o.sides, rnd: o.rnd || Math.random, demo: !!o.demo, perTurn: 5, each: o.balls || 10 });
       this.ev = []; this.t = 0; this.pt = 0; this.ph = 'intro'; this.inn = 1; this.half = 0; this.outs = this.balls = this.strikes = 0; this.bases = [null, null, null]; this.score = [0, 0]; this.line = [[], []]; this.at = [0, 0]; this.play = null; this.fly = null; this.pit = null; this.sw = null; this.avgT = 1; this.over = null; this.lamps = []; this.half1 = 0;
-      this.stat = [0, 1].map(() => ({ hits: 0, hr: 0, far: 0, k: 0, bb: 0, list: [], kid: {} })); this.hands = [0, 0]; this.used = [0, 0]; this.ball = { x: 0, y: PARK.mound, h: 1, st: 'hand' }; if (this.mode === 'match') this.line[0][0] = 0;
+      this.stat = [0, 1].map(() => ({ hits: 0, hr: 0, far: 0, k: 0, bb: 0, list: [], kid: {} })); this.hands = [0, 0]; this.used = [0, 0]; this.now = 0; this.duo = null; this.ball = { x: 0, y: PARK.mound, h: 1, st: 'hand' }; if (this.mode === 'match') this.line[0][0] = 0;
+      for (const s of this.sides) if (s.both) { this.duo = [0, 1].map(() => ({ hit: 0, hr: 0, rbi: 0, k: 0 })); Object.defineProperty(s, 'human', { configurable: true, enumerable: true, get: () => this.now % 2 }); }
     }
     say(k, more) { this.ev.push(Object.assign({}, more, { k, t: this.t })); }
     go(ph) { this.ph = ph; this.pt = 0; }
     get derby() { return this.mode === 'derby'; } get bat() { return this.half; } get fld() { return 1 - this.half; }
     get who() { const s = this.sides[this.bat]; return s.order[this.at[this.bat] % s.order.length]; }
     get batHuman() { return this.sides[this.bat].human; } get pitHuman() { return this.derby ? -1 : this.sides[this.fld].human; }
+    get hurl() { return this.duo && this.sides[this.fld].both ? this.now % 2 : 0; } get hurler() { return this.sides[this.fld].order[this.hurl]; }   // 투수: 주장. 둘이 한 팀이면 지금 던지는 사람이 고른 친구
     get golden() { return this.derby && this.used[this.bat] === this.each - 1; }
     get aided() { const p = this.batHuman; return p >= 0 && !!this.help[p]; }
     get win() { return this.aided ? WIN_HELP : WIN; }
@@ -99,13 +102,14 @@
     call(text, sec, cls = '', sub = '') { this.wait = sec; this.said = { text, cls, sub }; this.say('call', { text, cls, sub, sec }); this.go('call'); }
     judge() {
       const p = this.pit, s = this.sw, st = this.stat[this.bat], tried = !!s || this.tried, tip = s && s.dt >= 0 ? '조금 늦었어요' : tried ? '조금 빨랐어요' : ''; if (this.derby) { this.used[this.bat]++; st.list.push({ pts: 0, k: tried ? 'miss' : 'look' }); this.call(tried ? '헛스윙!' : '아깝다!', 0.95, 'small', tip || '휘둘러야 점수가 나요'); return; }   // tried: 너무 일러서 안 센 스윙도 휘두른 것
-      if (s || p.strike) { this.strikes++; if (this.strikes >= 3) { st.k++; this.out(tried ? '삼진 아웃!' : '삼진! 가만히 봤어요', tip); return; } this.call(s ? '헛스윙!' : '스트라이크!', 0.85, 'strike', tip); }
+      if (s || p.strike) { this.strikes++; if (this.strikes >= 3) { st.k++; if (this.duo && this.pitHuman >= 0) this.duo[this.pitHuman].k++; this.out(tried ? '삼진 아웃!' : '삼진! 가만히 봤어요', tip); return; } this.call(s ? '헛스윙!' : '스트라이크!', 0.85, 'strike', tip); }
       else { this.balls++; if (this.balls >= 4) { st.bb++; this.walk(); return; } this.call('볼', 0.7, 'ball'); }
     }
     out(text, sub = '') { this.outs++; this.say('outs', { n: this.outs }); this.batterDone(); this.call(text, 1.5, 'out', sub); }
-    walk() { const b = this.bases, id = this.who, runs = []; if (b[0] !== null) { if (b[1] !== null) { if (b[2] !== null) runs.push(b[2]); b[2] = b[1]; } b[1] = b[0]; } b[0] = id; if (runs.length) this.kid(id).rbi += runs.length; this.runIn(runs); this.batterDone(); this.call('볼넷! 1루로', 1.5, 'good', runs.length ? '밀어내기 1점!' : ''); }
+    walk() { const b = this.bases, id = this.who, runs = []; if (b[0] !== null) { if (b[1] !== null) { if (b[2] !== null) runs.push(b[2]); b[2] = b[1]; } b[1] = b[0]; } b[0] = id; if (runs.length) { this.kid(id).rbi += runs.length; this.mine('rbi', runs.length); } this.runIn(runs); this.batterDone(); this.call('볼넷! 1루로', 1.5, 'good', runs.length ? '밀어내기 1점!' : ''); }
     runIn(ids) { if (!ids.length) return; const s = this.bat, L = this.line[s]; this.score[s] += ids.length; L[this.inn - 1] = (L[this.inn - 1] || 0) + ids.length; this.say('score', { side: s, n: ids.length, ids }); }
     kid(id) { const k = this.stat[this.bat].kid; return k[id] || (k[id] = { hit: 0, hr: 0, rbi: 0 }); }   // 그 선수의 오늘 기록
+    mine(k, n) { if (this.duo && this.batHuman >= 0) this.duo[this.batHuman][k] += n; }   // 둘이 한 팀: 지금 치는 사람이 해낸 것
     batterDone() { this.at[this.bat]++; this.balls = this.strikes = 0; this.fresh = true; }
     playing(dt) {
       const F = this.fly, B = this.ball; if (this.play) { const P = this.play; P.step(dt); for (const e of P.events.splice(0)) this.say('p:' + e.k, e); const k = Math.max(0, 1 - this.pt / 0.09), o = this.off; B.x = P.ball.x + (P.ball.st === 'fly' ? o.x * k : 0); B.y = P.ball.y + (P.ball.st === 'fly' ? o.y * k : 0); B.h = P.ball.h; if (P.done) this.settle(P.result); return; }
@@ -120,7 +124,7 @@
       this.score[this.bat] += pts; this.fly = null; this.say('score', { side: this.bat, n: pts }); const plus = `+${pts}점${lamp ? ' · 등불 명중!' : ''}${gold > 1 ? ' · 황금 공 두 배!' : ''}`; this.call(over ? `홈런! ${m}m` : wall ? `담장 직격! ${m}m` : `${m}m`, over ? 1.7 : 1.15, over ? 'hr' : 'good', plus);
     }
     settle(r) {
-      const st = this.stat[this.bat]; this.play = null; this.fly = null; this.outs += r.outs; this.bases = r.bases.slice(); if (r.hit) st.hits++; const kd = this.kid(this.who), round = r.kind === 'hr' || r.kind === 'inside'; if (r.hit) kd.hit++; if (round) { kd.hr++; st.hr++; } kd.rbi += r.runs.length; const m = show(r.dist); if (r.kind === 'hr') st.far = Math.max(st.far, m);
+      const st = this.stat[this.bat]; this.play = null; this.fly = null; this.outs += r.outs; this.bases = r.bases.slice(); if (r.hit) st.hits++; const kd = this.kid(this.who), round = r.kind === 'hr' || r.kind === 'inside'; if (r.hit) kd.hit++; if (round) { kd.hr++; st.hr++; } kd.rbi += r.runs.length; this.mine('rbi', r.runs.length); if (r.hit) this.mine('hit', 1); if (round) this.mine('hr', 1); const m = show(r.dist); if (r.kind === 'hr') st.far = Math.max(st.far, m);
       this.runIn(r.runs); if (r.outs) this.say('outs', { n: this.outs }); this.batterDone(); const n = r.runs.length, cls = round ? 'hr' : r.outs ? 'out' : 'good'; this.call(r.text, r.kind === 'hr' ? 2.2 : r.outs ? 1.4 : 1.5, cls, r.kind === 'hr' ? `${m}m` : n && r.kind !== 'fly' ? `${n}점!` : ''); this.last = r;
     }
     // 오늘의 별: 이긴 쪽에서 가장 잘 친 선수
@@ -139,7 +143,7 @@
       }
       this.go('set'); if (this.fresh || this.pit === null) this.newBatter();
     }
-    newBatter() { this.fresh = false; this.waitP = 0; this.say('batter', { side: this.bat, who: this.who }); this.relight(); }
+    newBatter() { this.fresh = false; this.now = this.at[this.bat]; this.waitP = this.duo && this.batHuman >= 0 ? 1.6 : 0; this.say('batter', { side: this.bat, who: this.who }); this.relight(); }
     relight() { if (this.derby && this.makeLamps && (!this.lamps.length || this.lamps.every(l => l.hit) || this.used[this.bat] % this.perTurn === 0)) this.lamps = this.makeLamps(this.rnd); }
     finish(how = '') { const [a, b] = this.score, one = this.derby && this.sides[1] && this.sides[1].off; this.over = { how, win: one ? 0 : a > b ? 0 : b > a ? 1 : -1 }; this.say('over', this.over); this.go('over'); }
   }

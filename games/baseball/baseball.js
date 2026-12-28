@@ -1,6 +1,6 @@
 /* ============================================================
  * 별밤 야구 — 조이콘을 방망이처럼 휘두르고 공을 던지듯 뿌리는 야구 (1~2인, 한 화면을 같이 봄)
- *  - 한 판 승부: 한 사람이 치면 다른 사람이 던짐 (혼자면 컴퓨터 팀과) · 홈런 더비: 번갈아 치며 점수 겨루기
+ *  - 한 판 승부: 한 사람이 치면 다른 사람이 던짐 (혼자면 컴퓨터 팀과) · 둘이 한 팀: 타자가 바뀔 때마다 번갈아 치고 던져서 컴퓨터 팀과 · 홈런 더비: 번갈아 치며 점수 겨루기
  *  - 수비와 주루는 저절로. 사람은 치기와 던지기만
  *  - 이 파일: 경기 흐름(메뉴 → 주장 고르기 → 경기 → 결과) · 입력(조이콘 1:1 · 패드 · 키보드) · 소리와 글씨 · 기록 · 그림 단계 조절
  *    규칙 rules.js(공 하나하나) · play.js(수비와 주루) · ball.js(공) · 선수 cast.js · kids.js · 야구장 park.js · 장면 scene.js · 화면 글자 hud.js · 로비 baseball-ui.js
@@ -15,7 +15,7 @@ const $ = id => document.getElementById(id), { clamp, lerp, gauss, show: metres 
 // ---------- 설정 ----------
 const P0 = N.prefs(), settings = {
   mode: STORE.get('baseball.mode', '2p'),          // '2p' 둘이 · '1p' 혼자
-  play: STORE.get('baseball.play', 'match'),       // 'match' 한 판 승부 · 'derby' 홈런 더비
+  play: STORE.get('baseball.play', 'match'),       // 'match' 한 판 승부 · 'derby' 홈런 더비 · 'team' 둘이 한 팀 (둘이 할 때만. 혼자면 한 판 승부)
   level: STORE.get('baseball.level', 1),           // 컴퓨터 실력: 0 쉬움 · 1 보통 · 2 어려움
   innings: STORE.get('baseball.innings', 3),
   balls: STORE.get('baseball.balls', 10),          // 더비에서 한 사람이 치는 공
@@ -26,7 +26,7 @@ const P0 = N.prefs(), settings = {
 };
 const SHARED = ['sensitivity', 'latencyMs', 'quality'], whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, pair = (v, ok, d) => (Array.isArray(v) && v.length === 2 && v.every(ok) ? v : d);
 if (!['2p', '1p'].includes(settings.mode)) settings.mode = '2p';
-if (!['match', 'derby'].includes(settings.play)) settings.play = 'match';
+if (!['match', 'derby', 'team'].includes(settings.play)) settings.play = 'match';
 if (!whole(settings.level, 0, 2)) settings.level = 1;
 if (![1, 3, 5].includes(settings.innings)) settings.innings = 3;
 if (![5, 10, 20].includes(settings.balls)) settings.balls = 10;
@@ -38,17 +38,17 @@ const TOUR = N.cup && N.cup.enter('baseball', settings, k => 'baseball.' + k);  
 const game = { state: 'play', demo: true, paused: false, told: false, flow: 1, slow: 0, miss: [0, 0] };   // state play(경기 · 시범) · select · result · flow 시간이 흐르는 빠르기 (맞는 순간 잠깐 느리게)
 let G = null, clock = 0, frameAt = 0, demoHeld = false, pausedAt = 0, pauseHold = 1;   // G rules.js의 경기 · frameAt 마지막으로 시간을 보낸 때 (그 뒤에 온 입력은 그만큼 더 늦은 것)
 let realNow = () => performance.now() / 1000;
-const two = () => settings.mode === '2p', playing = () => !game.demo && game.state === 'play', live = () => playing() && !game.paused && !!G && G.ph !== 'over', lone = () => !two() && !!G && !game.demo && G.pitHuman >= 0;   // lone: 혼자 하는 사람이 던지는 중 (투수 뒤에서 봄)
+const two = () => settings.mode === '2p', team = () => two() && settings.play === 'team', duel = () => two() && !team(), playing = () => !game.demo && game.state === 'play', live = () => playing() && !game.paused && !!G && G.ph !== 'over', lone = () => !duel() && !!G && !game.demo && G.pitHuman >= 0;   // team 둘이 한 팀 · duel 둘이 겨룸 · lone 컴퓨터 타자에게 던지는 중 (투수 뒤에서 봄)
 const setDemoPaused = on => { demoHeld = !!on && game.demo && !game.paused; return demoHeld; };
 const lag = () => settings.latencyMs / 1000 + clamp((1 / (gfx.dispFps || 60) - 1 / 60) * 1.5, 0, 0.15);   // 화면과 무선이 늦는 만큼
 
 function makeGame() {
-  const demo = game.demo, solo = !two(), derby = !demo && settings.play === 'derby', pick = not => { let k; do k = Math.floor(Math.random() * KIDS.length); while (k === not); return k; };
+  const demo = game.demo, solo = !two(), us = !demo && team(), derby = !demo && settings.play === 'derby', pick = not => { let k; do k = Math.floor(Math.random() * KIDS.length); while (k === not); return k; };
   const a = demo ? pick(-1) : settings.kids[0], b = demo || solo ? pick(a) : settings.kids[1];
-  G = new Game({ mode: derby ? 'derby' : 'match', innings: demo ? 9 : settings.innings, balls: settings.balls, level: settings.level, help: settings.help, demo, sides: [{ human: demo ? -1 : 0, order: lineup(a) }, { human: demo || solo ? -1 : 1, order: lineup(b), off: derby && solo }] });
+  G = new Game({ mode: derby ? 'derby' : 'match', innings: demo ? 9 : settings.innings, balls: settings.balls, level: settings.level, help: settings.help, demo, sides: us ? [{ both: true, order: [a, b, ...lineup(a).filter(k => k !== a && k !== b)] }, { human: -1, order: lineup(pick(a)) }] : [{ human: demo ? -1 : 0, order: lineup(a) }, { human: demo || solo ? -1 : 1, order: lineup(b), off: derby && solo }] });
   G.beforeCall = () => settleSwing(true); done = null; if (demo) G.introT = 0.1; game.flow = 1; game.slow = 0; game.miss = [0, 0]; game.seen = null; game.behind = [false, false]; if (SC && SC.ready) { SC.cast(G.sides.map(s => s.order)); drawBoard(); }
 }
-const teamOf = s => TEAMS[s].name, tagOf = s => (G.sides[s].human >= 0 ? 'P' + (G.sides[s].human + 1) : 'CPU');
+const teamOf = s => TEAMS[s].name, tagOf = s => (G.sides[s].both ? 'P1 · P2' : G.sides[s].human >= 0 ? 'P' + (G.sides[s].human + 1) : 'CPU');
 function drawBoard() {   // 외야의 전광판
   if (!SC || !SC.ready) return; if (game.demo) { SC.board({ big: '별밤 야구', sub: 'STARLIGHT BASEBALL' }); return; }
   const rows = G.sides.map((s, i) => ({ name: teamOf(i), color: TEAMS[i].color, line: G.derby ? [] : G.line[i].slice(), text: G.derby ? `남은 공 ${G.each - G.used[i]}개` : '', sum: G.score[i], on: i === G.bat, off: s.off })).filter(r => !r.off);
@@ -71,7 +71,7 @@ function update(dt) {
 }
 
 // ---------- 일어난 일 → 글씨 · 소리 · 떨림 ----------
-const stick = (id, p) => { if (p >= 0 && !game.demo && N.stickers) N.stickers.give(id, two() ? p : -1); };   // 스티커북 (shared/stickers.js): 처음 해낸 것만 한 번 알림
+const stick = (id, p, both) => { if (p >= 0 && !game.demo && N.stickers) N.stickers.give(id, two() && !both ? p : -1); };   // 스티커북 (shared/stickers.js): 처음 해낸 것만 한 번 알림
 function stickCall(e, bp, pp) {   // 판정이 날 때: 안타 · 홈런 · 삼진 · 병살
   const r = G.last !== game.seen ? G.last : null; game.seen = G.last;
   if (r) { if (r.hit) stick('s-hit', bp); if (r.kind === 'hr') { stick('s-homer', bp); if (r.runs.length === 4) stick('s-slam', bp); } if (r.outs >= 2) stick('s-double', pp); } else if (e.cls === 'out' && e.text.startsWith('삼진')) stick('s-out', pp);
@@ -91,18 +91,23 @@ function react(e) {
   else if (k === 'p:hr') { sfx('jingle', true); sfx('cheer', 3.4); if (bp >= 0) rumble(bp, 0.8, 420); }
   else if (k === 'p:catch') { sfx('mitt', 0.5); if (bp >= 0 && pp < 0) sfx('groan'); else sfx('applause', 0.4); } else if (k === 'p:pick') sfx('mitt', 0.25); else if (k === 'p:throw') sfx('throw'); else if (k === 'p:drop') sfx('plop');
   else if (k === 'p:safe') { sfx('slide'); sfx('umpire', 'safe'); sfx('applause', 0.5); } else if (k === 'p:out') { if (e.how !== 'fly') sfx('mitt', 0.45); sfx('umpire', 'out'); shouted = true; } else if (k === 'lamp') sfx('itemBox');
-  else if (k === 'score') { for (const i of [0, 1]) if (G.score[i] < G.score[1 - i]) game.behind[i] = true; sfx('point'); if (!G.derby) sfx('cheer', 1.6); drawBoard(); } else if (k === 'batter') drawBoard();
+  else if (k === 'score') { for (const i of [0, 1]) if (G.score[i] < G.score[1 - i]) game.behind[i] = true; sfx('point'); if (!G.derby) sfx('cheer', 1.6); drawBoard(); } else if (k === 'batter') { drawBoard(); if (G.duo) myTurn(); }
   else if (k === 'call') {
     stickCall(e, bp, pp);
     if (G.derby) drawBoard();
     HUD.call(e.text, e.sub, e.cls, Math.max(0.7, e.sec - 0.15), clock); if (e.cls === 'strike' || e.cls === 'ball' || e.cls === 'out' && !shouted) sfx('umpire', e.cls); if (e.cls === 'out') { if (bp >= 0 && pp < 0) sfx('groan'); } else if (e.cls === 'good') sfx('applause', 0.45);
   } else if (k === 'swap') {
     drawBoard(); sfx('organ'); const s = e.side, now = `${G.inn}회 ${G.half ? '말' : '초'}`, sub = G.derby ? `${lend >= 0 ? '컨트롤러를 건네주세요 · ' : ''}남은 공 ${G.each - G.used[s]}개` : e.extra ? `연장 ${now} · 2루에 주자를 두고 시작해요` : e.mercy ? `${now} · 5점을 내서 공수 교대!` : `${now} · ${teamOf(s)} 공격`;
-    HUD.big(two() ? `P${s + 1}가 칠 차례!`.replace('P1가', 'P1이') : s === 0 ? '우리가 칠 차례!' : '우리가 던질 차례!', sub, 's' + s, 2.1, clock);
+    HUD.big(duel() ? `P${s + 1}가 칠 차례!`.replace('P1가', 'P1이') : s === 0 ? '우리가 칠 차례!' : '우리가 던질 차례!', sub, 's' + s, 2.1, clock);
   } else if (k === 'over') {
-    tally(); if (N.stickers) N.stickers.look(true); if (!G.derby && e.win >= 0 && game.behind[e.win]) stick('s-back', G.sides[e.win].human); drawBoard(); const lost = !two() && G.over.win === 1; HUD.big(e.how === '끝내기' && !lost ? '끝내기 승리!' : '경기 끝!', G.sides[1].off ? `${G.score[0]}점` : `${G.score[0]} : ${G.score[1]}`, 'end', 3.6, clock);
+    tally(); if (N.stickers) N.stickers.look(true); if (!G.derby && e.win >= 0 && game.behind[e.win]) stick('s-back', G.sides[e.win].human, G.duo); drawBoard(); const lost = !duel() && G.over.win === 1; HUD.big(e.how === '끝내기' && !lost ? '끝내기 승리!' : '경기 끝!', G.sides[1].off ? `${G.score[0]}점` : `${G.score[0]} : ${G.score[1]}`, 'end', 3.6, clock);
     if (lost) { sfx('groan'); sfx('applause', 0.5); } else { sfx('jingle', e.win >= 0); sfx('cheer', 3); }
   }
+}
+let upAt = -1;   // 둘이 한 팀: 바로 앞에 하던 사람
+function myTurn() {   // 타자가 바뀔 때마다 이번엔 누구 차례인지. 컨트롤러가 하나뿐이면 건네받을 틈도
+  const p = G.sides[0].human, name = nameOf(G.bat ? G.hurler : G.who, 0), end = (name.charCodeAt(name.length - 1) - 0xac00) % 28 ? '이' : '가', give = lend >= 0 && p !== (upAt < 0 ? lend : upAt); upAt = p;
+  if (give && !G.bat) G.waitP = 3.2; HUD.big(`P${p + 1} 차례!`, `${name}${end} ${G.bat ? '던져요' : '쳐요'}${give ? ' · 컨트롤러를 건네주세요' : ''}`, 's' + p, give ? 2.2 : 1.4, clock); sfx('ready'); rumble(p, 0.3, 90);
 }
 function missed(p) {   // 헛스윙이 여섯 번 이어지면 '아이 도움'이 있다고 한 번 알려 줌
   if (++game.miss[p] < 6 || game.told || settings.help[p]) return; game.told = true; const say = COUCH ? COUCH.toast : HUD.toast; say(two() ? `${p ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요` : '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요', 7000);
@@ -127,10 +132,10 @@ const KB = [
 const GAME_KEYS = new Set(KB.flatMap(m => Object.values(m).flat())), KEYOF = {}; KB.forEach((m, i) => Object.entries(m).forEach(([k, l]) => l.forEach(c => { KEYOF[c] = [i, k]; })));
 const PADKIND = ['fast', 'slow', 'curve', 'drop', 'slow', 'fast', 'drop', 'curve'];   // 0 A 빠른 공 · 1 B 느린 공 · 2 X 휘는 공 · 3 Y 떨어지는 공 · 4 L · 5 R · 6 ZL · 7 ZR
 const padPrev = {}, padSel = {}, known = { bat: [0, 0], pit: [0, 0] };
-// 둘이 더비인데 컨트롤러가 하나뿐이면 건네며 함께 씀: 주장을 고를 때는 먼저 고른 사람이 준비한 다음부터, 경기에서는 지금 치는 사람 것. 키보드를 쓰는 사람은 제 것이 있는 셈
+// 둘이 번갈아 하는 판(더비 · 한 팀)인데 컨트롤러가 하나뿐이면 건네며 함께 씀: 주장을 고를 때는 먼저 고른 사람이 준비한 다음부터, 경기에서는 지금 치거나 던지는 사람 것. 키보드를 쓰는 사람은 제 것이 있는 셈
 let lend = -1; const typed = [false, false], gear = p => !!PADS.mine(p) || JC.list.some(j => j.ok && !j.quiet && j.player === p);   // lend: 그 하나뿐인 컨트롤러의 자리 (아니면 -1)
-const findLend = () => { lend = -1; if (two() && settings.play === 'derby' && (selectOpen() || playing())) for (const p of [0, 1]) if (!typed[1 - p] && gear(p) && !gear(1 - p)) lend = p; };
-const from = p => (lend >= 0 ? lend : p), turn = p => (p === lend && (selectOpen() ? sel[p].ready && !sel[1 - p].ready : live() && G.batHuman === 1 - p) ? 1 - p : p);   // from: p가 지금 쓰는 컨트롤러의 자리 · turn: 자리 p의 컨트롤러가 지금 누구 것인가
+const findLend = () => { lend = -1; if (two() && settings.play !== 'match' && (selectOpen() || playing())) for (const p of [0, 1]) if (!typed[1 - p] && gear(p) && !gear(1 - p)) lend = p; };
+const from = p => (lend >= 0 ? lend : p), turn = p => (p === lend && (selectOpen() ? sel[p].ready && !sel[1 - p].ready : live() && (G.batHuman === 1 - p || G.pitHuman === 1 - p)) ? 1 - p : p);   // from: p가 지금 쓰는 컨트롤러의 자리 · turn: 자리 p의 컨트롤러가 지금 누구 것인가
 const backTo = (seat, p) => selBack(p !== seat && !sel[p].ready ? seat : p);   // 뒤로: 아직 안 고른 사람 차례면 먼저 고른 사람의 준비를 풂
 function readInputs() {
   const any = l => l.some(c => keys.has(c)), now = realNow(); findLend();
@@ -204,7 +209,7 @@ function pollJoys(dt) {
     if (flat <= 0.35 || Math.hypot(w.x, w.y, w.z) >= 1.5) { jc.bbQuiet = 0; continue; } if (!jc.bbOk) { if ((jc.bbQuiet = (jc.bbQuiet || 0) + dt) > 0.4) { jc.bbOk = true; jc.bbYaw = yaw; } continue; }
     const d = wrap(yaw - jc.bbYaw); jc.bbYaw += d * Math.min(1, dt / (Math.abs(d) < 0.9 ? 0.8 : 3));
   }
-  for (const s of [0, 1]) { const p = G ? sideOf(s) : -1; if (p >= 0 && !game.demo && grip[p].side && G.hands[s] !== grip[p].side && ['intro', 'set', 'call', 'swap'].includes(G.ph)) G.hands[s] = grip[p].side; }   // 치는 쪽은 공이 날아오지 않을 때만 바꿈
+  for (const s of [0, 1]) { const p = G ? sideOf(s) : -1; if (p >= 0 && !game.demo && (grip[p].side || G.duo) && G.hands[s] !== grip[p].side && ['intro', 'set', 'call', 'swap'].includes(G.ph)) G.hands[s] = grip[p].side; }   // 치는 쪽은 공이 날아오지 않을 때만 바꿈
 }
 function readSwing(p, jc, t, pow) {   // 방금 휘두른 것이 무엇인가: 'swing' 친 것 · 'back' 반대로 간 것(뒤로 뺌) · 'drop' 내려온 것 · 'new' 처음 휘두른 것이라 아직 모름. 휘두른 쪽으로 오른손·왼손을, 가장 빨랐던 순간의 방망이로 TV 쪽을 알아냄. rise 그때 방망이 끝이 올라가던 기울기
   const side = jc.lastSide === 'fh' ? 1 : jc.lastSide === 'bh' ? -1 : 0, path = jc.lastPath || 0, g = grip[p], was = g.side; if (!jc.q) return { what: Math.abs(path) > 0.6 ? 'drop' : 'swing', rise: path };
@@ -257,11 +262,12 @@ window.addEventListener('blur', () => keys.clear());
 const hideOverlays = (...ids) => { for (const id of ids) $(id).classList.add('hidden'); }, openOf = id => !$(id).classList.contains('hidden'), menuOpen = () => openOf('menu'), resultOpen = () => openOf('result'), selectOpen = () => openOf('select');
 const sel = [{ ready: false, at: -9 }, { ready: false, at: -9 }], selCPU = i => !two() && i === 1; let selStartAt = 0;
 function openSelect() {
-  typed[0] = typed[1] = false; setDemoPaused(false); sfxInit(); saveSettings(); Object.assign(game, { demo: false, paused: false, state: 'select', told: false }); selStartAt = 0; hideOverlays('menu', 'result', 'pause'); $('select').classList.remove('hidden'); HUD.show(false); assignJoyCons();
-  for (const i of [0, 1]) Object.assign(sel[i], { ready: selCPU(i), at: SC ? SC.t : 0 }); if (SC && SC.ready) SC.board({ big: '주장을 골라요', sub: settings.play === 'derby' ? '홈런 더비' : `${settings.innings}회 승부` }); renderSelect();
+  typed[0] = typed[1] = false; setDemoPaused(false); sfxInit(); apart(); saveSettings(); Object.assign(game, { demo: false, paused: false, state: 'select', told: false }); selStartAt = 0; hideOverlays('menu', 'result', 'pause'); $('select').classList.remove('hidden'); HUD.show(false); assignJoyCons();
+  for (const i of [0, 1]) Object.assign(sel[i], { ready: selCPU(i), at: SC ? SC.t : 0 }); if (SC && SC.ready) SC.board({ big: '주장을 골라요', sub: settings.play === 'derby' ? '홈런 더비' : `${team() ? '둘이 한 팀 · ' : ''}${settings.innings}회 승부` }); renderSelect();
 }
+const mateSide = i => (team() ? 0 : i), apart = () => { if (team() && settings.kids[0] === settings.kids[1]) settings.kids[1] = mod(settings.kids[1] + 1, KIDS.length); };   // 둘이 한 팀이면 둘 다 달님 팀 옷 · 서로 다른 친구로
 function selBack(i) { if (game.state !== 'select') return; if (sel[i].ready && !selCPU(i)) selReady(i, false); else if (!sel[1 - i].ready || selCPU(1 - i)) toMenu(); }
-function selMove(i, d, force) { if (game.state !== 'select' || selCPU(i) || (sel[i].ready && !force)) return; settings.kids[i] = mod(settings.kids[i] + d, KIDS.length); sel[i].ready = false; sel[i].at = SC ? SC.t : 0; selStartAt = 0; saveSettings(); sfx('tick'); renderSelect(); }
+function selMove(i, d, force) { if (game.state !== 'select' || selCPU(i) || (sel[i].ready && !force)) return; do settings.kids[i] = mod(settings.kids[i] + d, KIDS.length); while (team() && settings.kids[i] === settings.kids[1 - i]); sel[i].ready = false; sel[i].at = SC ? SC.t : 0; selStartAt = 0; saveSettings(); sfx('tick'); renderSelect(); }
 function selReady(i, on) { if (game.state !== 'select' || selCPU(i) || sel[i].ready === on) return; sel[i].ready = on; if (on) sfx('ready'); else selStartAt = 0; if (sel[0].ready && sel[1].ready && !selStartAt) selStartAt = clock + 1.1; renderSelect(); }
 function toggleHelp(i) { if ((game.state !== 'select' && !game.paused) || selCPU(i)) return; settings.help[i] = !settings.help[i]; if (settings.help[i] && game.paused) aidUsed[i] = true; saveSettings(); sfx('tick'); renderHelp(); }
 function renderHelp() { for (const i of [0, 1]) for (const id of ['selu', 'pauh']) { const b = $(id + i), on = settings.help[i]; b.textContent = `${id === 'pauh' ? `P${i + 1} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'EO'[i]); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.classList.toggle('hidden', selCPU(i)); } }
@@ -272,19 +278,19 @@ function selHint(i) {
 function renderSelect() {
   $('selc1').classList.toggle('hidden', !two());
   for (const i of [0, 1]) {
-    const n = settings.kids[i], K = KIDS[n]; $('seln' + i).textContent = nameOf(n, i); $('selk' + i).textContent = K.kind; $('seld' + i).textContent = K.desc; $('sels' + i).textContent = sel[i].ready ? '준비 완료!' : `${n + 1} / ${KIDS.length}`; $('selc' + i).classList.toggle('rd', sel[i].ready); $('selr' + i).textContent = sel[i].ready ? '준비 취소' : '준비';
-    $('selp' + i).innerHTML = KIDS.map((k, q) => `<i class="${q === n ? 'on' : ''}" style="--a:${k.fur[i][0]};--b:${k.fur[i][1]}">${k.kind}</i>`).join(''); $('selh' + i).textContent = selHint(i);
+    const n = settings.kids[i], K = KIDS[n]; $('seln' + i).textContent = nameOf(n, mateSide(i)); $('selk' + i).textContent = K.kind; $('seld' + i).textContent = K.desc; $('sels' + i).textContent = sel[i].ready ? '준비 완료!' : `${n + 1} / ${KIDS.length}`; $('selc' + i).classList.toggle('rd', sel[i].ready); $('selr' + i).textContent = sel[i].ready ? '준비 취소' : '준비';
+    $('selp' + i).innerHTML = KIDS.map((k, q) => `<i class="${q === n ? 'on' : ''}" style="--a:${k.fur[mateSide(i)][0]};--b:${k.fur[mateSide(i)][1]}">${k.kind}</i>`).join(''); $('selh' + i).textContent = selHint(i);
   }
-  renderHelp(); $('selMsg').textContent = selStartAt ? '플레이 볼!' : two() ? '둘 다 준비되면 시작!' : '준비되면 시작!';
+  renderHelp(); $('selMsg').textContent = selStartAt ? '플레이 볼!' : two() ? (team() ? '둘 다 준비되면 한\u00a0팀으로 시작!' : '둘 다 준비되면 시작!') : '준비되면 시작!'; $('selSub').textContent = `${team() ? 'P1과 P2가 한 타자씩 번갈아 치고 던져요.' : '주장은 첫 타자이자 투수예요.'} 고르고 버튼을 누르면 준비 완료!`;
 }
 let hintT = 0;
 function updateSelectHints() { if (!selectOpen() || realNow() - hintT < 0.2) return; hintT = realNow(); for (const i of [0, 1]) { const el = $('selh' + i), txt = selHint(i), b = $('selu' + i), key = PADS.helpKey(i, 'EO'[i]); if (el.textContent !== txt) el.textContent = txt; if (b.dataset.key !== key) b.dataset.key = key; } }
 
 const aidUsed = [false, false];   // 이번 판에 아이 도움을 쓴 사람 (기록에는 안 셈)
 function startGame() {
-  setDemoPaused(false); sfxInit(); saveSettings(); Object.assign(game, { demo: false, paused: false, state: 'play', told: false }); selStartAt = 0; hideOverlays('menu', 'result', 'pause', 'select'); assignJoyCons(); Object.assign(arm, { on: false, want: null, joy: null, back: null }); pend = null; for (const i of [0, 1]) aidUsed[i] = settings.help[i]; makeGame();
+  setDemoPaused(false); sfxInit(); saveSettings(); Object.assign(game, { demo: false, paused: false, state: 'play', told: false }); selStartAt = 0; hideOverlays('menu', 'result', 'pause', 'select'); assignJoyCons(); Object.assign(arm, { on: false, want: null, joy: null, back: null }); pend = null; upAt = -1; for (const i of [0, 1]) aidUsed[i] = settings.help[i]; makeGame();
   HUD.start({ derby: G.derby, two: two(), innings: G.innings, each: G.each, sides: G.sides.map((s, i) => ({ name: teamOf(i), tag: tagOf(i), human: s.human, off: s.off })) }); HUD.show(true);
-  HUD.big(G.derby ? '홈런 더비' : '플레이 볼!', G.derby ? `공 ${G.each}개 · ${two() ? '다섯 개씩 번갈아 쳐요' : '담장을 넘겨요'}` : `${G.innings}회 승부 · ${teamOf(0)}이 먼저 쳐요`, 'start', 2.4, clock); sfx('organ');
+  HUD.big(G.derby ? '홈런 더비' : '플레이 볼!', G.derby ? `공 ${G.each}개 · ${two() ? '다섯 개씩 번갈아 쳐요' : '담장을 넘겨요'}` : `${G.innings}회 승부 · ${G.duo ? '우리가' : `${teamOf(0)}이`} 먼저 쳐요`, 'start', 2.4, clock); sfx('organ');
 }
 const again = () => { if (TOUR) TOUR.next(); else startGame(); };   // 결과 화면 첫 단추 · Enter: 한 판 더 / 놀자컵의 다음 종목
 function toMenu() { if (TOUR) { TOUR.leave(); return; } setDemoPaused(false); Object.assign(game, { demo: true, paused: false, state: 'play' }); selStartAt = 0; hideOverlays('pause', 'result', 'select'); $('menu').classList.remove('hidden'); HUD.show(false); makeGame(); syncMenu(); }
@@ -300,17 +306,17 @@ function onConfirm() {
 
 // 기록 (이 브라우저에): 더비 최고 점수(공 개수마다) · 가장 멀리 친 공 · 컴퓨터를 이긴 실력. 아이 도움을 쓴 사람은 빼고
 let REC = STORE.get('baseball.records', {}); if (!REC || typeof REC !== 'object' || Array.isArray(REC)) REC = {};
-const recNum = (o, k) => { const v = o && typeof o === 'object' ? o[k] : 0; return Number.isFinite(v) && v > 0 ? v : 0; }, derbyBest = n => recNum(REC.derby, n), farBest = () => recNum(REC, 'far'), beaten = lv => Array.isArray(REC.beat) && !!REC.beat[lv];
+const recNum = (o, k) => { const v = o && typeof o === 'object' ? o[k] : 0; return Number.isFinite(v) && v > 0 ? v : 0; }, derbyBest = n => recNum(REC.derby, n), farBest = () => recNum(REC, 'far'), beaten = lv => Array.isArray(REC.beat) && !!REC.beat[lv], together = lv => (Array.isArray(REC.team) && whole(REC.team[lv], 0, 1e6) ? REC.team[lv] : 0);   // together 둘이 한 팀으로 이긴 횟수
 function keepRecords() {
-  const out = [], S = [0, 1].filter(s => G.sides[s].human >= 0 && !aidUsed[G.sides[s].human]), tag = s => (two() ? `P${s + 1} ` : ''); let far = -1; for (const s of S) if (G.stat[s].far > farBest() && (far < 0 || G.stat[s].far > G.stat[far].far)) far = s;
+  const out = [], S = [0, 1].filter(s => G.sides[s].human >= 0 && !(G.duo ? aidUsed[0] || aidUsed[1] : aidUsed[G.sides[s].human])), tag = s => (duel() ? `P${s + 1} ` : ''); let far = -1; for (const s of S) if (G.stat[s].far > farBest() && (far < 0 || G.stat[s].far > G.stat[far].far)) far = s;
   if (G.derby) { let top = -1; for (const s of S) if (G.score[s] > derbyBest(G.each) && (top < 0 || G.score[s] > G.score[top])) top = s; if (top >= 0) { REC.derby = Object.assign({}, REC.derby, { [G.each]: G.score[top] }); out.push(`${tag(top)}더비 공 ${G.each}개 ${G.score[top]}점`); } }
-  else if (!two() && G.over.win === 0 && !aidUsed[0] && !beaten(settings.level)) { const b = [0, 1, 2].map(beaten); b[settings.level] = true; REC.beat = b; out.push(`컴퓨터 ‘${LEVEL[settings.level]}’을 처음 이겼어요`); }
+  else if (G.duo) { if (G.over.win === 0) { const n = [0, 1, 2].map(together); n[settings.level]++; REC.team = n; STORE.set('baseball.records', REC); } } else if (!two() && G.over.win === 0 && !aidUsed[0] && !beaten(settings.level)) { const b = [0, 1, 2].map(beaten); b[settings.level] = true; REC.beat = b; out.push(`컴퓨터 ‘${LEVEL[settings.level]}’을 처음 이겼어요`); }
   if (far >= 0) { REC.far = G.stat[far].far; out.push(`${tag(far)}가장 멀리 ${REC.far}m`); } if (out.length) STORE.set('baseball.records', REC); return out;
 }
-let done = null; const tally = () => done || (done = { recs: keepRecords(), versus: two() ? N.versus('baseball', G.over.win) : '' });   // 끝난 판의 셈: 끝난 순간에 해 두니까 '경기 끝!'이 떠 있는 동안 그만하거나 처음부터 해도 남음
+let done = null; const tally = () => done || (done = { recs: keepRecords(), versus: duel() ? N.versus('baseball', G.over.win) : G.duo ? duoTable() : '' });   // 끝난 판의 셈: 끝난 순간에 해 두니까 '경기 끝!'이 떠 있는 동안 그만하거나 처음부터 해도 남음
 const LEVEL = ['쉬움', '보통', '어려움'], BALLWORD = { hr: '홈런', wall: '담장', fair: '안타', foul: '파울', miss: '헛스윙', look: '안 침' };
 function showResult() {
-  if (game.state === 'result') return; game.state = 'result'; game.resultReal = realNow(); const w = G.over.win, [a, b] = G.score, solo = !two(), { recs, versus } = tally();
+  if (game.state === 'result') return; game.state = 'result'; game.resultReal = realNow(); const w = G.over.win, [a, b] = G.score, solo = !duel(), { recs, versus } = tally();
   $('resEyebrow').textContent = G.derby ? 'HOME RUN DERBY' : `FINAL · ${G.inn} INNING${G.inn > 1 ? 'S' : ''}`;
   $('resTitle').textContent = G.derby && solo ? `${a}점!` : w < 0 ? '비겼어요!' : solo ? (w === 0 ? (G.over.how === '끝내기' ? '끝내기 승리!' : '이겼어요!') : '아쉽게 졌어요') : `P${w + 1} ${G.over.how === '끝내기' ? '끝내기 승리!' : '승리!'}`;
   $('resBody').innerHTML = (G.derby ? derbyTable() : lineTable()) + versus;
@@ -319,6 +325,8 @@ function showResult() {
   $('resStar').innerHTML = st ? `<span><svg aria-hidden="true" class="icon"><use href="#i-star"/></svg>오늘의 별 <b>${nameOf(st.id, st.side)}</b> ${[st.hr ? `홈런 ${st.hr}` : '', st.hit ? `안타 ${st.hit}` : '', st.rbi ? `타점 ${st.rbi}` : ''].filter(Boolean).join(' · ')}</span>` : ''; $('resStar').classList.toggle('hidden', !st);
   $('resHint').textContent = `${PADS.goText()} = 한 판 더`; $('result').classList.remove('hidden'); if (TOUR) TOUR.dress(PADS.goText()); HUD.show(false); Object.assign(V, { win: w < 0 ? -1 : G.derby && solo ? 0 : w, star: st ? st.id : null, since: SC ? SC.t : 0 }); if (recs.length) sfx('jingle', true);
 }
+// 둘이 한 팀: 저마다 해낸 것과 함께 이긴 횟수
+const duoTable = () => { const n = together(settings.level), did = d => [d.hit ? `안타 ${d.hit}` : '', d.hr ? `홈런 ${d.hr}` : '', d.rbi ? `타점 ${d.rbi}` : '', d.k ? `삼진 잡기 ${d.k}` : ''].filter(Boolean).join(' · ') || '다음엔 꼭!'; return `<div class="duo-score">${G.duo.map((d, p) => `<p class="s${p}"><em>P${p + 1}</em> ${did(d)}</p>`).join('')}</div>${n ? `<p class="versus">둘이 힘을 합쳐 컴퓨터 ‘${LEVEL[settings.level]}’을 <b>${n}번</b> 이겼어요</p>` : ''}`; };
 // 회마다 점수 · 합계 · 안타 · 홈런
 const lineTable = () => { const n = Math.max(G.innings, G.inn), cells = f => Array.from({ length: n }, (_, i) => f(i)).join(''); return `<table class="line-score"><thead><tr><th></th>${cells(i => `<th>${i + 1}</th>`)}<th class="sum">점수</th><th>안타</th><th>홈런</th></tr></thead><tbody>${[0, 1].map(s => `<tr class="s${s}${G.over.win === s ? ' won' : ''}"><th><i></i>${teamOf(s)} <em>${tagOf(s)}</em></th>${cells(i => `<td>${G.line[s][i] === undefined ? '–' : G.line[s][i]}</td>`)}<td class="sum">${G.score[s]}</td><td>${G.stat[s].hits}</td><td>${G.stat[s].hr}</td></tr>`).join('')}</tbody></table>`; };
 const derbyTable = () => `<div class="derby-score">${G.sides.map((s, i) => (s.off ? '' : `<div class="s${i}${two() && G.over.win === i ? ' won' : ''}"><p><i></i>${teamOf(i)} <em>${tagOf(i)}</em><b>${G.score[i]}점</b></p><ol>${G.stat[i].list.map((d, q) => `<li class="${d.k}${q === G.each - 1 ? ' gold' : ''}" title="${BALLWORD[d.k] || ''}">${d.pts || '·'}</li>`).join('')}</ol><small>홈런 ${G.stat[i].hr}개${G.stat[i].far ? ` · 가장 멀리 ${G.stat[i].far}m` : ''}</small></div>`)).join('')}</div>`;
@@ -349,9 +357,9 @@ function updateSlotMeters() {
 function showWarn(t) { const w = $('hidWarn'); w.textContent = t; w.classList.toggle('hidden', !t); }
 function syncMenu() {
   const on = (id, f) => document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('on', f(b))), put = (id, v) => { const el = $(id); if (el && el.textContent !== v) el.textContent = v; }, derby = settings.play === 'derby';
-  on('modeRow', b => b.dataset.mode === settings.mode); on('lvRow', b => +b.dataset.lv === settings.level); on('playRow', b => b.dataset.play === settings.play); on('innRow', b => +b.dataset.inn === settings.innings); on('ballRow', b => +b.dataset.balls === settings.balls); on('qRow', b => b.dataset.q === settings.quality);
+  on('modeRow', b => b.dataset.mode === settings.mode); on('lvRow', b => +b.dataset.lv === settings.level); on('playRow', b => b.dataset.play === (settings.play === 'team' && !two() ? 'match' : settings.play)); document.querySelectorAll('#playRow button').forEach(b => { if (b.dataset.play === 'team') b.classList.toggle('hidden', !two()); }); $('playRow').classList.toggle('three', two()); on('innRow', b => +b.dataset.inn === settings.innings); on('ballRow', b => +b.dataset.balls === settings.balls); on('qRow', b => b.dataset.q === settings.quality);
   document.querySelectorAll('#lvRow button').forEach(b => { b.dataset.won = beaten(+b.dataset.lv) ? '1' : ''; b.title = beaten(+b.dataset.lv) ? '한 판 승부에서 이긴 적이 있어요' : ''; });
-  $('innRow').classList.toggle('hidden', derby); $('ballRow').classList.toggle('hidden', !derby); put('lenTitle', derby ? '공을 몇 개 칠까요?' : '몇 회까지 할까요?'); put('lvName', derby ? '공 빠르기' : 'CPU 실력'); $('lvRow').classList.toggle('hidden', two() && !derby);
+  $('innRow').classList.toggle('hidden', derby); $('ballRow').classList.toggle('hidden', !derby); put('lenTitle', derby ? '공을 몇 개 칠까요?' : '몇 회까지 할까요?'); put('lvName', derby ? '공 빠르기' : 'CPU 실력'); $('lvRow').classList.toggle('hidden', duel() && !derby);
   const best = derbyBest(settings.balls), mins = settings.innings === 1 ? '약 2분' : settings.innings === 3 ? '약 6분' : '약 10분'; put('lenHint', derby ? `한 사람에 공 ${settings.balls}개 · 마지막은 두 배짜리 황금 공${best ? ` · 최고 ${best}점` : ''}` : `${settings.innings}회에 ${mins} · 비기면 연장까지`);
   put('parkFact', farBest() ? `가장 멀리 친 공 ${farBest()}m` : `담장까지 ${metres(BB.PARK.line)}~${metres(BB.PARK.center)}m`); $('sens').value = settings.sensitivity; put('sensV', settings.sensitivity.toFixed(2)); $('lat').value = settings.latencyMs; put('latV', settings.latencyMs + 'ms'); $('ring').checked = settings.ring;
   for (const [id, k] of VOL) { $(id).value = Math.round(A.vol[k] * 100); $(id + 'V').textContent = Math.round(A.vol[k] * 100) + '%'; } $('gfxInfo').textContent = gfxInfoText(); renderSlots();
@@ -394,7 +402,7 @@ function autoStep(fps) {
 }
 const V = { mode: 'demo', lone: false, ring: null, zone: 0, aim: null, bat: null, arm: null, dusk: 0.5, two: true, picks: settings.kids, pickAt: [-9, -9], ok: [false, false], win: 0, star: null, wide: false, since: 0 };   // 장면에 알려 주는 것 (scene.js의 V)
 function sceneView(dt) {
-  V.mode = game.demo ? 'demo' : game.state; V.two = two(); V.picks = settings.kids; for (const i of [0, 1]) { V.pickAt[i] = sel[i].at; V.ok[i] = sel[i].ready; } V.wide = GL.w >= 1000 && GL.w > GL.h * 1.2; V.lone = lone(); V.bat = V.arm = V.aim = V.ring = null; V.zone = 0;
+  V.mode = game.demo ? 'demo' : game.state; V.two = two(); V.team = team(); V.picks = settings.kids; for (const i of [0, 1]) { V.pickAt[i] = sel[i].at; V.ok[i] = sel[i].ready; } V.wide = GL.w >= 1000 && GL.w > GL.h * 1.2; V.lone = lone(); V.bat = V.arm = V.aim = V.ring = null; V.zone = 0;
   if (V.mode !== 'play') { V.dusk = V.mode === 'result' ? 0.9 : 0.5; return; } const bp = G.batHuman, pp = G.pitHuman; V.dusk = G.derby ? 0.35 + 0.65 * (G.used[0] + G.used[1]) / (G.each * (G.sides[1].off ? 1 : 2)) : 0.2 + 0.8 * clamp((G.inn - 1 + G.half * 0.5) / Math.max(1, G.innings - 0.5), 0, 1);
   if (bp >= 0) { const jc = joyOf(bp); V.zone = 1; if (settings.ring || G.aided) V.ring = jc ? 0.14 : REACH; if (jc && jc.bbYaw !== undefined) { const h = G.side, d = body(JC.tipWorld(jc, LV.A), jc.bbYaw - h * TURN); V.bat = [h < 0 ? -d[0] : d[0], d[1], d[2]]; } }
   if (pp >= 0) { const jc = joyOf(pp); if (jc && jc.bbYaw !== undefined) V.arm = body(JC.armWorld(jc, LV.A), jc.bbYaw); if (V.lone) { V.zone = 1; const h = hands[pp], k = 1 - Math.exp(-dt * 14); view.ax += (-h.x * 0.4 - view.ax) * k; view.ah += (0.77 + h.y * 0.46 - view.ah) * k; V.aim = [view.ax, view.ah]; } }
@@ -435,6 +443,6 @@ function build() { applyQuality(levelFor(settings.quality)); if (SC && SC.ready)
 if (HEADLESS) { applyQuality('mid'); if (TOUR) { openSelect(); TOUR.hello(); } requestAnimationFrame(frame); } else { const load = $('stageLoading'); if (load) load.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(build)); }   // '세우는 중'부터 보여 준 뒤에 (느린 TV는 1초쯤)
 
 // 시험용
-window.__BB = { game, settings, sel, keys, hands, arm, grip, known, gfx, GL, Q, V, view, SC, update, render: renderFrame, hudFrame, startGame, toMenu, openSelect, pause, resume, selMove, selReady, selBack, toggleHelp, onConfirm, resultWait, pauseWait, setDemoPaused, showResult, readInputs, act, swing, letGo, joyStart, joySwing, joyOf, body, batRows, pitRows, renderPauseKeys, updateSelectHints, applyQuality, autoStep, levelFor, derbyBest, farBest, beaten, aidUsed, lag, syncMenu, drawBoard,
+window.__BB = { game, settings, sel, keys, hands, arm, grip, known, gfx, GL, Q, V, view, SC, update, render: renderFrame, hudFrame, startGame, toMenu, openSelect, pause, resume, selMove, selReady, selBack, toggleHelp, onConfirm, resultWait, pauseWait, setDemoPaused, showResult, readInputs, act, swing, letGo, joyStart, joySwing, joyOf, body, batRows, pitRows, renderPauseKeys, updateSelectHints, applyQuality, autoStep, levelFor, derbyBest, farBest, beaten, together, aidUsed, lag, syncMenu, drawBoard,
   get G() { return G; }, get REC() { return REC; }, get clock() { return clock; }, joycon: JC, setClock: f => { realNow = f; frameAt = f(); } };
 })();

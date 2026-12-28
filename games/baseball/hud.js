@@ -36,19 +36,19 @@
   function resize() { if (!root || !root.style || !root.style.setProperty) return; const w = root.clientWidth || window.innerWidth || 1920, h = root.clientHeight || window.innerHeight || 1080; root.style.setProperty('--u', Math.max(0.2, Math.min(w / 1920, h / 1080)).toFixed(4) + 'px'); }
 
   const lamps = (list, n) => list.forEach((el, i) => cls(el, 'on', i < n));
-  function person(el, side) { const s = O.sides[side], v = s.human >= 0 ? 'P' + (s.human + 1) : 'CPU'; text(el, v); if (el && el._s !== side) { el._s = side; el.className = 'who s' + side; } }
+  function person(el, side, G) { const h = G.sides[side].human, c = G.duo ? (h >= 0 ? h : 2) : side; text(el, h >= 0 ? 'P' + (h + 1) : 'CPU'); if (el && el._s !== c) { el._s = c; el.className = 'who s' + c; } }   // 색: 팀 색. 둘이 한 팀이면 사람마다 (컴퓨터는 회색)
   function update(t, G) {
     if (!O || !root) return;
     for (const k of ['call', 'big', 'pitch', 'time']) if (off[k] && t > off[k]) { off[k] = 0; cls(E[k], 'on', false); }
     // 치고 던지는 동안만 아래 이름표를 보임 (공이 굴러갈 땐 가림)
     const on = ['set', 'wind', 'fly'].includes(G.ph) || (G.ph === 'call' && !G.fresh && G.said && G.said.cls !== 'hr'); if (was.on !== on) { was.on = on; cls(root, 'pitching', on); }
     for (const s of [0, 1]) if (was['p' + s] !== G.score[s]) { const up = was['p' + s] !== undefined && G.score[s] > was['p' + s]; was['p' + s] = G.score[s]; text(E.pt[s], String(G.score[s])); if (up) again(E.pt[s], 'pop'); }
-    const key = [G.inn, G.half, G.outs, G.balls, G.strikes, G.bases.map(b => (b === null ? 0 : 1)).join(''), G.who, G.used[0], G.used[1], G.golden].join(); if (was.key === key) return; was.key = key;
+    const key = [G.inn, G.half, G.outs, G.balls, G.strikes, G.bases.map(b => (b === null ? 0 : 1)).join(''), G.who, G.now, G.used[0], G.used[1], G.golden].join(); if (was.key === key) return; was.key = key;
     E.rows.forEach((el, s) => cls(el, 'on', s === G.bat)); const F = G.fld, B = G.bat;
     if (O.derby) for (const s of [0, 1]) E.balls[s].forEach((el, i) => { const d = G.stat[s].list[i], c = d ? d.k : s === B && i === G.used[s] ? 'now' : '', v = c + (i === O.each - 1 ? ' gold' : ''); if (el._c !== v) { el._c = v; el.className = v; } });
     else { text(E.inn, `${G.inn}회 ${G.half ? '말' : '초'}`); E.base.forEach((el, i) => cls(el, 'on', G.bases[i] !== null)); lamps(E.S, G.strikes); lamps(E.B, G.balls); lamps(E.O, G.outs); }
-    person(E.batW, B); text(E.batE, O.derby ? (G.golden ? '황금 공! 점수 두 배' : `${G.used[B] + 1}번째 공`) : `${G.at[B] % G.sides[B].order.length + 1}번 타자`); cls(E.bat, 'gold', G.golden); text(E.batN, BB.nameOf(G.who, B));
-    cls(E.pit, 'gone', O.derby); if (!O.derby) { person(E.pitW, F); text(E.pitE, '투수'); text(E.pitN, BB.nameOf(G.sides[F].order[0], F)); }
+    person(E.batW, B, G); text(E.batE, O.derby ? (G.golden ? '황금 공! 점수 두 배' : `${G.used[B] + 1}번째 공`) : `${G.at[B] % G.sides[B].order.length + 1}번 타자`); cls(E.bat, 'gold', G.golden); text(E.batN, BB.nameOf(G.who, B));
+    cls(E.pit, 'gone', O.derby); if (!O.derby) { person(E.pitW, F, G); text(E.pitE, '투수'); text(E.pitN, BB.nameOf(G.hurler, F)); }
   }
   const pop = (el, name, sec, t) => { if (!el) return; el.classList.add('on'); again(el, 'in'); off[name] = t + sec; };
   function call(s, sub, c, sec, t) { if (!E.call) return; text(E.callB, s); text(E.callI, sub || ''); E.call.className = 'bh-call ' + (c || ''); pop(E.call, 'call', sec, t); cls(E.big, 'on', false); off.big = 0; }
