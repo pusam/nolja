@@ -233,8 +233,8 @@ input[type=range], input[type=checkbox] { accent-color: #1f74d1; }
 .fh-word.good b { color: #b9ffc8; }
 .fh-word.so b { font-size: calc(58 * var(--u)); color: #eaf1fb; }
 .fh-word.bad b { color: #ffa797; }
-.fh-word b[data-go=in0] { animation: fh-pop0 .3s; }
-.fh-word b[data-go=in1] { animation: fh-pop1 .3s; }
+.fh-word b[data-go=in0] { animation: fh-word0 .3s; }
+.fh-word b[data-go=in1] { animation: fh-word1 .3s; }
 .fh-ring { width: 0; height: 0; transition: opacity .12s; }
 .fh-ring i, .fh-ring u { position: absolute; top: calc(-64 * var(--u)); left: calc(-64 * var(--u)); width: calc(128 * var(--u)); height: calc(128 * var(--u)); border: calc(10 * var(--u)) solid #fff; border-radius: 50%; box-shadow: 0 0 0 calc(4 * var(--u)) rgba(23, 48, 95, .75), inset 0 0 0 calc(4 * var(--u)) rgba(23, 48, 95, .75); }
 .fh-ring u { border-color: var(--fd-sun); }
@@ -271,6 +271,8 @@ input[type=range], input[type=checkbox] { accent-color: #1f74d1; }
 .fh-big.end i { position: relative; margin-top: calc(-22 * var(--u)); padding: 0 calc(46 * var(--u)) calc(5 * var(--u)); border: calc(7 * var(--u)) solid var(--fd-navy); border-radius: calc(50 * var(--u)); background: #fff; color: var(--fd-navy); font-size: calc(72 * var(--u)); }
 .fh-count[data-go=in0], .fh-big[data-go=in0], .fh-side .pt[data-go=pop0], .fh-strip .n[data-go=pop0] { animation: fh-pop0 .32s; }
 .fh-count[data-go=in1], .fh-big[data-go=in1], .fh-side .pt[data-go=pop1], .fh-strip .n[data-go=pop1] { animation: fh-pop1 .32s; }
+@keyframes fh-word0 { from { transform: scale(.55); } 60% { transform: scale(1.05); } }   /* 옆 사람 말과 안 닿게 작게 시작해서 커짐 */
+@keyframes fh-word1 { from { transform: scale(.55); } 60% { transform: scale(1.05); } }
 @keyframes fh-pop0 { from { transform: scale(1.55); } 60% { transform: scale(.94); } }
 @keyframes fh-pop1 { from { transform: scale(1.55); } 60% { transform: scale(.94); } }
 .fh-toast { position: absolute; bottom: calc(250 * var(--u)); left: 50%; width: calc(1300 * var(--u)); margin-left: calc(-650 * var(--u)); font-size: calc(34 * var(--u)); text-align: center; color: #fff; opacity: 0; transition: opacity .25s; }

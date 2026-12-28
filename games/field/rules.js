@@ -64,11 +64,10 @@
       for (const p of [0, 1]) {
         const r = this.r[p], was = r.x; rest(r, dt); if (r.trip > 0) r.trip -= dt; if (r.air > 0) { r.air -= dt; const s = clamp(1 - r.air / DASH.jump, 0, 1); r.h = 4 * DASH.high * s * (1 - s); if (r.air <= 0) { r.air = r.h = 0; this.say('land', { p }); } }
         if (r.done) { r.v = Math.max(0, r.v - 7 * dt); r.x += r.v * dt; continue; } const top = DASH.v * pace(r) * (r.trip > 0 ? 0.45 : 1); if (r.air <= 0) r.v += (top - r.v) * (1 - Math.exp(-dt * (top > r.v ? 1.9 : 3.2))); r.x += r.v * dt;
-        const h = DASH.hurdles[r.next]; if (h !== undefined) {
-          if (this.help[p] && this.ph === 'play' && r.air <= 0 && r.trip <= 0 && h - r.x < r.v * DASH.jump * 0.5 && h > r.x) this.input(p, 'jump');
-          if (this.help[p]) { const d = Math.min(Math.abs(r.x - h), Math.abs(r.x - (DASH.hurdles[r.next - 1] || -9))) / 1.1; r.h = Math.max(r.air > 0 ? r.h : 0, DASH.lift * (1 - d * d)); }   // 스스로 너무 일찍 · 늦게 뛰었어도 허들 위에서는 발이 들림
-          if (r.x >= h && was < h) { const i = r.next++; if (r.h > DASH.need) { const s = 1 - r.air / DASH.jump, neat = Math.abs(s - 0.5) < 0.14; r.clean += neat ? 1 : 0; if (neat) r.v += 0.5; this.say('clear', { p, i, neat }); } else { r.v *= 0.35; r.eff *= 0.4; r.trip = this.help[p] ? 0.3 : 0.5; r.hits++; r.down[i] = true; this.say('trip', { p, i }); } }
-        }
+        const h = DASH.hurdles[r.next];
+        if (h !== undefined && this.help[p] && this.ph === 'play' && r.air <= 0 && r.trip <= 0 && h - r.x < r.v * DASH.jump * 0.5 && h > r.x) this.input(p, 'jump');
+        if (this.help[p]) { const d = Math.min(Math.abs(r.x - (h === undefined ? 999 : h)), Math.abs(r.x - (DASH.hurdles[r.next - 1] || -9))) / 1.1; r.h = Math.max(r.air > 0 ? r.h : 0, DASH.lift * (1 - d * d)); }   // 스스로 너무 일찍 · 늦게 뛰었어도 허들 위에서는 발이 들림
+        if (h !== undefined && r.x >= h && was < h) { const i = r.next++; if (r.h > DASH.need) { const s = 1 - r.air / DASH.jump, neat = Math.abs(s - 0.5) < 0.14; r.clean += neat ? 1 : 0; if (neat) r.v += 0.5; this.say('clear', { p, i, neat }); } else { r.v *= 0.35; r.eff *= 0.4; r.trip = this.help[p] ? 0.3 : 0.5; r.hits++; r.down[i] = true; this.say('trip', { p, i }); } }
         if (r.x >= DASH.len) { r.done = this.t - (r.x - DASH.len) / Math.max(1, r.v); this.say('finish', { p, time: r.done }); }
       }
       const [a, b] = this.r; if (this.ph !== 'play') return; if (this.first < 0 && (a.done || b.done)) { this.first = a.done && b.done ? (a.done <= b.done ? 0 : 1) : a.done ? 0 : 1; this.firstAt = this.t; }
