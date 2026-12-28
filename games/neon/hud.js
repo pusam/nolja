@@ -8,12 +8,13 @@
  *  update(초, 정보)     정보: { time 경기 시간, wheel [핸들 각도(도), …], on 달리는 중인가 }
  *  msg(사람, 글, 색, 작은 글, 초)   그 사람 화면에 잠깐 · big(글, 모양) 화면 한가운데 (출발 신호)
  *  place(사람, 등수, 시간, 새 기록)  결승선을 지남 · toast(글) · resize() · show(보일까)
+ *  keys(사람, [[버튼, 하는 일], …] | null, 달리는 중)  출발 전에 버튼 알려 주기, 달리는 중엔 한마디 · nitroKey(사람, 버튼 | '')  니트로 칸 옆의 버튼 이름
  * ============================================================ */
 (() => {
   'use strict';
   const ND = window.ND = window.ND || {}, COLORS = ['#3688ff', '#fb729b'];
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const fmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`; }, fmt2 = t => { const c = Math.round(t * 100), m = Math.floor(c / 6000), s = (c - m * 6000) / 100; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`; };
+  const fmt = t => { const c = Math.floor(t * 10 + 1e-6), m = Math.floor(c / 600), s = (c - m * 600) / 10; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`; }, fmt2 = t => { const c = Math.round(t * 100), m = Math.floor(c / 6000), s = (c - m * 6000) / 100; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`; };
   let root = null, box = [], centre = null, mapBox = null, dots = [], G = null, last = 0, slow = 0, toastEl = null;
   const text = (el, v) => { if (el && el._v !== v) { el._v = v; el.textContent = v; } };
   const wheelArt = '<svg viewBox="-50 -50 100 100"><circle r="41" fill="none" stroke="#0c0a1c" stroke-width="15"/><circle r="41" fill="none" stroke="#e9ecff" stroke-width="10"/><path d="M-37 -4 H-13 M13 -4 H37 M0 13 V38" stroke="#0c0a1c" stroke-width="15" stroke-linecap="round"/><path d="M-37 -4 H-13 M13 -4 H37 M0 13 V38" stroke="#c9cfee" stroke-width="9" stroke-linecap="round"/><circle r="14" fill="#1b1836" stroke="#e9ecff" stroke-width="3"/><path class="top" d="M-8 -41 A42 42 0 0 1 8 -41" fill="none" stroke-width="10"/></svg>';
@@ -21,15 +22,15 @@
 
   function panel(p) {
     return `<section class="nh p${p + 1}"><div class="nh-place"><b>1</b><span>등</span></div><div class="nh-lap"><em>바퀴</em> <b>1</b><i>/3</i></div><div class="nh-time"><b>0:00.0</b><i></i></div>
-      <div class="nh-speed">${gauge}<b>0</b><i>km/h</i></div><div class="nh-nitro"><em>니트로</em><span><u></u></span><span><u></u></span><span><u></u></span></div><div class="nh-wheel">${wheelArt}</div>
-      <div class="nh-msg"><b></b><i></i></div><div class="nh-end"><b></b><i></i></div><div class="nh-tag">P${p + 1}</div></section>`;
+      <div class="nh-speed">${gauge}<b>0</b><i>km/h</i></div><div class="nh-nitro"><kbd></kbd><em>니트로</em><span><u></u></span><span><u></u></span><span><u></u></span></div><div class="nh-wheel">${wheelArt}</div>
+      <div class="nh-keys"></div><div class="nh-msg"><b></b><i></i></div><div class="nh-end"><b></b><i></i></div><div class="nh-tag">P${p + 1}</div></section>`;
   }
   function start(o) {
     root = document.getElementById('neonHud'); if (!root) return; G = o; last = slow = 0;
     const hum = o.cars.filter(c => c.human >= 0).sort((a, b) => a.human - b.human);
     root.className = 'neon-hud' + (o.two ? ' two' : ''); root.innerHTML = hum.map(c => panel(c.human)).join('') + '<div class="nh-map"></div><div class="nh-big"><b></b></div><div class="nh-toast"></div>' + (o.two ? '<div class="nh-split"></div>' : '');
     const q = (e, s) => (e.querySelector ? e.querySelector(s) : null), all = (e, s) => (e.querySelectorAll ? Array.from(e.querySelectorAll(s)) : []), list = all(root, '.nh');
-    box = hum.map((c, k) => { const e = list[k]; if (!e) return null; return { c, e, place: q(e, '.nh-place'), placeN: q(e, '.nh-place b'), lap: q(e, '.nh-lap b'), lapN: q(e, '.nh-lap i'), time: q(e, '.nh-time b'), best: q(e, '.nh-time i'), fg: q(e, '.arc .fg'), speed: q(e, '.nh-speed b'), nitro: q(e, '.nh-nitro'), tanks: all(e, '.nh-nitro u'), wheel: q(e, '.nh-wheel svg'), msg: q(e, '.nh-msg'), msgB: q(e, '.nh-msg b'), msgI: q(e, '.nh-msg i'), end: q(e, '.nh-end'), endB: q(e, '.nh-end b'), endI: q(e, '.nh-end i'), until: 0, was: 0, full: -1, flip: 0, kmh: -1, arc: -1, turn: 999 }; }).filter(Boolean);
+    box = hum.map((c, k) => { const e = list[k]; if (!e) return null; return { c, e, place: q(e, '.nh-place'), placeN: q(e, '.nh-place b'), lap: q(e, '.nh-lap b'), lapN: q(e, '.nh-lap i'), time: q(e, '.nh-time b'), best: q(e, '.nh-time i'), fg: q(e, '.arc .fg'), speed: q(e, '.nh-speed b'), nitro: q(e, '.nh-nitro'), tanks: all(e, '.nh-nitro u'), nk: q(e, '.nh-nitro kbd'), keys: q(e, '.nh-keys'), wheel: q(e, '.nh-wheel svg'), msg: q(e, '.nh-msg'), msgB: q(e, '.nh-msg b'), msgI: q(e, '.nh-msg i'), end: q(e, '.nh-end'), endB: q(e, '.nh-end b'), endI: q(e, '.nh-end i'), until: 0, was: 0, full: -1, flip: 0, kmh: -1, arc: -1, turn: 999 }; }).filter(Boolean);
     centre = q(root, '.nh-big'); toastEl = q(root, '.nh-toast'); mapBox = q(root, '.nh-map'); if (mapBox) drawMap(o); resize();
   }
   // 작은 지도: 길 모양은 한 번만 그리고 차 점만 옮김
@@ -64,8 +65,10 @@
   function msg(p, s, color = '#ffffff', sub = '', sec = 1.5, t = last) { const b = boxOf(p); if (!b || !b.msg) return; text(b.msgB, s); text(b.msgI, sub); b.msg.style.color = color; b.msg.classList.add('on'); again(b.msg, 'in'); b.until = t + sec; }
   function big(s, cls = '') { if (!centre) return; const b = centre.querySelector ? centre.querySelector('b') : null; text(b, s); centre.className = 'nh-big' + (s ? ' on ' + cls : ''); if (s) again(centre, 'in'); }
   function place(p, n, t, rec) { const b = boxOf(p); if (!b || !b.end) return; if (b.msg) b.msg.classList.remove('on'); b.until = 0; text(b.endB, n === 1 ? '1등! 골인!' : n ? `${n}등 골인!` : '시간 끝!'); text(b.endI, n ? (rec ? '새 기록! ' : '') + fmt2(t) : ''); b.end.classList.add('on'); b.e.classList.add('done'); }
+  function keys(p, rows, tip) { const b = boxOf(p); if (!b || !b.keys) return; if (rows) b.keys.classList.toggle('tip', !!tip); const h = rows ? rows.map(([k, what]) => `<span><kbd>${k}</kbd> ${what}</span>`).join('') : ''; if (b.keysH === h) return; b.keysH = h; if (h) b.keys.innerHTML = h; b.keys.classList.toggle('on', !!h); }
+  function nitroKey(p, name) { const b = boxOf(p); if (!b || !b.nk || b.nkV === name) return; b.nkV = name; if (name) text(b.nk, name); b.nk.classList.toggle('on', !!name); }
   let toastT = 0; function toast(s, ms = 3500) { if (!toastEl) return; text(toastEl, s); toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl && toastEl.classList.remove('on'), ms); }
   const show = on => { const e = root || document.getElementById('neonHud'); if (e) e.classList.toggle('hidden', !on); };
 
-  ND.hud = { start, update, msg, big, place, toast, resize, show, fmt, fmt2, COLORS };
+  ND.hud = { start, update, msg, big, place, keys, nitroKey, toast, resize, show, fmt, fmt2, COLORS };
 })();

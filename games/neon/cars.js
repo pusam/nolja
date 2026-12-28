@@ -174,39 +174,51 @@
 
   // ---------- 칠 ----------
   //  uRoad 길 방향 셋 · uAt (s, d, 높이, 벽까지) · uK 굽이. 옆의 간판과 머리 위 가로등이 차체에 흘러가며 비침
-  function material() {
+  //  lite 약한 그래픽: 비치는 하늘을 간단히 · mirror 젖은 길에 비친 차 (흐릿하니 옆 간판까지는 안 비춰 봄. lite일 때만)
+  const defines = (lite, mirror) => (lite ? (mirror ? { LITE: 1, MIRROR: 1 } : { LITE: 1 }) : {});
+  function material(lite, mirror) {
     return new THREE.ShaderMaterial({
+      defines: defines(lite, mirror),
       uniforms: {
         uTime: U.uTime, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD, uFog: U.uFog, uStrip: U.uStrip, uLen: U.uLen, uStripH: U.uStripH, uLampC: U.uLampC, uLampGap: U.uLampGap, uAmb: U.uAmb,
         uPaint: u(V3(1, 0, 0)), uNeon: u(V3(0, 1, 1)), uRT: u(V3(0, 0, -1)), uRR: u(V3(1, 0, 0)), uRU: u(V3(0, 1, 0)), uAt: u(new THREE.Vector4(0, 0, 0, 16)), uK: u(0), uWheel: u(new THREE.Vector4()), uBrake: u(0), uHeat: u(0), uAlpha: u(1),
       },
-      vertexShader: `attribute vec4 aC, aM; attribute vec3 aHub; uniform vec4 uWheel; varying vec3 vN, vP, vL; varying vec4 vC; varying vec2 vM;
+      vertexShader: `attribute vec4 aC, aM; attribute vec3 aHub; uniform vec4 uWheel; varying vec3 vN, vP, vL; varying vec4 vC, vG; varying vec2 vM;${SKY}
 void main() {
   vec3 p = position, n = normal;
   if (aM.z > 0.5) {
     float c = cos(uWheel.x), s = sin(uWheel.x); p.yz = vec2(c * p.y - s * p.z, s * p.y + c * p.z); n.yz = vec2(c * n.y - s * n.z, s * n.y + c * n.z);
     float a = uWheel.y * aM.w; c = cos(a); s = sin(a); p.xz = vec2(c * p.x - s * p.z, s * p.x + c * p.z); n.xz = vec2(c * n.x - s * n.z, s * n.x + c * n.z); p += aHub;
   }
-  vL = p; vec4 w = modelMatrix * vec4(p, 1.0); vP = w.xyz; vN = mat3(modelMatrix) * n; vC = aC; vM = aM.xy; gl_Position = projectionMatrix * viewMatrix * w;
+  vL = p; vec4 w = modelMatrix * vec4(p, 1.0); vP = w.xyz; vN = mat3(modelMatrix) * n; vC = aC; vM = aM.xy; vec3 e = w.xyz - cameraPosition; float l = length(e); vG = vec4(fogCol(e / l), fogAmt(l)); gl_Position = projectionMatrix * viewMatrix * w;
 }`,
-      fragmentShader: `uniform vec3 uPaint, uNeon, uRT, uRR, uRU, uLampC, uAmb; uniform vec4 uAt; uniform float uK, uBrake, uHeat, uAlpha, uTime, uLampGap; varying vec3 vN, vP, vL; varying vec4 vC; varying vec2 vM;${SKY}${WALLS}
+      fragmentShader: `uniform vec3 uPaint, uNeon, uRT, uRR, uRU, uLampC, uAmb; uniform vec4 uAt; uniform float uK, uBrake, uHeat, uAlpha, uTime, uLampGap; varying vec3 vN, vP, vL; varying vec4 vC, vG; varying vec2 vM;${SKY}${WALLS}
 void main() {
-  vec3 N = normalize(vN), E = vP - cameraPosition; float dist = length(E); E /= dist; if (dot(N, E) > 0.0) N = -N;
+  vec3 N = normalize(vN), E = normalize(vP - cameraPosition); if (dot(N, E) > 0.0) N = -N;
   vec3 R = reflect(E, N), r = vec3(dot(R, uRT), dot(R, uRR), dot(R, uRU)); float nu = dot(N, uRU), f = 1.0 + dot(N, E); f *= f * f * f;
   vec3 base = vC.a > 1.5 ? uNeon : mix(vC.rgb, uPaint, vC.a);
   // 비치는 것: 하늘 · 길 옆 간판 · 머리 위 가로등 · 길바닥
   vec3 e = r.z > 0.0 ? skyCol(R) * 1.15 : mix(uSkyH * 0.5, vec3(0.03, 0.03, 0.05), min(-r.z * 3.0, 1.0));
+#ifdef MIRROR
+  vec4 w = vec4(0.0);
+#else
   float hy = max(vL.y, 0.2); vec4 w = walls(uAt.x - vL.z, uAt.y + vL.x, hy, normalize(vec3(r.xy, max(r.z, -0.05))), uK, uAt.w, 0.5); e = mix(e, w.rgb * 1.7, w.a * smoothstep(-0.25, 0.05, r.z));
-  if (r.z > 0.05) { float t = (8.4 - hy) / r.z, x = uAt.x - vL.z + r.x * t, z = uAt.y + vL.x + r.y * t, q = (fract(x / uLampGap) - 0.5) * uLampGap; e += uLampC * 3.2 * exp(-q * q * 0.35) * exp(-z * z * 0.012); }
+  if (r.z > 0.05) { float t = (8.4 - hy) / r.z, x = uAt.x - vL.z + r.x * t, z = uAt.y + vL.x + r.y * t, q = (fract(x / uLampGap) - 0.5) * uLampGap; e += uLampC * 3.2 * exp(-q * q * 0.35 - z * z * 0.012); }
+#endif
   float met = vC.a > 0.5 && vC.a < 1.5 ? 1.0 : 0.0, fre = mix(0.07, 1.0, f);
-  vec3 lit = uAmb * (0.55 + 0.45 * nu) + skyCol(vec3(N.x, max(N.y, 0.0), N.z)) * (0.35 + 0.3 * nu) + uSunC * max(dot(N, uSunD), 0.0) * 1.2 + w.rgb * w.a * 0.12;
+#ifdef LITE
+  vec3 up = mix(uSkyH, mix(uSkyM, uSkyZ, max(N.y, 0.0)), min(max(N.y, 0.0) * 3.0, 1.0));
+#else
+  vec3 up = skyCol(vec3(N.x, max(N.y, 0.0), N.z));
+#endif
+  vec3 lit = uAmb * (0.55 + 0.45 * nu) + up * (0.35 + 0.3 * nu) + uSunC * max(dot(N, uSunD), 0.0) * 1.2 + w.rgb * w.a * 0.12;
   vec3 c = base * lit + e * vM.x * (fre + met * base * 0.55);
   c += uNeon * 0.5 * (1.0 - smoothstep(0.1, 0.42, vL.y)) * max(-N.y + 0.35, 0.0) * step(vM.y, 0.01);   // 차 밑 네온이 아래쪽에 번짐
   if (vM.y > 1.9) c = vC.rgb * (0.75 + uBrake * 1.5) + vec3(0.25, 0.1, 0.1) * uBrake; else if (vM.y > 0.01) c = mix(vC.rgb, uNeon, step(1.5, vC.a)) * vM.y;
-  c = mix(c, fogCol(E), fogAmt(dist) * (vM.y > 0.01 ? 0.5 : 0.9));
+  c = mix(c, vG.rgb, vG.a * (vM.y > 0.01 ? 0.5 : 0.9));
   gl_FragColor = vec4(c, uAlpha);
 }` });
   }
 
-  ND.cars = { model, material, build, SHAPES, M };
+  ND.cars = { model, material, defines, build, SHAPES, M };
 })();

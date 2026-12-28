@@ -3,8 +3,8 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
-const PAGES = ['index.html', 'games/tennis/index.html', 'games/kart/index.html', 'games/bowling/index.html', 'games/check/index.html'];
-const SCRIPTS = { 'games/check/index.html': ['check.js'], 'games/tennis/index.html': ['tennis.js', 'tennis-ui.js'], 'games/kart/index.html': ['kart.js', 'kart-ui.js'], 'games/bowling/index.html': ['bowling.js', 'bowling-ui.js'] };
+const PAGES = ['index.html', 'games/tennis/index.html', 'games/kart/index.html', 'games/bowling/index.html', 'games/neon/index.html', 'games/check/index.html'];
+const SCRIPTS = { 'games/check/index.html': ['check.js'], 'games/tennis/index.html': ['tennis.js', 'tennis-ui.js'], 'games/kart/index.html': ['kart.js', 'kart-ui.js'], 'games/bowling/index.html': ['bowling.js', 'bowling-ui.js'], 'games/neon/index.html': ['neon.js', 'hud.js', 'neon-ui.js'] };
 let pass = 0, fail = 0;
 function assert(ok, msg) { if (ok) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg); } }
 const deployed = f => f === 'index.html' || f.startsWith('games/') || f.startsWith('shared/');   // tools/minipc-sync.sh가 올리는 자리
@@ -72,7 +72,7 @@ console.log('\n홈으로 돌아왔을 때');
     return first === '[data-first]' && marked.length === 1 && location.href === marked[0].href ? marked[0].dataset.name : '어긋남';
   };
   const bases = ['https://example.test/nolja/', 'https://example.test/', 'file:///C:/nolja/'], all = f => bases.every(f);
-  assert(cards.length === 3 && all(b => cards.every(([, href, name]) => open(href, b) === name && open(href + '?a=1', b) === name)), '하던 게임 칸이 골라져 있고 확인을 누르면 다시 그 게임');
+  assert(cards.length === 4 && all(b => cards.every(([, href, name]) => open(href, b) === name && open(href + '?a=1', b) === name)), '하던 게임 칸이 골라져 있고 확인을 누르면 다시 그 게임');
   fulls = 0; open('', bases[0]); assert(fulls === 1 && /<kbd>F<\/kbd> 전체화면/.test(html), '홈에서도 F를 누르면 전체화면 (한글 자판이어도)');
   const day = new Date(Date.now() - 5 * 3600000).toDateString(), text = () => note.innerHTML.replace(/<br>/g, ' / ').replace(/<[^>]+>/g, ''), see = wins => { kept = wins ? { 'nolja.versus': JSON.stringify({ day, wins }) } : {}; open('', bases[0]); return text(); };
   const none = [see(null), see({ tennis: [0, 0] }), see({ baseball: [3, 1] })], one = see({ bowling: [2, 1] }), three = see({ tennis: [2, 1], kart: [0, 3], bowling: [1, 0] });

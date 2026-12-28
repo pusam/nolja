@@ -4,34 +4,35 @@
 
 @media (max-width: 959px), (max-height: 499px) { .far-toggle, .far-row { display: none; } }   /* 작은 창에선 켜도 쉬니까 단추도 숨김 */
 
-/* ---------- 홈: 게임 셋과 조작 안내가 한 화면에 ---------- */
+/* ---------- 홈: 게임 넷과 조작 안내가 한 화면에 (작은 카드의 '시작하기' 줄은 접음: 카드 전체가 단추) ---------- */
 .far .home { zoom: var(--far); width: auto; max-width: 1477px; padding: 0 60px; }
-.far .site-header { min-height: 68px; }
+.far .site-header { min-height: 62px; }
 .far .club-status { font-size: 16px; }
 .far .how-link { font-size: 17px; }
 .far .far-toggle { min-height: 42px; font-size: 16px; }
-.far .intro { padding: 10px 0 14px; }
+.far .intro { padding: 8px 0 12px; }
 .far .intro .eyebrow { margin-bottom: 2px; font-size: 12px; }
 .far .intro h1 { font-size: 38px; }
 .far .intro-note { font-size: 18px; line-height: 1.6; }
-.far .hero-copy { padding: 30px 0 30px 34px; }
-.far .hero-kicker { font-size: 13px; }
+.far .hero-copy { padding: 18px 0 18px 34px; }
+.far .hero-kicker { margin: 0 0 12px; font-size: 13px; }
 .far .hero h2 { font-size: 58px; }
-.far .hero-desc { font-size: 20px; line-height: 1.65; }
+.far .hero-desc { margin-top: 14px; font-size: 20px; line-height: 1.6; }
 .far .game-tags { font-size: 17px; }
 .far .play-button { min-height: 58px; font-size: 20px; }
 .far .play-button .icon { width: 22px; height: 22px; }
-.far .game-card { min-height: 262px; }
-.far .game-copy { padding: 20px 0 20px 26px; }
+.far .channels, .far .game-grid { gap: 14px; }
+.far .game-card { min-height: 204px; } .far .game-card.night { min-height: 0; }
+.far .game-copy { padding: 17px 0 17px 26px; } .far .game-illustration svg { max-height: 190px; }
 .far .game-index { margin-bottom: 6px; font-size: 12px; }
 .far .game-card h2 { margin-bottom: 6px; font-size: 34px; }
 .far .game-card p { font-size: 18px; line-height: 1.55; }
 .far .card-tags { margin-top: 10px; }
 .far .card-tags span { font-size: 16px; }
-.far .card-cta { margin-top: 13px; font-size: 19px; }
+.far .card-cta { margin-top: 13px; font-size: 19px; } .far .game-grid .card-cta { display: none; } .far .card-foot { margin-top: 10px; } .far .card-foot .card-cta { margin: 0; }
 .far .card-cta .icon { width: 21px; height: 21px; }
 .far #games { display: flex; flex-direction: column; }
-.far .keyboard-hint { margin: 16px 0 14px; font-size: 18px; }
+.far .keyboard-hint { margin: 12px 0 14px; font-size: 18px; }
 .far .keyboard-hint kbd { min-width: 30px; }
 .far .upcoming { order: 1; margin: 0 0 24px; }
 .far .upcoming h2 { font-size: 18px; }

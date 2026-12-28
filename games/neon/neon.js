@@ -128,7 +128,7 @@ function rubber(dt) {
 // ---------- 일어난 일 → 소리 · 떨림 · 글씨 ----------
 function react(e, c) {
   if (FX && !HEADLESS) FX.event(e, c); const p = c.human; if (game.demo || p < 0 || c.done) return; const shake = v => { game.shake[p] = Math.max(game.shake[p], v); };
-  if (e.k === 'nitro') { sfx('nitro'); rumble(p, 0.55, 220); shake(0.5); }
+  if (e.k === 'nitro') { known[p]++; sfx('nitro'); rumble(p, 0.55, 220); shake(0.5); }
   else if (e.k === 'mini') { sfx('boost'); rumble(p, 0.35, 120); HUD.msg(p, e.p > 1 ? '슈퍼 드리프트!' : '드리프트 부스트!', e.p > 1 ? '#ffb13b' : '#6fc8ff', '', 1, clock); }
   else if (e.k === 'pad') { sfx('boost'); rumble(p, 0.35, 120); }
   else if (e.k === 'wall') { sfx('bump', clamp(e.p / 14, 0.15, 1)); rumble(p, clamp(e.p / 14, 0.2, 0.85), 110); shake(clamp(e.p / 11, 0.15, 0.9)); }
@@ -195,12 +195,15 @@ const GAME_KEYS = new Set(KB.flatMap(m => Object.values(m).flat())), KEYOF = {};
 // 가로로 쥔 조이콘(스틱이 왼쪽): 오른쪽 = 가속 · 아래 = 브레이크 · 위 = 드리프트 · 왼쪽 = 니트로 · 레일의 SR = 드리프트 · SL = 니트로 (카트와 같은 자리)
 const B = JC.BTN, JMAP = { R: { gas: B.X, brake: B.A, drift: B.Y | B.SR, nitro: B.B | B.SL }, L: { gas: B.DOWN, brake: B.LEFT, drift: B.RIGHT | B.SR, nitro: B.UP | B.SL } };
 const tilt = [0, 1].map(() => ({ v: 0, upright: false, angle: 0, joy: false })), wheel = [0, 0];   // wheel: 화면 속 핸들 각도(도). 조이콘이면 손목 각도 그대로
+const turning = (p, dir) => { const c = game.state === 'race' && human(p); return !!c && TK.sample(tr, tr.k, c.s) * dir > 0.003; };   // 길이 그쪽(-1 왼쪽 · +1 오른쪽)으로 굽은 자리인가
 function joySteer(p, jc) {   // 조이콘 기울기 → 핸들 -1 ~ 1 (카트와 같은 느낌)
   const st = tilt[p], ax = JC.lean(jc);
   if (jc.stick && jc.stick.y > 200 && jc.stick.y < 3900) { const y = (jc.stick.y - 2048) / 1300 * (jc.kind === 'L' ? -1 : 1); if (Math.abs(y) > 0.5) { st.angle = clamp(y, -1, 1) * 60; return clamp(y, -1, 1); } }
   if (ax === null) return st.v;
-  if (Math.abs(ax) <= 0.86) { jc.overAt = 0; st.upright = false; } else if (!jc.overAt) jc.overAt = realNow(); else if (realNow() - jc.overAt > 1.5) { st.upright = true; return 0; }   // 60° 넘게 1.5초: 세로로 든 것
-  let ang = Math.asin(ax) * 180 / Math.PI * (jc.kind === 'L' ? 1 : -1); if (settings.flip[p]) ang = -ang; st.angle = ang;
+  let ang = Math.asin(ax) * 180 / Math.PI * (jc.kind === 'L' ? 1 : -1); if (settings.flip[p]) ang = -ang;
+  // 꺾을 까닭이 없는 데서 60° 넘게 1.5초: 세로로 든 것 (긴 굽이에서 힘껏 꺾는 동안은 안 셈)
+  const t = realNow(); jc.over = Math.abs(ax) <= 0.86 ? 0 : !jc.over ? 1e-6 : turning(p, Math.sign(ang)) ? jc.over : jc.over + t - jc.overAt; jc.overAt = t;
+  st.upright = jc.over > 1.5; if (st.upright) return 0; st.angle = ang;
   return Math.sign(ang) * clamp((Math.abs(ang) - 3) / (settings.steerAngle - 3), 0, 1);
 }
 const padPrev = {}, padSel = {}, tiltSel = [{ dir: 0, at: 0 }, { dir: 0, at: 0 }];
@@ -431,7 +434,18 @@ function renderFrame(dt) {
   if (view.flash >= 0) { const c = cars[view.flash]; if (c) FX.event({ k: 'pad', i: c.i, p: 1 }, c); view.flash = -1; }
   const vs = cameras(still ? 0 : dt); FX.tick(still ? 0 : dt, cars); SC.render(vs, G.w, G.h);
 }
-function hudFrame() { if (game.demo || game.state === 'select' || game.state === 'result') return; if (game.bigOff && clock > game.bigOff) { game.bigOff = 0; HUD.big(''); } HUD.update(clock, { time: game.state === 'countdown' ? 0 : clock - game.goT, wheel }); }
+// 버튼 알려 주기: 출발 신호를 기다리는 동안 저마다 쥔 것에 맞는 이름으로. 니트로는 세 번 써 볼 때까지 칸 옆에도
+const known = [0, 0]; let keysT = 0;
+function showKeys() {
+  if (realNow() - keysT < 0.2) return; keysT = realNow(); const wait = game.state === 'countdown';
+  for (const p of [0, 1]) {
+    const c = human(p); if (!c) continue; const n = howKeys(p);
+    if (tilt[p].joy && tilt[p].upright && !c.done && !c.auto) HUD.keys(p, [['조이콘', '가로로 눕혀서 핸들처럼 잡아 주세요']], !wait);
+    else HUD.keys(p, wait && n ? [[n.steer, '핸들'], ...(settings.autoGas || c.help ? [] : [[n.gas, '가속']]), [n.drift, '드리프트'], [n.nitro, '니트로'], [n.brake, '브레이크']] : null);
+    HUD.nitroKey(p, n && !wait && !c.done && !c.auto && known[p] < 3 && c.nitro >= 1 && c.boostT <= 0 ? n.nitro : '');
+  }
+}
+function hudFrame() { if (game.demo || game.state === 'select' || game.state === 'result') return; showKeys(); if (game.bigOff && clock > game.bigOff) { game.bigOff = 0; HUD.big(''); } HUD.update(clock, { time: game.state === 'countdown' ? 0 : clock - game.goT, wheel }); }
 
 // ============================================================
 // 시작

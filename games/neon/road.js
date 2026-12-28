@@ -18,8 +18,9 @@
       defines, extensions: { derivatives: true },
       uniforms: { uTime: U.uTime, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD, uFog: U.uFog, uStrip: U.uStrip, uLen: U.uLen, uStripH: U.uStripH, uNoise: U.uNoise, uLampC: U.uLampC, uLampGap: U.uLampGap,
         uCar: shared.uCar, uGate: shared.uGate, uGateC: shared.uGateC, uBase: u(V3(...o.base)), uSide: u(V3(...o.side)), uOut: u(V3(...(o.out || o.side))), uEdgeL: u(V3(...o.edgeL)), uEdgeR: u(V3(...o.edgeR)), uLine: u(V3(...o.line)), uWet: u(o.wet), uSideWet: u(o.sideWet === undefined ? 0.55 : o.sideWet), uPool: u(o.pool), uSeam: u(o.seam === undefined ? 0.35 : o.seam), uRefl: u(o.refl || 0.085) },
-      vertexShader: `attribute vec4 aS, aF; attribute vec3 aR; varying vec4 vS, vF; varying vec3 vP, vR; void main() { vS = aS; vP = position; vF = aF; vR = aR; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform float uTime, uWet, uSideWet, uPool, uLampGap, uSeam, uRefl; uniform sampler2D uNoise; uniform vec3 uBase, uSide, uOut, uEdgeL, uEdgeR, uLine, uLampC; uniform vec4 uCar[2], uGate[2]; uniform vec3 uGateC[2]; varying vec4 vS, vF; varying vec3 vP, vR;${SKY}${WALLS}
+      vertexShader: `attribute vec4 aS, aF; attribute vec3 aR; varying vec4 vS, vF, vG; varying vec3 vP, vR;${SKY}
+void main() { vS = aS; vP = position; vF = aF; vR = aR; vec3 e = position - cameraPosition; float l = length(e); vG = vec4(fogCol(e / l), fogAmt(l) * 0.94); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform float uTime, uWet, uSideWet, uPool, uLampGap, uSeam, uRefl; uniform sampler2D uNoise; uniform vec3 uBase, uSide, uOut, uEdgeL, uEdgeR, uLine, uLampC; uniform vec4 uCar[2], uGate[2]; uniform vec3 uGateC[2]; varying vec4 vS, vF, vG; varying vec3 vP, vR;${SKY}${WALLS}
 float line(float x, float w, float a) { return (1.0 - smoothstep(w - a, w + a, abs(x))) * min(1.0, w * 2.2 / a); }
 void main() {
   vec3 E = vP - cameraPosition; float dist = length(E); E /= dist;
@@ -45,14 +46,14 @@ void main() {
   float g0 = 1.0 - clamp(iw, 0.0, 1.0), fr = g0 * g0; fr *= fr; c += min(e, vec3(1.9)) * mix(uRefl, 1.0, fr) * wet; c += lines * (1.0 - 0.6 * fr * wet);
   // 가로등 웅덩이 · 네온 난간이 바닥에 번짐 · 전조등
   if (uPool > 0.0) { float q = (fract(s / uLampGap) - 0.5) * uLampGap, z = ad - HALF * 0.55; c += uLampC * uPool * exp(-(q * q + z * z * 1.4) * 0.022) * (0.16 + 0.5 * uBase + ln * 0.35) * (0.7 + 0.6 * n.r) * (1.0 - vF.w); }
-  float pu = fract(s / 12.0 - uTime * 0.55); pu = 0.7 + 0.9 * pu * pu * pu * (1.0 - smoothstep(0.85, 1.0, pu)); float l = HALF + 0.4 + d, q = HALF + 0.4 - d; c += (uEdgeL * exp(-abs(l) * 0.62) + uEdgeR * exp(-abs(q) * 0.62)) * pu * (0.3 + 0.25 * n.r) + (uEdgeL * exp(-abs(l) * 3.2) + uEdgeR * exp(-abs(q) * 3.2)) * pu * 0.5;
+  float pu = fract(s / 12.0 - uTime * 0.55); pu = 0.7 + 0.9 * pu * pu * pu * (1.0 - smoothstep(0.85, 1.0, pu)); vec2 l = exp(-abs(vec2(HALF + 0.4 + d, HALF + 0.4 - d)) * 0.62), l5 = l * l; l5 *= l5 * l; c += (uEdgeL * l.x + uEdgeR * l.y) * pu * (0.3 + 0.25 * n.r) + (uEdgeL * l5.x + uEdgeR * l5.y) * pu * 0.5;   // l5 = 난간 바로 밑의 좁은 빛 (다섯제곱)
 #ifdef LITE
   { vec4 a = uCar[0];
 #else
   for (int k = 0; k < 2; k++) { vec4 a = uCar[k];
 #endif
     if (a.w > 0.0) { float x = s - a.x; x -= uLen * floor(x / uLen + 0.5); if (x > 0.0 && x < 90.0) { float z = (d - a.y - x * a.z), g = 1.5 + x * 0.15; vec2 hh = vec2(z - 0.7, z + 0.7) / g; c += vec3(0.8, 0.9, 1.0) * a.w * (exp(-hh.x * hh.x * 1.6) + exp(-hh.y * hh.y * 1.6)) * smoothstep(1.5, 9.0, x) * exp(-x * 0.042) * (0.10 + ln * 0.14 + 0.1 * n.r); } } }
-  gl_FragColor = vec4(mix(c, fogCol(E), fogAmt(dist) * 0.94), 1.0);
+  gl_FragColor = vec4(mix(c, vG.rgb, vG.a), 1.0);
 }` });
   }
 

@@ -105,7 +105,7 @@
   const couch = window.Nolja.couch, audio = window.Nolja.audio, shown = id => () => !$(id).classList.contains('hidden');
   couch.attach({
     wheel: true, audio, tick: () => audio.tick(), get skip() { return pads.tv || pads.live().length ? '#btnConnect' : '#btnConnect, #btnFull'; }, lost: () => game.pause('lost'),
-    playing, toastAt: () => 'bottom',
+    playing,   // 알림은 기본 자리인 맨 위에: 이 게임은 위 가운데가 비어 있고, 아래에는 핸들과 니트로가 있음
     leave: () => {   // TV 리모컨·브라우저의 뒤로 가기: 차 고르기면 메뉴로, 경기 중이면 일시정지
       if (!$('select').classList.contains('hidden')) { game.toMenu(); return true; }
       if (game.game.demo) return false;

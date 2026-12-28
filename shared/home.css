@@ -66,6 +66,13 @@ h1 { font-size: clamp(26px, 3vw, 38px); font-weight: 800; line-height: 1.35; let
 .game-card:hover .card-cta .icon { transform: translateX(4px); }
 .game-illustration { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; }
 .game-illustration svg { width: 112%; flex-shrink: 0; max-height: 230px; margin-left: 0; }
+/* 네온 드리프트: 두 칸을 가로지르는 밤 풍경 띠 (그림은 게임 속 장면). 글이 있는 왼쪽은 어둡게 */
+.game-card.night { --card-bg: #140d33; --card-ink: #fff; --card-border: #35276a; --card-muted: #d3caf3; display: block; grid-column: 1 / -1; min-height: 0; }
+.night::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; background: linear-gradient(90deg, #140d33 0%, #140d33f0 24%, #140d33a6 42%, #140d3300 62%); }
+.game-card.night:hover { border-color: #ff5bb5; box-shadow: 0 9px 28px #5a2bb52e; }
+.night-art { position: absolute; top: 0; left: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 64%; }
+.night .game-copy { padding-right: 24px; } .night .card-tags { margin: 0; } .night .card-tags span { border-color: #ffffff3d; background: #ffffff1c; }
+.card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-top: 14px; } .card-foot .card-cta { margin: 0; }
 .upcoming { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 15px 18px; border: 1px dashed #d8d4cd; border-radius: 12px; color: var(--muted); }
 .upcoming > .icon { width: 26px; height: 26px; color: #8d8676; }
 .upcoming h2 { display: inline; margin: 0 9px 0 0; font-size: 13px; color: #69645c; }
@@ -122,7 +129,7 @@ kbd { font: inherit; border: 1px solid #d9d4e0; border-bottom-width: 2px; border
   .game-card { display: flex; flex-direction: column; min-height: 350px; }
   .game-copy { padding: 23px 22px 0; } .game-card h2 { font-size: 28px; }
   .game-illustration { position: absolute; bottom: -16px; right: 0; width: 68%; height: 155px; z-index: -1; }
-  .game-illustration svg { width: 100%; height: 100%; margin: 0; }
+  .game-illustration svg { width: 100%; height: 100%; margin: 0; } .night .game-copy { padding-bottom: 22px; }
   .club-lounge { grid-template-columns: 1fr; gap: 28px; } .plaza { max-width: 540px; }
 }
 @media (max-width: 560px) {
@@ -142,6 +149,7 @@ kbd { font: inherit; border: 1px solid #d9d4e0; border-bottom-width: 2px; border
   .game-card h2 { font-size: 26px; margin-bottom: 8px; } .game-card p { font-size: 12px; }
   .game-illustration { position: relative; height: auto; width: auto; bottom: auto; right: auto; }
   .game-illustration svg { width: 125%; height: auto; margin: 30px 0 0; } .card-tags { gap: 4px; }
+  .night::before { background: linear-gradient(90deg, #140d33f2 0%, #140d33cc 45%, #140d3326 100%); } .night-art { object-position: 70% 60%; } .card-foot { margin-top: 17px; }
   .card-tags span { font-size: 10px; padding: 5px 7px; } .card-cta { font-size: 12px; margin-top: 17px; }
   .upcoming { padding: 14px; gap: 10px; } .upcoming p { display: none; }
   .keyboard-hint { gap: 12px; font-size: 10px; margin-bottom: 28px; } .selection-status { flex-basis: 100%; justify-content: center; }

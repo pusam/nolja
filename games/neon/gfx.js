@@ -213,13 +213,22 @@ void main() {
 void main() { vec4 m = viewMatrix * vec4(position, 1.0); float d = length(m.xyz); m.xy += aQ.xy * aQ.zw; m.z += min(aQ.z, 1.5); vQ = aQ.xy; vC = vec4(aC.rgb, aC.a * (1.0 - fogAmt(d) * 0.85) * smoothstep(2.0, 9.0, d)); gl_Position = projectionMatrix * m; }`,
     fragmentShader: `varying vec4 vC; varying vec2 vQ; void main() { float r = 1.0 - min(length(vQ), 1.0); r *= r; gl_FragColor = vec4(vC.rgb * (r * r * 0.9 + r * 0.25) * vC.a, 1.0); }` });
 
+  // ---------- 네모 n개를 한 덩어리로 ----------
+  //  네모마다 다른 값(네 숫자씩)을 꼭짓점 넷에 되풀이해 둠. 네모 하나를 n번 복제해 그리는 방식은 약한 기기에서 개수만큼 시간이 듦 (불빛 400개 = 화면 칠하기의 1할)
+  const SQUARE = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
+  function quads(n, data, corner = SQUARE) {
+    const g = new THREE.BufferGeometry(), P = new Float32Array(n * 12), I = new Uint16Array(n * 6);   // n은 16000개까지
+    for (let i = 0; i < n; i++) { P.set(corner, i * 12); const a = i * 4, k = i * 6; I[k] = I[k + 3] = a; I[k + 1] = a + 1; I[k + 2] = I[k + 4] = a + 2; I[k + 5] = a + 3; }
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(I, 1));
+    for (const name in data) { const v = data[name], o = new Float32Array(n * 16); if (v) for (let i = 0; i < o.length; i++) o[i] = v[(i >> 4) * 4 + (i & 3)]; g.setAttribute(name, new THREE.BufferAttribute(o, 4)); }
+    return g;
+  }
+
   // ---------- 움직이는 조각 (불꽃·연기·빛줄기): 조각마다 자리 · 뻗은 방향 · 색 · 크기 ----------
   class Sprites {
     constructor(max, add) {
-      this.max = max; this.n = 0; const g = new THREE.InstancedBufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-      const at = (name, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
-      this.A = at('aP', 4); this.B = at('aD', 4); this.C = at('aC', 4); g.instanceCount = 0;
+      this.max = max; this.n = 0; const g = quads(max, { aP: null, aD: null, aC: null }), at = name => { const a = g.attributes[name]; a.setUsage(THREE.DynamicDrawUsage); return a; };
+      this.A = at('aP'); this.B = at('aD'); this.C = at('aC'); g.setDrawRange(0, 0);
       this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
         uniforms: { uSoft: u(add ? 0 : 1) }, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
         vertexShader: `attribute vec4 aP, aD, aC; varying vec4 vC; varying vec2 vQ; varying float vH;
@@ -235,17 +244,17 @@ void main() {
     }
     begin() { this.n = 0; }
     put(x, y, z, size, r, g, b, a, dx = 0, dy = 0, dz = 0, floor = -9999) {   // floor: 바닥 높이 (그 가까이에서 옅어짐)
-      if (this.n >= this.max) return; const i = this.n++ * 4, A = this.A.array, B = this.B.array, C = this.C.array;
-      A[i] = x; A[i + 1] = y; A[i + 2] = z; A[i + 3] = size; B[i] = dx; B[i + 1] = dy; B[i + 2] = dz; B[i + 3] = floor; C[i] = r; C[i + 1] = g; C[i + 2] = b; C[i + 3] = a;
+      if (this.n >= this.max) return; const A = this.A.array, B = this.B.array, C = this.C.array;
+      for (let i = this.n++ * 16, e = i + 16; i < e; i += 4) { A[i] = x; A[i + 1] = y; A[i + 2] = z; A[i + 3] = size; B[i] = dx; B[i + 1] = dy; B[i + 2] = dz; B[i + 3] = floor; C[i] = r; C[i + 1] = g; C[i + 2] = b; C[i + 3] = a; }
     }
-    end() { const n = this.n; this.mesh.geometry.instanceCount = n; this.mesh.visible = n > 0; if (n) for (const a of [this.A, this.B, this.C]) { a.updateRange.offset = 0; a.updateRange.count = n * 4; a.needsUpdate = true; } }
+    end() { const n = this.n; this.mesh.geometry.setDrawRange(0, n * 6); this.mesh.visible = n > 0; if (n) for (const a of [this.A, this.B, this.C]) { a.updateRange.offset = 0; a.updateRange.count = n * 16; a.needsUpdate = true; } }
   }
 
   // ---------- 저절로 움직이는 배경 (셰이더가 시간으로 움직여서 장면마다 할 일이 없음) ----------
   //  flow: 두 점 사이를 줄지어 흐르는 불빛 [{ a 시작, b 끝, n 몇 개, v m/초, col, size, tail 꼬리 길이 m, sway 흔들림 m }]
   function flow(list) {
     const A = [], B = [], C = [], D = [], r = rng(77); let n = 0; for (const q of list) for (let i = 0; i < q.n; i++) { const L = Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1], q.b[2] - q.a[2]), j = q.jit || 0; A.push(q.a[0] + (r() - 0.5) * j, q.a[1] + (r() - 0.5) * j * 0.6, q.a[2] + (r() - 0.5) * j, (i + r() * 0.8) / q.n); B.push(q.b[0] - q.a[0], q.b[1] - q.a[1], q.b[2] - q.a[2], q.v / L); C.push(...q.col, q.al || 1); D.push(q.size * (0.8 + r() * 0.4), (q.tail || 0) / L, q.sway || 0, r() * 6.28); n++; }
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); for (const [k, v] of [['aA', A], ['aB', B], ['aC', C], ['aD', D]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(v), 4)); g.instanceCount = n;
+    const g = quads(n, { aA: A, aB: B, aC: C, aD: D });
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uFog: U.uFog }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `attribute vec4 aA, aB, aC, aD; uniform float uTime, uFog; varying vec4 vC; varying vec2 vQ;
 void main() { float t = fract(aA.w + uTime * aB.w); vec3 p = aA.xyz + aB.xyz * t; p += vec3(sin(uTime * 0.5 + aD.w), sin(uTime * 0.7 + aD.w * 2.0), cos(uTime * 0.4 + aD.w)) * aD.z; vec4 a = viewMatrix * vec4(p, 1.0); float d = length(a.xyz); vec2 q = position.xy;
@@ -272,5 +281,5 @@ void main() { float t = fract(aA.w + uTime * aB.w); vec3 p = aA.xyz + aB.xyz * t
     run(r, target) { r.setRenderTarget(target); r.render(this.scene, this.cam); }
   }
 
-  ND.gfx = { FONT, U, SKY, WALLS, NEON, SIGN, hex, rng, V3, u, canvas, texOf, noiseTex, windowTex, officeTex, signTex, neonText, roundBox, Strip, Bag, Glows, Sprites, Pass, worldMat, glowMat, tube, flow, beams };
+  ND.gfx = { FONT, U, SKY, WALLS, NEON, SIGN, hex, rng, V3, u, canvas, texOf, noiseTex, windowTex, officeTex, signTex, neonText, roundBox, Strip, Bag, Glows, quads, Sprites, Pass, worldMat, glowMat, tube, flow, beams };
 })();
