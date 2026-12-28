@@ -54,7 +54,7 @@ const paper = (w = 300, h = 150) => { const c = { width: w, height: h, style: {}
 function page({ flag, seed = 0x2468ace1, store = {}, audio = false, draw = false, many = {}, lists = {} } = {}) {
   const els = {}, errors = [], events = {}, st = {}, M = Object.create(Math); M.random = rng(seed); for (const k in store) st['nolja.' + k] = JSON.stringify(store[k]);
   const mk = (id, many = {}) => {
-    const cls = new Set(['pause', 'result', 'hidWarn', 'select'].includes(id) ? ['hidden'] : []), kids = {}, e = { id, style: { setProperty: noop }, dataset: {}, value: '', checked: false, textContent: '', innerHTML: '', tagName: 'DIV', hidden: false, addEventListener: noop, blur: noop, replaceWith: noop, prepend: noop, setAttribute: noop,
+    const cls = new Set(['pause', 'result', 'hidWarn', 'select'].includes(id) ? ['hidden'] : []), kids = {}, e = { id, style: { setProperty: noop }, dataset: {}, value: '', checked: false, textContent: '', innerHTML: '', tagName: 'DIV', hidden: false, addEventListener: noop, blur: noop, replaceWith: noop, prepend: noop, appendChild: noop, setAttribute: noop,
       get className() { return [...cls].join(' '); }, set className(v) { cls.clear(); for (const c of v.split(/\s+/)) if (c) cls.add(c); }, classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c), toggle: (c, f) => { const on = f === undefined ? !cls.has(c) : !!f; on ? cls.add(c) : cls.delete(c); return on; } },
       querySelector: s => kids[s] || (kids[s] = mk(s, many)), querySelectorAll: s => { const n = many[s] ? many[s](e) : 0; kids[s] = kids[s] || []; while (kids[s].length < n) { const k = mk(s, many); k.parentNode = mk('부모'); kids[s].push(k); } return kids[s].slice(0, n); } };
     e.kids = kids; return e;

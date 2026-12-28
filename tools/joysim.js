@@ -102,6 +102,14 @@
   }
   // 야구 던지기: 가슴 앞(20°)에서 팔을 위로 해서 뒤(200°)로 젖혔다가 앞으로 뿌림. tc 가장 빠른 순간, v 그때 빠르기, wind 젖히는 데 걸리는 시간
   function pitch(tc, { v = 1300, wind = 0.55, hold = 0.05, tilt = 20 } = {}) { const D = 1.5 * 220 / v, t1 = tc - D / 2; return Object.assign(overhead([[0, 20], [t1 - hold - wind, 20], [t1 - hold, 200], [t1, 200], [t1 + D, -20], [t1 + D + 0.8, 20]], { tilt }), { from: t1 - hold - wind, end: t1 + D + 0.8 }); }
-  const api = { reports, sample, bowl, tennis, overhead, wheel, bat, pitch, GYRO, ACC };
+  // 골프채: 공 앞(0°)에 섰다가 뒤(-)로 뺐다가 휘둘러 지나감(+). K = 시간표 [[초, 각도] …], tc 공 자리를 지나는 때
+  //  face 바라보는 쪽(도. 0 = TV) · lean 늘어뜨린 채가 앞으로 기운 각도 · hand 1 오른손 · -1 왼손 · twist(t) 손목 비틀기(도, 위에서 볼 때 반시계 +) · zr(t) 버튼 · pause 뒤에서 쉬는 시간
+  function golf(tc, { v = 900, back = 120, past = 110, backV = 260, pause = 0.05, face = -90, lean = 32, hand = 1, twist = () => 0, zr = () => false, up = 0 } = {}) {
+    const D = 1.5 * (back + past) / v, u0 = back / (back + past), sm = u => u * u * (3 - 2 * u); let k = 0.5; for (let i = 0; i < 40; i++) k -= (sm(k) - u0) / Math.max(0.3, 6 * k * (1 - k)); const t1 = tc - k * D, t2 = t1 + D, Tb = 1.5 * back / backV, t0 = t1 - pause - Tb;
+    const th = seg([[0, 0], [t0, 0], [t0 + Tb, -back], [t1, -back], [t2, past], [t2 + 0.35, past], [t2 + 1.5, 0]]), f = aim(face, 0), ref = [f[0] * Math.sin(lean * deg), f[1] * Math.sin(lean * deg), -Math.cos(lean * deg)], go = cross([0, 0, 1], f).map(q => q * hand), n = cross(ref, go), dn = up ? -1 : 1;   // go = 과녁 쪽 (오른손이면 왼쪽)
+    const m = t => { const a = th(t) * deg, d = ref.map((q, i) => q * Math.cos(a) + go[i] * Math.sin(a)), w = -twist(t) * deg, kv = cross(d, n); return { top: d.map(q => q * dn), face: n.map((q, i) => q * Math.cos(w) + kv[i] * Math.sin(w)), p: d.map((q, i) => q * 0.62 + (i === 2 ? 1.35 : 0)), zr: zr(t) }; };
+    return Object.assign(m, { from: t0, end: t2 + 1.5, th });
+  }
+  const api = { reports, sample, bowl, tennis, overhead, wheel, bat, pitch, golf, GYRO, ACC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.JoySim = api;
 })(typeof window !== 'undefined' ? window : globalThis);

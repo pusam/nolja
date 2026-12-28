@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#a9dcf7">
+<title>하늘섬 골프 · 놀자</title>
+<meta name="description" content="조이콘을 골프채처럼 휘두르면 구름 위 섬으로 공이 슝! 둘이 겨루거나 한 팀이 되어 하늘에 뜬 섬 아홉 개를 도는 골프.">
+<link rel="icon" href="../../shared/icon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="놀자">
+<meta property="og:title" content="하늘섬 골프 · 놀자">
+<meta property="og:description" content="조이콘을 골프채처럼 휘두르면 구름 위 섬으로 공이 슝! 둘이 겨루거나 한 팀이 되어 하늘에 뜬 섬 아홉 개를 도는 골프.">
+<meta property="og:url" content="https://pusam.github.io/nolja/games/golf/">
+<meta property="og:image" content="https://pusam.github.io/nolja/shared/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script src="../../shared/load.js?v=20261229e"></script>
+<script src="../../shared/screen.js?v=20261229e"></script>
+<link rel="stylesheet" href="../../shared/nolja.css?v=20261229e">
+<link rel="stylesheet" href="../../shared/lobby.css?v=20261229e">
+<link rel="stylesheet" href="golf.css?v=20261229e">
+<link rel="stylesheet" href="../../shared/couch.css?v=20261229e">
+<link rel="stylesheet" href="../../shared/brand.css?v=20261229e">
+<link rel="stylesheet" href="../../shared/far.css?v=20261229e">
+</head>
+<body>
+<svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="i-golf" viewBox="0 0 24 24"><path d="M10.500 15.500V2.500l8 3.300-8 3.400"/><path d="M2.500 15.500h19c-.8 2.300-3.300 2.600-4.500 3.800-1.300 1.400-3 2.700-5 2.700s-3.700-1.300-5-2.700c-1.200-1.200-3.700-1.500-4.500-3.800Z"/></symbol>
+  <symbol id="i-dawn" viewBox="0 0 24 24"><path d="M2 19.500h20M6 15.500a6 6 0 0 1 12 0M12 3v3.500M4 7.500l2.300 2.200M20 7.500l-2.300 2.200M1.500 15.500h2M20.500 15.500h2"/></symbol>
+  <symbol id="i-noon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.500"/><path d="M12 2v2.700M12 19.300V22M2 12h2.700M19.300 12H22M4.900 4.900l2 2M17.100 17.100l2 2M19.100 4.900l-2 2M6.900 17.100l-2 2"/></symbol>
+  <symbol id="i-night" viewBox="0 0 24 24"><path d="M20 14.800A8.500 8.500 0 0 1 9.200 4 8.500 8.500 0 1 0 20 14.800Z"/><path d="m17.500 2.500 1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1Z"/></symbol>
+  <symbol id="i-nine" viewBox="0 0 24 24"><circle cx="4.500" cy="19.500" r="2.500"/><path d="M7 19c9 .5 12-3.500 6.500-6S8 7.500 14 7.500"/><path d="M14.500 11V2l6.500 2.700-6.500 2.700"/></symbol>
+  <symbol id="i-near" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><circle cx="12" cy="14" r="3.800"/><path d="M12 14V1.500l5.500 2.300L12 6"/></symbol>
+  <symbol id="i-club" viewBox="0 0 24 24"><path d="M17 2 9 17.500"/><path d="M9.500 16c-3-1.500-6.500-.5-7 2.200-.4 2.200 1.500 3.300 4.200 3 2.300-.3 3.700-2.200 3.800-4Z"/><circle cx="19" cy="19.500" r="2.200"/></symbol>
+  <symbol id="i-team" viewBox="0 0 24 24"><path d="M12 20.500S3 15.300 3 9.200A4.700 4.700 0 0 1 12 7.300a4.700 4.700 0 0 1 9 1.900c0 6.100-9 11.300-9 11.300Z"/><path d="m8 12 3 2.800 5-5.300"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></symbol>
+  <symbol id="i-pad" viewBox="0 0 24 24"><path d="M8 6h8c3 0 4 3 5 9 1 5-3 5-6 1H9c-3 4-7 4-6-1C4 9 5 6 8 6Z"/><path d="M8 9v6m-3-3h6m5-2h.01m2 3h.01"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 15h10"/></symbol>
+</defs></svg>
+<div id="golfStage"><canvas id="gl" aria-label="하늘섬 골프 화면"></canvas><div id="golfHud" class="golf-hud hidden" aria-hidden="true"></div></div>
+
+<div id="menu" class="overlay lobby">
+  <header class="club-header">
+    <a class="brand nolja-brand" href="../../index.html" aria-label="놀자 홈"><span class="brand-symbol"><svg aria-hidden="true"><use href="#i-golf"/></svg></span><span class="brand-word">nolja<span class="brand-dot">.</span></span><span class="brand-tag">PLAY<br>TOGETHER</span></a>
+    <nav class="club-nav" aria-label="메인 메뉴"><a href="../../index.html">게임 라운지</a><span class="nav-divider"></span><span class="current-game">하늘섬 골프</span></nav>
+    <button id="btnFull" class="header-button" aria-label="전체화면 (F)"><svg aria-hidden="true" class="icon"><use href="#i-expand"/></svg><span>전체화면</span><kbd>F</kbd></button>
+  </header>
+  <main class="lobby-main">
+    <div class="page-heading"><div><p class="eyebrow">THE NOLJA SKY LINKS</p><h1>구름 위 섬으로 한 번 쳐 볼까요<span>?</span></h1></div><button id="btnGuide" class="text-button"><svg aria-hidden="true" class="icon"><use href="#i-pad"/></svg> 플레이 가이드 <span aria-hidden="true">↗</span></button></div>
+    <div class="lobby-grid">
+      <section class="game-feature" aria-labelledby="gameTitle">
+        <div class="feature-copy"><div class="feature-topline"><span class="sport-badge"><span></span> NOLJA · SKY ISLAND GOLF</span><span class="feature-edition">NINE ISLANDS ABOVE THE CLOUDS.</span></div><div class="feature-intro"><h2 id="gameTitle">하늘섬 골프<span>SKY ISLAND GOLF</span></h2><p>조이콘을 골프채처럼 휘두르면 그만큼 날아가요.<br>새벽부터 별밤까지, 하늘에 뜬 섬 아홉을 돌아요.</p></div></div>
+        <div id="golfPreview" class="court-preview"><div class="preview-caption"><span class="live-dot"></span> LIVE ROUND <span class="caption-divider">/</span> 시범 경기</div><button id="btnPreview" class="preview-toggle" aria-pressed="false" aria-label="시범 경기 일시정지">Ⅱ</button><div id="stageLoading" class="stage-loading"><span>섬을 띄우는 중…</span></div><span class="court-watermark" aria-hidden="true">FORE!</span></div>
+        <div class="circuit-strip"><span class="circuit-number" aria-hidden="true">9</span><div><strong>구름 위 섬 아홉</strong><span>SKY ISLANDS</span></div><span class="circuit-fact" id="groundFact"></span></div>
+        <div class="feature-perks"><span><svg aria-hidden="true" class="icon"><use href="#i-pad"/></svg> 조이콘 · 키보드 · 게임패드</span><span><svg aria-hidden="true" class="icon"><use href="#i-users"/></svg> 1–2인 · 번갈아 치기</span><span><svg aria-hidden="true" class="icon"><use href="#i-club"/></svg> 휘두른 만큼 날아가요</span></div>
+      </section>
+      <section class="match-setup" aria-labelledby="setupTitle">
+        <div class="setup-heading"><div><p class="eyebrow">TEE IT UP</p><h2 id="setupTitle">오늘의 한 바퀴</h2></div><span class="setup-ball-wrap"><svg class="setup-ball" aria-hidden="true"><use href="#i-golf"/></svg></span></div>
+        <fieldset class="setup-group"><legend><span class="step-number">01</span> 누구와 칠까요?</legend><div id="modeRow" class="mode-options three" aria-label="인원"><button data-mode="2p"><svg aria-hidden="true" class="icon"><use href="#i-users"/></svg><strong>둘이 겨루기</strong><span>번갈아 치며 타수로</span><i class="choice-dot" aria-hidden="true"></i></button><button data-mode="coop"><svg aria-hidden="true" class="icon"><use href="#i-team"/></svg><strong>둘이 한 팀</strong><span>좋은 공으로 함께</span><i class="choice-dot" aria-hidden="true"></i></button><button data-mode="1p"><svg aria-hidden="true" class="icon"><use href="#i-cpu"/></svg><strong>혼자 치기</strong><span>컴퓨터와, 또는 혼자</span><i class="choice-dot" aria-hidden="true"></i></button></div><div id="lvRow" class="level-options"><span id="lvName">컴퓨터 상대</span><div class="row"><button data-lv="-1">없이</button><button data-lv="0">쉬움</button><button data-lv="1">보통</button><button data-lv="2">어려움</button></div></div></fieldset>
+        <fieldset class="setup-group win-group"><legend><span class="step-number">02</span> 어디를 돌까요?</legend><div id="playRow" class="win-options play-options" aria-label="코스"><button data-play="dawn"><svg aria-hidden="true" class="icon"><use href="#i-dawn"/></svg><strong>아침 3홀</strong></button><button data-play="noon"><svg aria-hidden="true" class="icon"><use href="#i-noon"/></svg><strong>한낮 3홀</strong></button><button data-play="night"><svg aria-hidden="true" class="icon"><use href="#i-night"/></svg><strong>별밤 3홀</strong></button><button data-play="all"><svg aria-hidden="true" class="icon"><use href="#i-nine"/></svg><strong>9홀 모두</strong></button><button data-play="near"><svg aria-hidden="true" class="icon"><use href="#i-near"/></svg><strong>가까이 붙이기</strong></button></div><p class="field-hint" id="playHint"></p></fieldset>
+        <div class="start-area"><button id="btnStart" class="primary start-button">친구 고르기 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg></button><span class="start-hint"><kbd>Enter</kbd> 키로도 시작할 수 있어요</span></div>
+      </section>
+    </div>
+    <section class="connection-card" aria-labelledby="controllerTitle"><span class="connection-icon"><svg aria-hidden="true" class="icon"><use href="#i-club"/></svg></span><div class="connection-copy"><h2 id="controllerTitle">골프채처럼 휘두르는 조이콘</h2><p id="connectionStatus">키보드만으로도 바로 할 수 있어요.</p></div><div class="connection-actions"><button id="btnSwap" class="text-button"><span class="swap"><span data-who="0">P1</span> ↔ <span data-who="1">P2</span> 바꾸기</span></button><button id="btnConnect" class="connect-button"><span class="plus-icon" aria-hidden="true">+</span> 조이콘 연결</button></div></section>
+    <div class="secondary-grid">
+      <details class="club-details" id="controllerDetails"><summary><span><svg aria-hidden="true" class="icon"><use href="#i-pad"/></svg> 컨트롤러 상태 · 연결 방법</span><svg aria-hidden="true" class="icon chevron"><use href="#i-chevron"/></svg></summary><div class="details-content"><p class="small">윈도우 블루투스에서 조이콘 측면의 동그란 버튼을 길게 눌러 페어링한 뒤, ‘조이콘 연결’을 눌러주세요. 두 개를 연결하려면 한 번씩 눌러주세요. 연결하고 나면 메뉴도 조이콘으로 골라요: 스틱 = 옮기기, 오른쪽 버튼 = 누르기, 아래 버튼 = 뒤로 (이 화면에서 두 번 누르면 놀자 라운지로). 프로콘·엑스박스·플스 패드는 ‘조이콘 연결’ 없이, 블루투스나 USB로 붙이고 버튼만 누르면 바로 잡혀요. 조이콘을 골프채 손잡이처럼 쥐고 휘두르면 아래 눈금이 움직여요. 번갈아 치니까 컨트롤러가 하나뿐이면 건네 가며 하면 돼요.</p><div id="hidWarn" class="warn hidden" role="status"></div><div id="slots" aria-live="polite"></div></div></details>
+      <details class="club-details" id="settingsDetails"><summary><span><svg aria-hidden="true" class="icon"><use href="#i-sliders"/></svg> 그래픽 · 플레이 설정</span><svg aria-hidden="true" class="icon chevron"><use href="#i-chevron"/></svg></summary><div class="details-content"><div class="setting-title">그래픽 품질</div><div id="qRow" class="row seg"><button data-q="auto">자동</button><button data-q="high">높음</button><button data-q="mid">보통</button><button data-q="low">낮음</button><button data-q="lowest">최저</button></div><div id="gfxInfo" class="small gfx-info"></div><div class="far-row"><label class="set guide-setting"><input type="checkbox" data-far> 큰 글자</label><p class="small">거실 TV처럼 멀리서 볼 때 글자와 단추가 커져요. 홈과 모든 게임에 함께 적용돼요.</p></div><label class="set" for="sens">몸짓 감도 <input id="sens" type="range" min="0.6" max="1.6" step="0.05"><span id="sensV" class="small"></span></label><p class="small">조이콘을 살살 휘둘러도 멀리 가게 하려면 높여 주세요. 테니스·볼링·야구·운동회와 함께 바뀌어요.</p><label class="set" for="lat">타이밍 보정 <input id="lat" type="range" min="0" max="200" step="10"><span id="latV" class="small"></span></label><p class="small">막대를 보고 딱 맞춰 눌러도 자꾸 지나가면 올려 보세요. TV의 게임 모드를 켜면 더 좋아요.</p><div class="setting-title sound-title">소리 크기</div><label class="set" for="volMusic">음악 <input id="volMusic" type="range" min="0" max="100" step="5"><span id="volMusicV" class="small"></span></label><label class="set" for="volSfx">효과음 <input id="volSfx" type="range" min="0" max="100" step="5"><span id="volSfxV" class="small"></span></label><label class="set" for="volCrowd">응원·주변 소리 <input id="volCrowd" type="range" min="0" max="100" step="5"><span id="volCrowdV" class="small"></span></label><p class="small">0이면 꺼져요.</p></div></details>
+    </div>
+    <footer class="club-footer"><button id="btnHome" class="text-button">← 놀자 라운지</button><span>조이콘 스트랩을 꼭 끼고, 휘두르기 전에 주변을 살펴 주세요.</span><span class="footer-signoff">LITTLE FRIENDS, LOVELY GAMES.</span></footer>
+  </main>
+</div>
+
+<dialog id="guideDialog" class="guide-dialog" aria-labelledby="guideTitle"><div class="dialog-heading"><div><p class="eyebrow">FORE!</p><h2 id="guideTitle">처음이어도 괜찮아요.</h2></div><button id="btnGuideClose" class="close-button" aria-label="플레이 가이드 닫기">×</button></div><p class="sub">공을 쳐서 깃발이 꽂힌 구멍에 넣어요. 적게 칠수록 좋아요. ‘파’는 이만큼이면 잘했다는 타수예요. 채와 방향은 알아서 골라 주니까, 처음엔 치기만 하면 돼요. 어린아이와 할 땐 친구를 고를 때 ‘아이 도움’을 켜 주세요. 세기가 조금 어긋나도 알맞게 똑바로 날아가고, 퍼팅할 때 굴러갈 길을 보여 줘요.</p><div class="guide-steps"><div><span>01</span><h3>겨누기</h3><p>스틱이나 ← →로 방향을 돌려요. 바람이 불면 불어 가는 쪽의 반대로 조금 틀어요. ↑ ↓로 골프채를 바꿀 수도 있어요.</p></div><div><span>02</span><h3>조이콘으로 치기</h3><p>골프채 손잡이처럼 쥐고, 버튼을 누른 채 뒤로 뺐다가 휘둘러요. 빠를수록 멀리 가요. 버튼을 안 누르면 연습 스윙!</p></div><div><span>03</span><h3>버튼으로 치기</h3><p>세 번 눌러요. 시작 → 막대가 깃발에 닿을 때 → 하얀 줄로 돌아올 때 딱! 퍼팅은 두 번이면 돼요.</p></div><div><span>04</span><h3>퍼팅</h3><p>그린 위 무늬가 흘러가는 쪽이 내리막이에요. 조금 높은 쪽을 보고 굴려요. 구멍 바로 옆에 붙으면 넣은 걸로 쳐 줘요.</p></div><div><span>05</span><h3>둘이 한 팀</h3><p>같은 자리에서 둘 다 치고, 더 좋은 공이 있는 곳에서 이어 가요. 한 사람이 실수해도 괜찮아요.</p></div><div><span>06</span><h3>물과 구름</h3><p>물에 빠지거나 섬 밖으로 떨어지면 풍선이 공을 찾아다 줘요. 한 타를 더하고 다시 쳐요.</p></div></div><div class="keyboard-guide"><h3><svg aria-hidden="true" class="icon"><use href="#i-club"/></svg> 조이콘 (골프채 손잡이처럼, 버튼이 앞을 보게)</h3><p class="small joy-map">아무 버튼이나 누른 채 휘두르기 = 치기 · 버튼 없이 휘두르기 = 연습 · 스틱 ← → = 겨누기 · 스틱 ↑ ↓ = 골프채 바꾸기 · 살짝만 흔들면 살살 굴러가요 · + / − 일시정지</p><h3><svg aria-hidden="true" class="icon"><use href="#i-keyboard"/></svg> 키보드로 플레이</h3><div class="keyboard-players"><div><span class="badge b1" data-who="0">P1</span><kbd>A</kbd><kbd>D</kbd> 겨누기 <kbd>W</kbd><kbd>S</kbd> 골프채 <kbd>Space</kbd> 치기</div><div><span class="badge b2" data-who="1">P2</span><kbd>←</kbd><kbd>→</kbd> 겨누기 <kbd>↑</kbd><kbd>↓</kbd> 골프채 <kbd>/</kbd> 치기</div></div><p class="small"><kbd>Enter</kbd> 시작 · 준비 · 지금 차례인 사람의 치기 · 장면 넘기기 · <kbd>Esc</kbd> 일시정지 · <kbd>F</kbd> 전체화면 · 혼자 할 땐 양쪽 키 모두 P1 · 마우스로 화면을 눌러도 쳐요</p><p class="small">게임패드: 스틱 ← → 겨누기 · ↑ ↓ 골프채 · 아무 버튼이나 치기 · Start 일시정지. 번갈아 치니까 컨트롤러가 하나뿐이어도 건네 가며 둘이 할 수 있어요. 공이 날아가는 동안 버튼을 누르면 빨리 넘어가요.</p></div></dialog>
+
+<div id="select" class="overlay sel golf-sel hidden">
+  <div class="selection-top"><p class="eyebrow">WHO IS TEEING OFF?</p><div class="seltitle">오늘은 누가 칠까요<span>?</span></div><p id="selSub" class="selection-subtitle">어느 친구든 똑같이 멀리 쳐요. 고르고 버튼을 누르면 준비 완료!</p></div>
+  <div class="selbottom">
+    <div class="selcard golf-card" id="selc0"><div class="row card-head"><span class="badge b1" data-who="0">P1</span><b class="nm" id="seln0"></b><span class="kd" id="selk0"></span><span class="st" id="sels0"></span></div><p class="kid-desc" id="seld0"></p><div class="kid-row" id="selp0" aria-hidden="true"></div><div class="row"><button data-p="0" data-d="-1" aria-label="P1 이전 친구">←</button><button data-p="0" data-d="1" aria-label="P1 다음 친구">→</button><button type="button" class="help-toggle" data-p="0" data-help="1" id="selu0" aria-pressed="false" title="켜면 막대가 조금 어긋나도 알맞은 세기로 똑바로 날아가고, 퍼팅할 때 굴러갈 길을 보여 줘요. 조이콘은 버튼을 안 눌러도 돼요">아이 도움 끔</button><button data-p="0" id="selr0" class="ready-button">준비</button></div><div class="small" id="selh0"></div></div>
+    <div class="selmid"><div id="selMsg" class="selmsg" role="status"></div><button id="btnSelBack">← 골프 설정</button></div>
+    <div class="selcard golf-card p2" id="selc1"><div class="row card-head"><span class="badge b2" data-who="1">P2</span><b class="nm" id="seln1"></b><span class="kd" id="selk1"></span><span class="st" id="sels1"></span></div><p class="kid-desc" id="seld1"></p><div class="kid-row" id="selp1" aria-hidden="true"></div><div class="row"><button data-p="1" data-d="-1" aria-label="P2 이전 친구">←</button><button data-p="1" data-d="1" aria-label="P2 다음 친구">→</button><button type="button" class="help-toggle" data-p="1" data-help="1" id="selu1" aria-pressed="false" title="켜면 막대가 조금 어긋나도 알맞은 세기로 똑바로 날아가고, 퍼팅할 때 굴러갈 길을 보여 줘요. 조이콘은 버튼을 안 눌러도 돼요">아이 도움 끔</button><button data-p="1" id="selr1" class="ready-button">준비</button></div><div class="small" id="selh1"></div></div>
+  </div>
+</div>
+<div id="pause" class="overlay hidden"><div class="panel center pause-panel golf-panel"><span class="time-out-icon"><svg aria-hidden="true" class="icon"><use href="#i-golf"/></svg></span><p class="eyebrow">TIME OUT</p><div class="big">잠깐, 쉬어갈까요?</div><p id="pauseSub" class="sub">섬은 그대로 둥실 떠 있어요.</p><div class="row modal-actions"><button id="btnResume" class="primary">계속하기 <span aria-hidden="true">→</span></button><button id="btnRestart">처음부터 다시</button><button id="btnQuit">골프 설정으로</button></div><div class="row help-row"><button type="button" class="help-toggle" data-p="0" data-help="1" id="pauh0" aria-pressed="false" title="켜면 막대가 조금 어긋나도 알맞은 세기로 똑바로 날아가고, 퍼팅할 때 굴러갈 길을 보여 줘요. 조이콘은 버튼을 안 눌러도 돼요">P1 아이 도움 끔</button><button type="button" class="help-toggle" data-p="1" data-help="1" id="pauh1" aria-pressed="false" title="켜면 막대가 조금 어긋나도 알맞은 세기로 똑바로 날아가고, 퍼팅할 때 굴러갈 길을 보여 줘요. 조이콘은 버튼을 안 눌러도 돼요">P2 아이 도움 끔</button></div><div id="pauseKeys" class="pause-keys"></div><div id="pauseInfo" class="small"></div></div></div>
+<div id="result" class="overlay bottom hidden"><div class="panel center result-panel golf-panel"><p id="resEyebrow" class="eyebrow">WELL PLAYED!</p><div id="resTitle" class="big"></div><p id="resRecord" class="result-record hidden"></p><div id="resBody" class="sub"></div><div class="row modal-actions"><button id="btnAgain" class="primary">한 판 더! <span aria-hidden="true">↗</span></button><button id="btnReselect">친구 바꾸기</button><button id="btnMenu">골프 설정</button></div><div id="resHint" class="small result-hint">조이콘 버튼 / Enter = 한 판 더</div></div></div>
+<script src="../../shared/vendor/three.min.js"></script>
+<script src="../../shared/store.js?v=20261229e"></script>
+<script src="../../shared/audio.js?v=20261229e"></script>
+<script src="../../shared/joycon.js?v=20261229e"></script>
+<script src="../../shared/pads.js?v=20261229e"></script>
+<script src="../../shared/couch.js?v=20261229e"></script>
+<script src="../../shared/stickers.js?v=20261229e"></script>
+<script src="../../shared/cup.js?v=20261229e"></script>
+<script src="../../shared/padtune.js?v=20261229e"></script>
+<script src="../neon/gfx.js?v=20261229e"></script>
+<script src="../baseball/cast.js?v=20261229e"></script>
+<script src="../baseball/kids.js?v=20261229e"></script>
+<script src="holes.js?v=20261229e"></script>
+<script src="rules.js?v=20261229e"></script>
+<script src="land.js?v=20261229e"></script>
+<script src="props.js?v=20261229e"></script>
+<script src="scene.js?v=20261229e"></script>
+<script src="moves.js?v=20261229e"></script>
+<script src="sound.js?v=20261229e"></script>
+<script src="hud.js?v=20261229e"></script>
+<script src="golf.js?v=20261229e"></script>
+<script src="golf-ui.js?v=20261229e"></script>
+</body>
+</html>
