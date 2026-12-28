@@ -160,6 +160,15 @@ function syncSound() {
 const motorsOff = () => { if (A.motor) for (const p of [0, 1]) A.motor('n' + p, null); };
 
 // ---------- 매 장면 ----------
+// 벽에 닿아 있는 시간이 쌓이면(잘 달리는 동안은 조금씩 줄어듦) '아이 도움'이 있다고 한 번 알려 줌. 막 꺾는 아이는 30~45초째, 처음인 사람은 다섯 바퀴를 달려도 안 뜸
+function watchLost(dt) {
+  if (game.told) return;
+  for (const p of [0, 1]) {
+    const c = human(p); if (!c || c.done || c.auto || c.help) continue; const hit = clock - c.wallT < 0.6 || clock - (c.scrapeT || -9) < 0.2;
+    if ((c.lostT = Math.max(0, (c.lostT || 0) + (hit ? dt : -dt * 0.1))) < 8) continue;
+    game.told = true; const say = COUCH ? COUCH.toast : HUD.toast; say(two() ? `${p ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요` : '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요', 7000); return;
+  }
+}
 function update(dt) {
   dt = clamp(dt, 0, 0.1); readInputs(dt); pollJoyHelp(); syncSound();
   if (game.paused || demoHeld || ['select', 'result'].includes(game.state)) dropTaps();
@@ -168,7 +177,7 @@ function update(dt) {
   if (game.state === 'result') { clock += dt; return; }   // 차는 출발선 앞에 서 있음 (lineUp)
   if (game.state === 'countdown') { clock += dt; countdown(); for (const c of cars) if (c.human >= 0) c.steer += clamp(c.ctl.steer - c.steer, -dt * 10, dt * 10); dropTaps(); return; }
   advance(dt); dropTaps();
-  if (!game.demo && game.state === 'race') { rubber(dt); if (game.cutoffAt && clock >= game.cutoffAt) cutoff(); }
+  if (!game.demo && game.state === 'race') { rubber(dt); watchLost(dt); if (game.cutoffAt && clock >= game.cutoffAt) cutoff(); }
   if (game.state === 'finish' && clock >= game.resultAt) showResult();
   for (const p of [0, 1]) game.shake[p] = Math.max(0, game.shake[p] - dt * 2.4);
 }
@@ -273,7 +282,7 @@ const hideOverlays = (...ids) => { for (const id of ids) $(id).classList.add('hi
 const sel = [{ ready: false, at: -9 }, { ready: false, at: -9 }]; let selStartAt = 0;
 const selCPU = i => !two() && i === 1;
 function openSelect() {
-  setDemoPaused(false); sfxInit(); saveSettings(); game.demo = false; game.paused = false; game.state = 'select'; game.stateT = clock; selStartAt = 0;
+  setDemoPaused(false); sfxInit(); saveSettings(); game.demo = false; game.paused = false; game.state = 'select'; game.stateT = clock; game.told = false; selStartAt = 0;
   hideOverlays('menu', 'result', 'pause'); $('select').classList.remove('hidden'); HUD.show(false); assignJoyCons(); switchCourse(settings.course);
   for (const i of [0, 1]) { sel[i].ready = selCPU(i); sel[i].at = -9; } showroom(); renderSelect();
 }
