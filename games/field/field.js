@@ -17,7 +17,7 @@ const $ = id => document.getElementById(id), mod = (a, n) => ((a % n) + n) % n, 
 const INFO = {
   dash: { name: '장애물 달리기', how: 'run', rule: '80미터를 달려요. 허들이 다가오면 폴짝 뛰어넘어요!', go: '뛰어넘기' },
   tug: { name: '줄다리기', how: 'pull', rule: '“영~차!” 북소리에 딱 맞춰 당기면 줄이 쭉 끌려와요.', go: '박자에 맞춰 당기기' },
-  gourd: { name: '박 터뜨리기', how: 'throw', rule: '흔들리는 박이 가운데로 올 때 콩주머니를 던져요.', go: '던지기' },
+  gourd: { name: '박 터뜨리기', how: 'throw', rule: '흔들리는 박이 끝에서 돌아설 때 콩주머니를 휙! 딱 가운데에 맞아요.', go: '던지기' },
   rope: { name: '긴 줄넘기', how: 'flick', rule: '줄이 발밑에 올 때 폴짝! 점점 빨라져요.', go: '폴짝' },
   spoon: { name: '숟가락 달리기', how: 'tilt', rule: '공을 떨어뜨리지 않게 살살. 서두르면 더 흔들려요!', go: '누르고 있으면 서두르기' },
   relay: { name: '이어달리기', how: 'run', rule: '넷이서 한 바퀴! 고리가 딱 겹칠 때 바통을 건네요.', go: '바통 건네기' },
@@ -98,7 +98,7 @@ function react(e) {
   else if (k === 'throw') { if (me) sfx('bagThrow'); } else if (k === 'hit') { say(p, e.crack ? '쩍! 금이 갔다' : e.core ? '한가운데!' : '맞았다!', e.core || e.crack ? 'gold' : 'good'); if (me) { sfx('bagHit', e.core, e.combo); rumble(p, e.core ? 0.5 : 0.3, 90); game.miss[p] = 0; } if (e.crack) sfx('crack'); }
   else if (k === 'miss') { say(p, e.near ? '아깝다!' : '빗나갔어요', 'so'); if (me) { sfx('bagMiss'); missed(p); } } else if (k === 'burst') { say(p, '펑!', 'gold'); sfx('burst'); sfx('cheer', 3); rumble(p, 1, 420); } else if (k === 'golden') { HUD.big('막상막하!', '먼저 맞히면 이겨요', 'small', 1.6, clock); sfx('whistle', false); }
   else if (k === 'swish') sfx('ropeSwish', e.T); else if (k === 'over1') { sfx('ropeOver', e.n); if (e.n % 10 === 0) { HUD.big(`${e.n}번!`, '', 'small', 1.1, clock); sfx('applause', 0.5); } for (const q of [0, 1]) game.miss[q] = 0; }
-  else if (k === 'trick') HUD.big(e.slow ? '천천히~' : '빨리빨리!', '', 'small', 0.8, clock); else if (k === 'caught') { for (const q of e.who) { say(q, '걸렸다!', 'bad'); rumble(q, 0.8, 260); if (human(q)) missed(q, 2); } sfx('ropeCaught'); sfx('ooh'); } else if (k === 'turn') sfx('whistle', false); else if (k === 'again') HUD.big('다시 한 번!', '하트 하나씩 받고 마지막 승부', 'small', 1.7, clock);
+  else if (k === 'trick') HUD.big(e.slow ? '천천히~' : '빨리빨리!', '', 'small', 0.8, clock); else if (k === 'caught') { for (const q of e.who) { say(q, '걸렸다!', 'bad'); rumble(q, 0.8, 260); if (human(q)) missed(q, 2); } sfx('ropeCaught'); sfx('ooh'); } else if (k === 'turn') sfx('whistle', false); else if (k === 'again') HUD.big('다시 한 번!', '하트 하나씩 받고 마지막 승부', 'small', 1.7, clock); else if (k === 'last') { HUD.big('마지막 승부!', '하트 하나씩, 줄이 점점 빨라져요', 'small', 1.7, clock); sfx('whistle', false); }
   else if (k === 'drop') { say(p, '앗, 데구루루!', 'bad'); if (me) { sfx('ballDrop'); rumble(p, 0.7, 200); missed(p, 2); } } else if (k === 'picked') { if (me) sfx('ballPick'); } else if (k === 'save') { say(p, '휴~ 살렸다!', 'good'); if (me) sfx('ballSave'); }
   else if (k === 'hand') { say(p, ...HAND[e.g]); if (me) { sfx('baton', e.g); rumble(p, e.g ? 0.3 : 0.6, 110); if (e.g > 1) missed(p); else game.miss[p] = 0; } } else if (k === 'pass1') { say(p, '앞질렀다!', 'gold'); sfx('ooh'); }
   else if (k === 'over') finish(e.win);
@@ -276,7 +276,7 @@ function showResult() {
 function syncMenu() {
   const on = (id, f) => document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('on', f(b))), put = (id, v) => { const el = $(id); if (el && el.textContent !== v) el.textContent = v; };
   on('modeRow', b => b.dataset.mode === settings.mode); on('lvRow', b => +b.dataset.lv === settings.level); on('playRow', b => b.dataset.play === settings.play); on('qRow', b => b.dataset.q === settings.quality); document.querySelectorAll('#lvRow button').forEach(b => { b.dataset.won = beaten(+b.dataset.lv) ? '1' : ''; b.title = beaten(+b.dataset.lv) ? '운동회에서 이긴 적이 있어요' : ''; }); $('lvRow').classList.toggle('hidden', two());
-  const p = settings.play; put('playHint', p === 'day' ? '다섯 종목은 1점씩, 마지막 이어달리기는 2점 · 약 6분' : `${INFO[p].rule}${best(p) ? ` (최고 ${showBest(p, best(p))})` : ''}`); const list = ['dash', 'relay', 'rope'].filter(best); put('groundFact', list.length ? list.slice(0, 2).map(k => `${INFO[k].name} ${showBest(k, best(k))}`).join(' · ') : '청군 · 백군 · 여섯 종목'); $('sens').value = settings.sensitivity; put('sensV', settings.sensitivity.toFixed(2)); $('lat').value = settings.latencyMs; put('latV', settings.latencyMs + 'ms');
+  const p = settings.play; put('playHint', p === 'day' ? '다섯 종목은 1점씩, 마지막 이어달리기는 2점 · 약 5분' : `${INFO[p].rule}${best(p) ? ` (최고 ${showBest(p, best(p))})` : ''}`); const list = ['dash', 'relay', 'rope'].filter(best); put('groundFact', list.length ? list.slice(0, 2).map(k => `${INFO[k].name} ${showBest(k, best(k))}`).join(' · ') : '청군 · 백군 · 여섯 종목'); $('sens').value = settings.sensitivity; put('sensV', settings.sensitivity.toFixed(2)); $('lat').value = settings.latencyMs; put('latV', settings.latencyMs + 'ms');
   for (const [id, k] of VOL) { $(id).value = Math.round(A.vol[k] * 100); $(id + 'V').textContent = Math.round(A.vol[k] * 100) + '%'; } $('gfxInfo').textContent = gfxInfoText(); renderSlots();
 }
 

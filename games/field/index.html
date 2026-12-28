@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#8fd3ff">
+<title>동물 운동회 · 놀자</title>
+<meta name="description" content="팔을 흔들어 달리고, 영차 줄을 당기고, 콩주머니를 휙! 조이콘을 움직이는 대로 동물 친구들이 뛰는 여섯 종목 운동회.">
+<link rel="icon" href="../../shared/icon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="놀자">
+<meta property="og:title" content="동물 운동회 · 놀자">
+<meta property="og:description" content="팔을 흔들어 달리고, 영차 줄을 당기고, 콩주머니를 휙! 조이콘을 움직이는 대로 동물 친구들이 뛰는 여섯 종목 운동회.">
+<meta property="og:url" content="https://pusam.github.io/nolja/games/field/">
+<meta property="og:image" content="https://pusam.github.io/nolja/shared/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script src="../../shared/load.js?v=20261229b"></script>
+<script src="../../shared/screen.js?v=20261229b"></script>
+<link rel="stylesheet" href="../../shared/nolja.css?v=20261229b">
+<link rel="stylesheet" href="../../shared/lobby.css?v=20261229b">
+<link rel="stylesheet" href="field.css?v=20261229b">
+<link rel="stylesheet" href="../../shared/couch.css?v=20261229b">
+<link rel="stylesheet" href="../../shared/brand.css?v=20261229b">
+<link rel="stylesheet" href="../../shared/far.css?v=20261229b">
+</head>
+<body>
+<svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="i-day" viewBox="0 0 24 24"><path d="M1.500 4.500c6.500 4 14.500 4 21 0"/><path d="m3.200 5.500 1.500 6 3.200-4.200M9.400 7.400 12 13.600l2.600-6.200M16.100 7.300l3.200 4.200 1.500-6"/><path d="M5 20.500h14M8 20.500l1-3.500h6l1 3.500"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="M5.500 21V12.500M18.500 21v-8.500M3.500 12.500h17M5.500 16.500h13"/><path d="M4 7.500c4.500-5 11.500-5 16 0m-4 .4 4-.4-.4-4"/></symbol>
+  <symbol id="i-tug" viewBox="0 0 24 24"><path d="M1.500 12h21M5.500 8l-4 4 4 4M18.500 8l4 4-4 4"/><path d="M12 12V4.500l4 2.200-4 2.200M12 15v3"/></symbol>
+  <symbol id="i-gourd" viewBox="0 0 24 24"><path d="M12 5.500a7.500 7.500 0 0 0-7.500 7.500c0 2.700 1.400 5 3.500 6.400l2.500-5.400L12 11l1.500 3 2.500 5.400c2.100-1.400 3.500-3.700 3.500-6.400A7.500 7.500 0 0 0 12 5.500Z"/><path d="M12 2v3.500M11 18v.01M13.500 20.500v.01M10.500 22v.01"/></symbol>
+  <symbol id="i-rope" viewBox="0 0 24 24"><path d="M3 8.500C3 25 21 25 21 8.500M3 4.500v4M21 4.500v4"/><circle cx="12" cy="5" r="2.100"/><path d="M12 7.500v5m-3-3.500h6m-5.500 7 2.500-3.500 2.500 3.500"/></symbol>
+  <symbol id="i-spoon" viewBox="0 0 24 24"><ellipse cx="16.500" cy="10" rx="5" ry="2.900"/><path d="M12 11.500 2.500 18"/><circle cx="16.500" cy="5.300" r="2.500"/></symbol>
+  <symbol id="i-relay" viewBox="0 0 24 24"><path d="m8.200 18.800 10.600-10.600a2 2 0 0 0-3-3L5.200 15.800a2 2 0 0 0 3 3Z"/><path d="m12.800 8.200 3 3M2 8h5M1.500 12h3.500M17 18h5M15 21.500h4"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></symbol>
+  <symbol id="i-pad" viewBox="0 0 24 24"><path d="M8 6h8c3 0 4 3 5 9 1 5-3 5-6 1H9c-3 4-7 4-6-1C4 9 5 6 8 6Z"/><path d="M8 9v6m-3-3h6m5-2h.01m2 3h.01"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 15h10"/></symbol>
+</defs></svg>
+<div id="fieldStage"><canvas id="gl" aria-label="동물 운동회 화면"></canvas><div id="fieldHud" class="field-hud hidden" aria-hidden="true"></div></div>
+
+<div id="menu" class="overlay lobby">
+  <header class="club-header">
+    <a class="brand nolja-brand" href="../../index.html" aria-label="놀자 홈"><span class="brand-symbol"><svg aria-hidden="true"><use href="#i-day"/></svg></span><span class="brand-word">nolja<span class="brand-dot">.</span></span><span class="brand-tag">PLAY<br>TOGETHER</span></a>
+    <nav class="club-nav" aria-label="메인 메뉴"><a href="../../index.html">게임 라운지</a><span class="nav-divider"></span><span class="current-game">동물 운동회</span></nav>
+    <button id="btnFull" class="header-button" aria-label="전체화면 (F)"><svg aria-hidden="true" class="icon"><use href="#i-expand"/></svg><span>전체화면</span><kbd>F</kbd></button>
+  </header>
+  <main class="lobby-main">
+    <div class="page-heading"><div><p class="eyebrow">THE NOLJA SPORTS DAY</p><h1>오늘은 신나는 운동회 날이에요<span>!</span></h1></div><button id="btnGuide" class="text-button"><svg aria-hidden="true" class="icon"><use href="#i-pad"/></svg> 플레이 가이드 <span aria-hidden="true">↗</span></button></div>
+    <div class="lobby-grid">
+      <section class="game-feature" aria-labelledby="gameTitle">
+        <div class="feature-copy"><div class="feature-topline"><span class="sport-badge"><span></span> NOLJA · ANIMAL SPORTS DAY</span><span class="feature-edition">BLUE TEAM VS WHITE TEAM.</span></div><div class="feature-intro"><h2 id="gameTitle">동물 운동회<span>ANIMAL SPORTS DAY</span></h2><p>팔을 흔들어 달리고, 영~차! 줄을 당기고, 콩주머니를 휙.<br>동물 친구들과 청군 백군으로 나뉘어 겨뤄요.</p></div></div>
+        <div id="fieldPreview" class="court-preview"><div class="preview-caption"><span class="live-dot"></span> LIVE EVENT <span class="caption-divider">/</span> 시범 종목</div><button id="btnPreview" class="preview-toggle" aria-pressed="false" aria-label="시범 종목 일시정지">Ⅱ</button><div id="stageLoading" class="stage-loading"><span>운동장에 줄을 긋는 중…</span></div><span class="court-watermark" aria-hidden="true">READY, SET, GO!</span></div>
+        <div class="circuit-strip"><span class="circuit-number" aria-hidden="true">✿</span><div><strong>햇살 운동장</strong><span>SUNNY FIELD</span></div><span class="circuit-fact" id="groundFact"></span></div>
+        <div class="feature-perks"><span><svg aria-hidden="true" class="icon"><use href="#i-pad"/></svg> 조이콘 · 키보드 · 게임패드</span><span><svg aria-hidden="true" class="icon"><use href="#i-users"/></svg> 1–2인 + CPU</span><span><svg aria-hidden="true" class="icon"><use href="#i-dash"/></svg> 몸짓 그대로 여섯 종목</span></div>
+      </section>
+      <section class="match-setup" aria-labelledby="setupTitle">
+        <div class="setup-heading"><div><p class="eyebrow">READY, SET, PLAY</p><h2 id="setupTitle">오늘의 운동회</h2></div><span class="setup-ball-wrap"><svg class="setup-ball" aria-hidden="true"><use href="#i-day"/></svg></span></div>
+        <fieldset class="setup-group"><legend><span class="step-number">01</span> 누구와 할까요?</legend><div id="modeRow" class="mode-options" aria-label="인원"><button data-mode="2p"><svg aria-hidden="true" class="icon"><use href="#i-users"/></svg><strong>둘이 하기</strong><span>청군 대 백군으로</span><i class="choice-dot" aria-hidden="true"></i></button><button data-mode="1p"><svg aria-hidden="true" class="icon"><use href="#i-cpu"/></svg><strong>혼자 하기</strong><span>컴퓨터 백군과 겨뤄요</span><i class="choice-dot" aria-hidden="true"></i></button></div><div id="lvRow" class="level-options"><span id="lvName">CPU 실력</span><div class="row"><button data-lv="0">쉬움</button><button data-lv="1">보통</button><button data-lv="2">어려움</button></div></div></fieldset>
+        <fieldset class="setup-group win-group"><legend><span class="step-number">02</span> 무엇을 할까요?</legend><div id="playRow" class="win-options play-options" aria-label="종목"><button data-play="day" class="whole"><svg aria-hidden="true" class="icon"><use href="#i-day"/></svg><strong>운동회 한 판</strong><span>여섯 종목을 모두 겨뤄 우승 팀을 정해요</span></button><button data-play="dash"><svg aria-hidden="true" class="icon"><use href="#i-dash"/></svg><strong>장애물 달리기</strong></button><button data-play="tug"><svg aria-hidden="true" class="icon"><use href="#i-tug"/></svg><strong>줄다리기</strong></button><button data-play="gourd"><svg aria-hidden="true" class="icon"><use href="#i-gourd"/></svg><strong>박 터뜨리기</strong></button><button data-play="rope"><svg aria-hidden="true" class="icon"><use href="#i-rope"/></svg><strong>긴 줄넘기</strong></button><button data-play="spoon"><svg aria-hidden="true" class="icon"><use href="#i-spoon"/></svg><strong>숟가락 달리기</strong></button><button data-play="relay"><svg aria-hidden="true" class="icon"><use href="#i-relay"/></svg><strong>이어달리기</strong></button></div><p class="field-hint" id="playHint"></p></fieldset>
+        <div class="start-area"><button id="btnStart" class="primary start-button">친구 고르기 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg></button><span class="start-hint"><kbd>Enter</kbd> 키로도 시작할 수 있어요</span></div>
+      </section>
+    </div>
+    <section class="connection-card" aria-labelledby="controllerTitle"><span class="connection-icon"><svg aria-hidden="true" class="icon"><use href="#i-relay"/></svg></span><div class="connection-copy"><h2 id="controllerTitle">흔들고 당기고 던지고, 조이콘</h2><p id="connectionStatus">키보드만으로도 바로 할 수 있어요.</p></div><div class="connection-actions"><button id="btnSwap" class="text-button">P1 ↔ P2 바꾸기</button><button id="btnConnect" class="connect-button"><span class="plus-icon" aria-hidden="true">+</span> 조이콘 연결</button></div></section>
+    <div class="secondary-grid">
+      <details class="club-details" id="controllerDetails"><summary><span><svg aria-hidden="true" class="icon"><use href="#i-pad"/></svg> 컨트롤러 상태 · 연결 방법</span><svg aria-hidden="true" class="icon chevron"><use href="#i-chevron"/></svg></summary><div class="details-content"><p class="small">윈도우 블루투스에서 조이콘 측면의 동그란 버튼을 길게 눌러 페어링한 뒤, ‘조이콘 연결’을 눌러주세요. 두 개를 연결하려면 한 번씩 눌러주세요. 연결하고 나면 메뉴도 조이콘으로 골라요: 스틱 = 옮기기, 오른쪽 버튼 = 누르기, 아래 버튼 = 뒤로 (이 화면에서 두 번 누르면 놀자 라운지로). 프로콘·엑스박스·플스 패드는 ‘조이콘 연결’ 없이, 블루투스나 USB로 붙이고 버튼만 누르면 바로 잡혀요. 조이콘을 세로로 쥐고(버튼이 위) 팔을 흔들면 아래 눈금이 움직여요.</p><div id="hidWarn" class="warn hidden" role="status"></div><div id="slots" aria-live="polite"></div></div></details>
+      <details class="club-details" id="settingsDetails"><summary><span><svg aria-hidden="true" class="icon"><use href="#i-sliders"/></svg> 그래픽 · 플레이 설정</span><svg aria-hidden="true" class="icon chevron"><use href="#i-chevron"/></svg></summary><div class="details-content"><div class="setting-title">그래픽 품질</div><div id="qRow" class="row seg"><button data-q="auto">자동</button><button data-q="high">높음</button><button data-q="mid">보통</button><button data-q="low">낮음</button><button data-q="lowest">최저</button></div><div id="gfxInfo" class="small gfx-info"></div><div class="far-row"><label class="set guide-setting"><input type="checkbox" data-far> 큰 글자</label><p class="small">거실 TV처럼 멀리서 볼 때 글자와 단추가 커져요. 홈과 모든 게임에 함께 적용돼요.</p></div><label class="set" for="sens">몸짓 감도 <input id="sens" type="range" min="0.6" max="1.6" step="0.05"><span id="sensV" class="small"></span></label><p class="small">조이콘을 살살 흔들어도 되게 하려면 높여 주세요. 테니스·볼링·야구와 함께 바뀌어요.</p><label class="set" for="lat">타이밍 보정 <input id="lat" type="range" min="0" max="200" step="10"><span id="latV" class="small"></span></label><p class="small">북소리에 맞춰 당겨도 자꾸 ‘늦게’가 나오면 올려 보세요. TV의 게임 모드를 켜면 더 좋아요.</p><div class="setting-title sound-title">소리 크기</div><label class="set" for="volMusic">음악 <input id="volMusic" type="range" min="0" max="100" step="5"><span id="volMusicV" class="small"></span></label><label class="set" for="volSfx">효과음 <input id="volSfx" type="range" min="0" max="100" step="5"><span id="volSfxV" class="small"></span></label><label class="set" for="volCrowd">응원·주변 소리 <input id="volCrowd" type="range" min="0" max="100" step="5"><span id="volCrowdV" class="small"></span></label><p class="small">줄다리기와 줄넘기는 박자가 잘 들리게 노래 없이 해요. 0이면 꺼져요.</p></div></details>
+    </div>
+    <footer class="club-footer"><button id="btnHome" class="text-button">← 놀자 라운지</button><span>조이콘 스트랩을 꼭 끼고, 움직이기 전에 주변을 살펴 주세요.</span><span class="footer-signoff">LITTLE FRIENDS, LOVELY GAMES.</span></footer>
+  </main>
+</div>
+
+<dialog id="guideDialog" class="guide-dialog" aria-labelledby="guideTitle"><div class="dialog-heading"><div><p class="eyebrow">ON YOUR MARKS!</p><h2 id="guideTitle">처음이어도 괜찮아요.</h2></div><button id="btnGuideClose" class="close-button" aria-label="플레이 가이드 닫기">×</button></div><p class="sub">종목마다 하는 일은 하나뿐이고, 시작하기 전에 무엇을 하면 되는지 알려 줘요. 운동회 한 판은 다섯 종목이 1점씩, 마지막 이어달리기가 2점! 점수가 많은 팀이 이겨요. 뛰지 않아도 돼요. 손목만 까딱해도 알아들어요. 어린아이와 할 땐 친구를 고를 때 ‘아이 도움’을 켜 주세요. 때를 넉넉하게 봐 주고, 허들은 저절로 뛰어넘고, 숟가락 공이 덜 굴러가요.</p><div class="guide-steps"><div><span>01</span><h3>장애물 달리기</h3><p>팔을 앞뒤로 흔들면 달려요. 허들 앞에서 고리가 딱 겹칠 때 아무 버튼이나 눌러 폴짝! 출발 소리와 함께 흔들면 ‘번개 출발’이에요.</p></div><div><span>02</span><h3>줄다리기</h3><p>북소리에 맞춰 몸 쪽으로 당겨요. 이어서 딱 맞을수록 세져요. 황금 북 “영~차!”는 두 배! 북소리와 어긋나게 자꾸 당기면 미끄러져요.</p></div><div><span>03</span><h3>박 터뜨리기</h3><p>공을 던지듯 휘두르면 콩주머니가 날아가요. 박이 끝까지 갔다 돌아설 때 던지면 한가운데에 맞아요. 먼저 터뜨리면 승리!</p></div><div><span>04</span><h3>긴 줄넘기</h3><p>줄이 발밑에 올 때 조이콘을 위로 까딱. 정말 뛰어도 돼요. 점점 빨라지다가 가끔 느려져요. 하트 셋을 다 잃으면 끝이에요.</p></div><div><span>05</span><h3>숟가락 달리기</h3><p>조이콘을 숟가락처럼 평평하게 들어요. 버튼을 누르고 있으면 빨라지지만 공이 더 흔들려요. 떨어뜨리면 주워서 다시 가요.</p></div><div><span>06</span><h3>이어달리기</h3><p>넷이서 운동장 한 바퀴. 다음 친구와 가까워져 고리가 겹칠 때 버튼을 눌러 바통을 건네요. 딱 맞으면 쌩하고 튀어 나가요!</p></div></div><div class="keyboard-guide"><h3><svg aria-hidden="true" class="icon"><use href="#i-relay"/></svg> 조이콘 (세로로 쥐었을 때)</h3><p class="small joy-map">달리기 = 팔 흔들기, 아무 버튼 = 뛰어넘기 · 바통 건네기 · 줄다리기 = 몸 쪽으로 당기기 · 박 = 던지듯 휘두르기 · 줄넘기 = 위로 까딱 · 숟가락 = 평평하게 들기, 버튼 누른 채 = 서두르기 · 어느 종목이든 버튼으로도 할 수 있어요 · + / − 일시정지</p><h3><svg aria-hidden="true" class="icon"><use href="#i-keyboard"/></svg> 키보드로 플레이</h3><div class="keyboard-players"><div><span class="badge b1">P1</span><kbd>A</kbd><kbd>D</kbd> 번갈아 달리기 <kbd>W</kbd> 뛰기 · 당기기 · 던지기 · 바통 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 숟가락 <kbd>Space</kbd> 서두르기</div><div><span class="badge b2">P2</span><kbd>←</kbd><kbd>→</kbd> 번갈아 달리기 <kbd>↑</kbd> 뛰기 · 당기기 · 던지기 · 바통 <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> 숟가락 <kbd>/</kbd> 서두르기</div></div><p class="small"><kbd>Enter</kbd> 시작 · 준비 · 장면 넘기기 · <kbd>Esc</kbd> 일시정지 · <kbd>F</kbd> 전체화면 · 혼자 할 땐 양쪽 키 모두 P1</p><p class="small">게임패드: 달리기는 L과 R(엑스박스 LB · RB)을 번갈아, 뛰기와 바통은 A · B · X · Y나 스틱 위로 · 줄다리기 · 줄넘기 · 박은 아무 버튼 · 숟가락은 스틱, 버튼을 누른 채 서두르기 · Start 일시정지</p></div></dialog>
+
+<div id="select" class="overlay sel field-sel hidden">
+  <div class="selection-top"><p class="eyebrow">WHO IS ON YOUR TEAM?</p><div class="seltitle">누가 우리 팀 주장일까요<span>?</span></div><p id="selSub" class="selection-subtitle">어느 친구든 똑같이 빨라요. 고르고 버튼을 누르면 준비 완료!</p></div>
+  <div class="selbottom">
+    <div class="selcard field-card" id="selc0"><div class="row card-head"><span class="badge b1">P1</span><b class="nm" id="seln0"></b><span class="kd" id="selk0"></span><span class="st" id="sels0"></span></div><p class="kid-desc" id="seld0"></p><div class="kid-row" id="selp0" aria-hidden="true"></div><div class="row"><button data-p="0" data-d="-1" aria-label="P1 이전 친구">←</button><button data-p="0" data-d="1" aria-label="P1 다음 친구">→</button><button type="button" class="help-toggle" data-p="0" data-help="1" id="selu0" aria-pressed="false" title="켜면 때를 넉넉하게 봐 주고, 허들은 저절로 뛰어넘고, 숟가락 공이 덜 굴러가요">아이 도움 끔</button><button data-p="0" id="selr0" class="ready-button">준비</button></div><div class="small" id="selh0"></div></div>
+    <div class="selmid"><div id="selMsg" class="selmsg" role="status"></div><button id="btnSelBack">← 운동회 설정</button></div>
+    <div class="selcard field-card p2" id="selc1"><div class="row card-head"><span class="badge b2">P2</span><b class="nm" id="seln1"></b><span class="kd" id="selk1"></span><span class="st" id="sels1"></span></div><p class="kid-desc" id="seld1"></p><div class="kid-row" id="selp1" aria-hidden="true"></div><div class="row"><button data-p="1" data-d="-1" aria-label="P2 이전 친구">←</button><button data-p="1" data-d="1" aria-label="P2 다음 친구">→</button><button type="button" class="help-toggle" data-p="1" data-help="1" id="selu1" aria-pressed="false" title="켜면 때를 넉넉하게 봐 주고, 허들은 저절로 뛰어넘고, 숟가락 공이 덜 굴러가요">아이 도움 끔</button><button data-p="1" id="selr1" class="ready-button">준비</button></div><div class="small" id="selh1"></div></div>
+  </div>
+</div>
+<div id="pause" class="overlay hidden"><div class="panel center pause-panel field-panel"><span class="time-out-icon"><svg aria-hidden="true" class="icon"><use href="#i-day"/></svg></span><p class="eyebrow">TIME OUT</p><div class="big">잠깐, 쉬어갈까요?</div><p id="pauseSub" class="sub">운동회는 그대로 기다리고 있어요.</p><div class="row modal-actions"><button id="btnResume" class="primary">계속하기 <span aria-hidden="true">→</span></button><button id="btnRestart">처음부터 다시</button><button id="btnQuit">운동회 설정으로</button></div><div class="row help-row"><button type="button" class="help-toggle" data-p="0" data-help="1" id="pauh0" aria-pressed="false" title="켜면 때를 넉넉하게 봐 주고, 허들은 저절로 뛰어넘고, 숟가락 공이 덜 굴러가요">P1 아이 도움 끔</button><button type="button" class="help-toggle" data-p="1" data-help="1" id="pauh1" aria-pressed="false" title="켜면 때를 넉넉하게 봐 주고, 허들은 저절로 뛰어넘고, 숟가락 공이 덜 굴러가요">P2 아이 도움 끔</button></div><div id="pauseKeys" class="pause-keys"></div><div id="pauseInfo" class="small"></div></div></div>
+<div id="result" class="overlay bottom hidden"><div class="panel center result-panel field-panel"><p id="resEyebrow" class="eyebrow">CLOSING CEREMONY</p><div id="resTitle" class="big"></div><p id="resRecord" class="result-record hidden"></p><div id="resBody" class="sub"></div><div class="row modal-actions"><button id="btnAgain" class="primary">한 판 더! <span aria-hidden="true">↗</span></button><button id="btnReselect">친구 바꾸기</button><button id="btnMenu">운동회 설정</button></div><div id="resHint" class="small result-hint">조이콘 버튼 / Enter = 한 판 더</div></div></div>
+<script src="../../shared/vendor/three.min.js"></script>
+<script src="../../shared/store.js?v=20261229b"></script>
+<script src="../../shared/audio.js?v=20261229b"></script>
+<script src="../../shared/joycon.js?v=20261229b"></script>
+<script src="../../shared/pads.js?v=20261229b"></script>
+<script src="../../shared/couch.js?v=20261229b"></script>
+<script src="../../shared/stickers.js?v=20261229b"></script>
+<script src="../../shared/cup.js?v=20261229b"></script>
+<script src="../../shared/padtune.js?v=20261229b"></script>
+<script src="../neon/gfx.js?v=20261229b"></script>
+<script src="../baseball/cast.js?v=20261229b"></script>
+<script src="../baseball/kids.js?v=20261229b"></script>
+<script src="rules.js?v=20261229b"></script>
+<script src="ground.js?v=20261229b"></script>
+<script src="props.js?v=20261229b"></script>
+<script src="scene.js?v=20261229b"></script>
+<script src="moves.js?v=20261229b"></script>
+<script src="sound.js?v=20261229b"></script>
+<script src="hud.js?v=20261229b"></script>
+<script src="field.js?v=20261229b"></script>
+<script src="field-ui.js?v=20261229b"></script>
+</body>
+</html>

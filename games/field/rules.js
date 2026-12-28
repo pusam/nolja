@@ -29,6 +29,7 @@
       this.t += dt; if (this.ph === 'play') for (const p of [0, 1]) if (!this.human[p]) this.cpu(p, dt); this.run(dt);
     }
     warm() {} start() {} cpu() {} run() {} input() {} result() { return 0; }
+    best2(...pairs) { for (const [a, b] of pairs) if (a !== b) return a > b ? 0 : 1; return this.rnd() < 0.5 ? 0 : 1; }   // 큰 쪽이 이김. 앞의 것이 같으면 다음 것으로, 다 같으면 아무나 (둘 다 가만히 있어도 끝은 나게)
     end(win, why, o) { if (this.over) return; this.over = Object.assign({ win, why }, o); this.ph = 'over'; this.say('over', this.over); }
   }
 
@@ -70,7 +71,7 @@
         if (r.x >= DASH.len) { r.done = this.t - (r.x - DASH.len) / Math.max(1, r.v); this.say('finish', { p, time: r.done }); }
       }
       const [a, b] = this.r; if (this.ph !== 'play') return; if (this.first < 0 && (a.done || b.done)) { this.first = a.done && b.done ? (a.done <= b.done ? 0 : 1) : a.done ? 0 : 1; this.firstAt = this.t; }
-      if (this.first >= 0 && (a.done && b.done || this.t - this.firstAt > 3.5)) this.end(this.first, 'line', { close: a.done && b.done ? Math.abs(a.done - b.done) : null }); else if (this.t > DASH.limit) this.end(a.x >= b.x ? 0 : 1, 'time');
+      if (this.first >= 0 && (a.done && b.done || this.t - this.firstAt > 3.5)) this.end(this.first, 'line', { close: a.done && b.done ? Math.abs(a.done - b.done) : null }); else if (this.t > DASH.limit) this.end(this.best2([a.x, b.x]), 'time');
     }
     result(p) { return this.r[p].done || 0; }
   }
@@ -97,7 +98,7 @@
       }
       if (this.t < b.at + TUG.close + 0.1) return; const f = [0, 1].map(p => { const q = b.q[p]; if (q) { this.combo[p] = q.g < 2 ? this.combo[p] + 1 : 0; this.best[p] = Math.max(this.best[p], this.combo[p]); } else this.combo[p] = 0; const v = (q ? TUG.good[q.g][1] : 0) * (1 + 0.05 * Math.min(6, this.combo[p])) * (b.big ? 2 : 1) - 0.2 * Math.min(3, b.slip[p]); this.sum[p] += v; return v; });
       this.beats.shift(); this.goal += (f[1] - f[0]) * TUG.pull; this.say('heave', { f, d: this.goal, big: b.big });
-      if (Math.abs(this.goal) >= TUG.win) { this.endT = this.t; this.end(this.goal < 0 ? 0 : 1, 'pull'); } else if (this.t > TUG.limit && Math.abs(this.goal) > 0.03) { this.endT = this.t; this.end(this.goal < 0 ? 0 : 1, 'time'); }
+      if (Math.abs(this.goal) >= TUG.win) { this.endT = this.t; this.end(this.goal < 0 ? 0 : 1, 'pull'); } else if (this.t > TUG.limit && Math.abs(this.goal) > 0.03 || this.t > TUG.limit + 8) { this.endT = this.t; this.end(this.best2([Math.max(0, -this.goal), Math.max(0, this.goal)], this.sum), 'time'); }
     }
     // 지금 박자까지 얼마나 (0 = 방금 지남 → 1 = 지금 당길 때)
     beatK() { const b = this.beats[this.beats.length - 1]; return b ? clamp((this.t - b.from) / (b.at - b.from), 0, 1) : 0; }
@@ -109,7 +110,7 @@
   // ============================================================
   const GOURD = { hp: 22, limit: 45, amp: 1.5, per: [2.9, 2.5, 2.1], fly: [0.66, 0.5], cool: 0.5, slow: 0.45, hit: 0.62, core: 0.26, wide: 1.3 };
   class Gourd extends Play {
-    constructor(o) { super(o); this.g = [0, 1].map(() => ({ hp: GOURD.hp, ph: 0, x: 0, v: 0, cool: 0, shake: 0, throws: 0, hits: 0, cores: 0, combo: 0, best: 0, open: 0 })); this.bags = []; this.friends = [0.6, 1.1]; }
+    constructor(o) { super(o); this.g = [0, 1].map(() => ({ hp: GOURD.hp, ph: 0, x: 0, v: 0, cool: 0, shake: 0, throws: 0, hits: 0, cores: 0, combo: 0, best: 0, open: 0, near: 9 })); this.bags = []; this.golden = 0; this.friends = [0.6, 1.1]; }
     where(g, after) { const w = Math.PI * 2 / this.per(g); return GOURD.amp * Math.sin(g.ph + w * after); }   // after초 뒤 박이 있을 자리 (빠르기가 그대로면)
     per(g) { return GOURD.per[g.hp > GOURD.hp * 0.66 ? 0 : g.hp > GOURD.hp * 0.33 ? 1 : 2]; }   // 많이 맞을수록 빨리 흔들림 (앞선 쪽이 더 어려움)
     input(p, k, v, late = 0) {
@@ -123,11 +124,11 @@
     run(dt) {
       for (const p of [0, 1]) { const g = this.g[p], x = g.x; g.ph += Math.PI * 2 / this.per(g) * dt; g.x = GOURD.amp * Math.sin(g.ph); g.v = (g.x - x) / dt; g.cool = Math.max(0, g.cool - dt); g.shake = Math.max(0, g.shake - dt * 3); if (g.open) g.open += dt; if (g.want && g.cool <= 0 && this.ph === 'play') { const w = g.want; g.want = null; this.input(p, 'throw', w); } }
       for (let i = this.bags.length - 1; i >= 0; i--) {
-        const b = this.bags[i]; b.t += dt; if (b.t < b.fly) continue; this.bags.splice(i, 1); const g = this.g[b.p], d = g.x - b.aim, wide = this.help[b.p] ? 1.35 : 1, a = Math.abs(d); if (this.ph !== 'play') continue;
+        const b = this.bags[i]; b.t += dt; if (b.t < b.fly) continue; this.bags.splice(i, 1); const g = this.g[b.p], d = g.x - b.aim, wide = this.help[b.p] ? 1.35 : 1, a = Math.abs(d); if (this.ph !== 'play') continue; if (this.golden) g.near = Math.min(g.near, a);
         if (a <= GOURD.hit * wide) { const core = a <= GOURD.core * wide, n = core ? 2 : 1; g.hits++; g.combo++; g.best = Math.max(g.best, g.combo); if (core) g.cores++; const was = this.per(g); g.hp = Math.max(0, g.hp - n); g.shake = 1; this.say('hit', { p: b.p, core, d, hp: g.hp, crack: was !== this.per(g), combo: g.combo }); if (g.hp <= 0) { g.open = 0.001; this.say('burst', { p: b.p }); this.end(b.p, 'burst'); } }
         else { g.combo = 0; g.cool = Math.max(g.cool, GOURD.slow); this.say('miss', { p: b.p, d, near: a < GOURD.hit * wide + 0.25 }); }
       }
-      if (this.ph === 'play' && this.t >= GOURD.limit) { const [a, b] = this.g; if (a.hp !== b.hp) this.end(a.hp < b.hp ? 0 : 1, 'time'); else if (!this.golden) { this.golden = true; this.say('golden'); } }
+      if (this.ph === 'play' && this.t >= GOURD.limit) { const [a, b] = this.g; if (a.hp !== b.hp) this.end(a.hp < b.hp ? 0 : 1, 'time'); else if (!this.golden) { this.golden = this.t; this.say('golden'); } else if (this.t - this.golden > 14) this.end(this.best2([-a.near, -b.near], [a.cores, b.cores]), 'near'); }
     }
     result(p) { return this.over && this.over.win === p && this.over.why === 'burst' ? this.t : 0; }
   }
@@ -135,11 +136,12 @@
   // ============================================================
   // 긴 줄넘기: 줄이 발밑을 지날 때 떠 있기. 하트 셋
   // ============================================================
-  const ROPE = { slow: 1.28, quick: 0.6, last: 0.47, air: 0.44, high: 0.5, hearts: 3, rest: 1.9, early: 0.405, late: 0.05, judge: 0.13 };
+  const ROPE = { slow: 1.28, quick: 0.6, last: 0.47, air: 0.44, high: 0.5, hearts: 3, rest: 1.9, early: 0.405, late: 0.05, judge: 0.13, limit: 70 };   // limit 이만큼 하고도 안 끝나면: 하트가 많은 쪽이 이기고, 같으면 마지막 승부 (하트 하나씩, 줄이 끝없이 빨라짐)
   class Rope extends Play {
-    constructor(o) { super(o); this.j = [0, 1].map(() => ({ hearts: ROPE.hearts, air: 0, h: 0, tired: 0, jumps: [], ok: 0, trips: 0, down: 0 })); this.i = 0; this.pace = 0; this.at = 0; this.from = 0; this.stop = 0; this.passed = 0; this.best = 0; this.plan = []; this.waiting = null; }
+    constructor(o) { super(o); this.j = [0, 1].map(() => ({ hearts: ROPE.hearts, air: 0, h: 0, tired: 0, jumps: [], ok: 0, trips: 0, down: 0, off: 0 })); this.i = 0; this.pace = 0; this.last = 0; this.again = false; this.at = 0; this.from = 0; this.stop = 0; this.passed = 0; this.best = 0; this.plan = []; this.waiting = null; }
     start() { this.from = this.t - ROPE.slow * 0.2; this.at = this.t + ROPE.slow * 1.05; }
     gap() {   // 다음 한 바퀴의 길이: 점점 빨라지다가 가끔 한 번 느리게 · 두 번 빠르게
+      if (this.last) return Math.max(0.3, ROPE.quick - this.last++ * 0.012);
       const i = this.pace, base = i > 36 ? Math.max(ROPE.last, ROPE.quick - (i - 36) * 0.01) : ROPE.quick + (ROPE.slow - ROPE.quick) * Math.exp(-i / 11); if (this.plan.length) return Math.max(ROPE.last, base * this.plan.shift()); if (i > 7 && this.rnd() < 0.14) { const slow = this.rnd() < 0.55; this.say('trick', { slow }); if (slow) return base * 1.55; this.plan = [0.74, 1.15]; return Math.max(ROPE.last, base * 0.74); } return base;
     }
     input(p, k, v, late = 0) { const j = this.j[p]; if (k !== 'jump' || this.ph !== 'play' || j.down > 0 || j.hearts <= 0) return; if (j.air > 0 || j.tired > late) { j.want = Math.max(0, j.air) + Math.max(0, j.tired) < 0.13; return; } j.want = false; j.air = Math.max(0.02, ROPE.air - late); j.jumps.push(this.t - late); if (j.jumps.length > 4) j.jumps.shift(); this.say('hop', { p }); }
@@ -149,9 +151,9 @@
       if (this.ph !== 'play') return; if (this.stop > 0) { this.stop -= dt; if (this.stop <= 0) { this.stop = 0; this.pace = Math.max(0, this.pace - 4); this.plan = []; this.from = this.t; this.at = this.t + ROPE.slow; this.waiting = null; this.say('turn'); } return; }
       if (!this.waiting && this.t >= this.at) { this.waiting = this.at; const T = this.gap(); this.pace++; this.i++; this.from = this.at; this.at += T; this.say('swish', { T }); }
       if (this.waiting === null || this.t < this.waiting + ROPE.judge) return; const when = this.waiting, bad = []; this.waiting = null;
-      for (const p of [0, 1]) { const j = this.j[p]; if (j.hearts <= 0) continue; const e = this.help[p] ? 0.05 : 0, ok = j.jumps.some(s => s >= when - ROPE.early - e && s <= when + ROPE.late + e); if (ok) j.ok++; else { bad.push(p); j.hearts--; j.trips++; j.down = 0.9; j.air = j.h = 0; j.jumps.length = 0; } }
-      if (!bad.length) { this.passed++; this.best = Math.max(this.best, this.passed); this.say('over1', { n: this.passed }); return; }
-      const n = this.passed; this.passed = 0; this.say('caught', { who: bad, n }); this.stop = ROPE.rest; const [a, b] = this.j; if (a.hearts > 0 && b.hearts > 0) return; if (a.hearts <= 0 && b.hearts <= 0) { a.hearts = b.hearts = 1; this.say('again'); return; } this.end(a.hearts > 0 ? 0 : 1, 'out');
+      for (const p of [0, 1]) { const j = this.j[p]; if (j.hearts <= 0) continue; const e = this.help[p] ? 0.05 : 0, jump = j.jumps.find(s => s >= when - ROPE.early - e && s <= when + ROPE.late + e); if (jump !== undefined) { j.ok++; j.off += (Math.abs(jump - when + 0.18) - j.off) * 0.2; } else { bad.push(p); j.hearts--; j.trips++; j.down = 0.9; j.air = j.h = 0; j.jumps.length = 0; } }
+      if (!bad.length) { this.passed++; this.best = Math.max(this.best, this.passed); this.say('over1', { n: this.passed }); if (!this.last && this.t > ROPE.limit) { const [a, b] = this.j; if (a.hearts !== b.hearts) { this.end(a.hearts > b.hearts ? 0 : 1, 'time'); return; } a.hearts = b.hearts = 1; this.last = 1; this.plan = []; this.say('last'); } return; }
+      const n = this.passed; this.passed = 0; this.say('caught', { who: bad, n }); this.stop = ROPE.rest; const [a, b] = this.j; if (a.hearts > 0 && b.hearts > 0) return; if (a.hearts <= 0 && b.hearts <= 0) { if (this.last || this.again) { this.end(this.last ? this.best2([-a.off, -b.off]) : this.best2([a.ok, b.ok], [-a.off, -b.off]), 'neat'); return; } this.again = true; a.hearts = b.hearts = 1; this.say('again'); return; } this.end(a.hearts > 0 ? 0 : 1, 'out');
     }
     // 줄이 도는 각도 (0 = 발밑, 0.5 = 머리 위)
     turn() { if (this.stop > 0) return 0; if (this.ph === 'ready') return 0.18 + 0.05 * Math.sin(this.wait * 5); return clamp((this.t - this.from) / Math.max(0.1, this.at - this.from), 0, 1) % 1; }
@@ -180,7 +182,7 @@
         if (s.x >= SPOON.len) { s.done = this.t - (s.x - SPOON.len) / Math.max(1, s.v); this.say('finish', { p, time: s.done, drops: s.drops }); }
       }
       if (this.ph !== 'play') return; const [a, b] = this.s; if (this.first < 0 && (a.done || b.done)) { this.first = a.done && b.done ? (a.done <= b.done ? 0 : 1) : a.done ? 0 : 1; this.firstAt = this.t; }
-      if (this.first >= 0 && (a.done && b.done || this.t - this.firstAt > 3)) this.end(this.first, 'line'); else if (this.t > SPOON.limit) this.end(a.x >= b.x ? 0 : 1, 'time');
+      if (this.first >= 0 && (a.done && b.done || this.t - this.firstAt > 3)) this.end(this.first, 'line'); else if (this.t > SPOON.limit) this.end(this.best2([a.x, b.x]), 'time');
     }
     result(p) { return this.s[p].done || 0; }
   }
@@ -206,7 +208,7 @@
         if (r.x >= RELAY.leg * RELAY.legs) { r.done = this.t - (r.x - RELAY.leg * RELAY.legs) / Math.max(1, r.v); this.say('finish', { p, time: r.done }); }
       }
       if (this.ph !== 'play') return; const [a, b] = this.r, l = Math.abs(a.x - b.x) < 0.4 ? this.lead : a.x > b.x ? 0 : 1; if (l !== this.lead) { if (this.lead >= 0) this.say('pass1', { p: l }); this.lead = l; }
-      if (this.first < 0 && (a.done || b.done)) { this.first = a.done && b.done ? (a.done <= b.done ? 0 : 1) : a.done ? 0 : 1; this.firstAt = this.t; } if (this.first >= 0 && (a.done && b.done || this.t - this.firstAt > 3.5)) this.end(this.first, 'line'); else if (this.t > RELAY.limit) this.end(a.x >= b.x ? 0 : 1, 'time');
+      if (this.first < 0 && (a.done || b.done)) { this.first = a.done && b.done ? (a.done <= b.done ? 0 : 1) : a.done ? 0 : 1; this.firstAt = this.t; } if (this.first >= 0 && (a.done && b.done || this.t - this.firstAt > 3.5)) this.end(this.first, 'line'); else if (this.t > RELAY.limit) this.end(this.best2([a.x, b.x]), 'time');
     }
     result(p) { return this.r[p].done || 0; }
   }
