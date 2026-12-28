@@ -7,12 +7,18 @@
  *  드리프트하면 니트로가 차고, 오래 끌다 놓으면 짧은 부스트. 앞차 꽁무니(바람 덜 받는 자리)도 니트로가 참
  *
  *  컴퓨터 차도 사람과 똑같은 규칙으로 달림: pilot()이 핸들·가속·드리프트를 대신 누를 뿐
- *  step(cars, tr, dt, now, ev)   ev에 일어난 일 { k: 'wall' 'bump' 'drift' 'mini' 'nitro' 'pad' 'jump' 'land' 'draft' 'near', i, p }
+ *  step(cars, tr, dt, now, ev)   ev에 일어난 일 { k: 'wall' 'bump' 'drift' 'mini' 'nitro' 'pad' 'jump' 'land' 'draft' 'near' 'burn' 'wisp', i, p, o }
+ *
+ *  길 위의 것들 (track.js의 traps · wisps)
+ *    불기둥 · 별똥별: T초마다 한 번. WARN초 동안 바닥의 동그라미가 조여들고, 그 뒤 HOT초 동안 닿으면 덜컥 튀며 느려짐. 언제인지는 경기 시계로만 정해져서 두 화면이 같음
+ *    도깨비불: 지나가면 니트로가 참. 사람마다 따로 (앞사람이 먹어도 뒷사람 것은 남음)
  * ============================================================ */
 (() => {
   'use strict';
   const ND = window.ND = window.ND || {}, TR = ND.track, { clamp, sample } = TR;
   const K = { ASSIST: 0.3, GRAV: 25, CARL: 4.5, CARW: 2.0, EDGE: 1.02, MINI: [0.9, 1.9], MINIT: [0.55, 1.05], PADT: 1.0, NMAX: 3, SLIPT: 0.55, EASE: 0.79, HAND: 0.2, AGAIN: 5 };
+  const TRAP = { WARN: 1.3, HOT: 1.0, AGAIN: 2.5, SLOW: 0.66, HELP: 0.9, HOP: 5.2 }, WISP = { BACK: 6, FILL: 0.10, MAX: 32 };
+  const heat = (tr, z, now) => TR.mod(now - tr.t0 + z.o, z.T) - TRAP.WARN, hotIn = (tr, z, a, b) => { const h = heat(tr, z, a); return h < TRAP.HOT && h + b - a > 0 || h + b - a > z.T; };   // 솟은 지 몇 초 (-면 알리는 중) · a~b초 사이에 뜨거운 때가 있나
 
   // 차 여섯 대: stat = [최고 속도, 가속, 핸들링, 니트로] (1~5)
   const CARS = [
@@ -26,7 +32,7 @@
   ND.CARS = CARS;
   const specOf = m => { const [t, a, h, n] = ND.CARS[m].stat; return { top: 62.6 + t * 1.5, acc: 17.5 + a * 1.7, grip: 28.5 + h * 1.35, fill: 0.84 + n * 0.06, dur: 1.72 + n * 0.14, mass: 1 }; };
   function makeCar(i, model, human) {
-    return { i, model, human, spec: specOf(model), s: 0, d: 0, h: 0, vh: 0, v: 0, dir: 0, slip: 0, steer: 0, drift: 0, driftT: 0, charge: 0, nitro: human >= 0 ? 1 : 0.6, boostT: 0, boostP: 0, boost: 0, draft: 0, draftOn: false, draftAt: -9, air: false, airT: 0, pad: -9, brakeV: 0, roll: 0, pitch: 0, spin: 0, wallT: -9, bumpT: -9, near: {},
+    return { i, model, human, spec: specOf(model), s: 0, d: 0, h: 0, vh: 0, v: 0, dir: 0, slip: 0, steer: 0, drift: 0, driftT: 0, charge: 0, nitro: human >= 0 ? 1 : 0.6, boostT: 0, boostP: 0, boost: 0, draft: 0, draftOn: false, draftAt: -9, burnT: -9, dareT: -9, wispT: -9, wispN: 0, care: 1, air: false, airT: 0, pad: -9, brakeV: 0, roll: 0, pitch: 0, spin: 0, wallT: -9, bumpT: -9, near: {},
       ctl: { steer: 0, gas: false, brake: false, drift: false, nitro: false }, prev: { drift: false, nitro: false, held: false }, help: false, ai: human < 0, skill: 1, lane: 0, laneT: 0, lineK: 1, band: 1, done: false, finishT: 0, laps: [], lapT: 0, place: i + 1, maxV: 0, driftSum: 0 };
   }
 
@@ -42,6 +48,11 @@
     const v = c.v, u = c.ctl, look = 9 + v * 0.42, k = sample(tr, tr.k, c.s + v * 0.06), wall = tr.W - 1.5; if (now > c.laneT) { c.laneT = now + 1.5 + Math.random() * 3; c.lane = (Math.random() - 0.5) * 3.4; }
     let want = clamp(sample(tr, tr.line, c.s + look) * c.lineK + c.lane, -wall, wall);
     for (const o of cars) { if (o === c || o.done) continue; const ds = o.s - c.s; if (ds > 0.5 && ds < 13 + Math.max(0, v - o.v) * 1.3 && Math.abs(o.d - c.d) < 2.5) { const side = o.d > 0.8 ? -1 : o.d < -0.8 ? 1 : c.d >= o.d ? 1 : -1; want = clamp(o.d + side * 2.9, -wall, wall); } }
+    tr.traps.forEach((z, i) => {   // 닿을 때쯤 뜨거울 자리는 비켜 감. care: 알아채는 만큼 (자리와 바퀴마다 정해짐)
+      const ds = TR.mod(z.s - c.s + 5, tr.len) - 5; if (ds > 14 + v * 1.3 || Math.abs(want - z.d) > z.r + 1.9) return; const q = Math.max(v, 14), t = now + Math.max(0, ds - 4) / q; if (!hotIn(tr, z, t - 0.1, t + 8 / q + 0.15)) return;
+      if (c.care < 1 && TR.mod(Math.sin(c.i * 12.9 + i * 78.2 + Math.floor(c.s / tr.len) * 37.7) * 43758.5, 1) > c.care) return;
+      const away = z.r + 2.4, sd = c.d >= z.d ? 1 : -1; want = Math.abs(z.d + sd * away) <= wall ? z.d + sd * away : z.d - sd * away;
+    });
     const err = Math.atan2(want - c.d, look) - c.dir, need = err * 3.4 + v * k * Math.cos(c.dir) / (1 - c.d * k) - K.ASSIST * k * v, w0 = turnMax(c), q = need / w0;
     if (!c.drift) { u.steer = clamp(q, -1, 1); u.drift = Math.abs(q) > 1.12 && v > 26 && Math.abs(k) > 0.0045; } else { const inn = (q * c.drift - 1.15) / 0.75; u.steer = clamp(inn, -1, 1) * c.drift; u.drift = q * c.drift > 0.62; }
     const sk = c.skill * c.band, pace = sample(tr, tr.pace, c.s + v * 0.12) * sk, over = v - pace; u.brake = over > 5; u.gas = !u.brake && over < 1.5;
@@ -90,6 +101,15 @@
       if (c.air) { c.airT += dt; c.vh -= K.GRAV * dt; c.h += c.vh * dt; c.nitro = Math.min(K.NMAX, c.nitro + 0.3 * dt); if (c.h <= L) { c.h = L; c.air = false; say('land', c, -c.vh); c.vh = 0; } }
       // 부스트 발판
       const q = TR.mod(c.s, tr.len); if (!c.air) for (const z of tr.pads) if (q >= z.s - 0.5 && q <= z.s + z.l && Math.abs(c.d - z.d) < z.w + 0.9 && now - c.pad > 1.2) { c.pad = now; c.boostT = Math.max(c.boostT, K.PADT); c.boostP = Math.max(c.boost, 0.9); say('pad', c); }
+      if (c.h < 1.3 && now - c.burnT > TRAP.AGAIN) for (const z of tr.traps) {
+        const e = Math.abs(TR.mod(q - z.s + 9, tr.len) - 9), t = e < 9 ? heat(tr, z, now) : -1, out = Math.abs(c.d - z.d) - z.r; if (t < 0 || t >= TRAP.HOT) continue;
+        if (out < 0.8 && e < z.r + 1.7) { c.burnT = now; if (c.drift) endDrift(c, say, true); c.v *= help ? TRAP.HELP : TRAP.SLOW; if (!help) { c.air = true; c.airT = 0; c.vh = TRAP.HOP; c.h = Math.max(c.h, 0.02); } say('burn', c, 1, z.k); break; }   // 아이 도움: 튀지 않고 조금만 느려짐
+        if (out < 2.3 && e < 1.6 && now - c.dareT > 3) { c.dareT = now; c.nitro = Math.min(K.NMAX, c.nitro + 0.16 * sp.fill); say('near', c, 2, -1); }   // 바로 옆을 스쳐 지나감
+      }
+      if (c.human >= 0 && !c.done && c.h < 1.8) for (const w of tr.wisps) {
+        if (Math.abs(TR.mod(q - w.s + 9, tr.len) - 9) > 2.4 || Math.abs(c.d - w.d) > 1.75 || now - w.at[c.human] < WISP.BACK) continue;
+        w.at[c.human] = now; c.wispN = now - c.wispT < 1.2 ? c.wispN + 1 : 1; c.wispT = now; c.nitro = Math.min(K.NMAX, c.nitro + WISP.FILL * sp.fill); say('wisp', c, c.wispN, w.i);
+      }
       // 몸 기울기 (보이는 것만)
       const acc = w * c.v; c.roll += (clamp(-acc * 0.0022, -0.09, 0.09) - c.roll) * Math.min(1, dt * 7); if (L <= 0) c.pitch += ((c.air ? clamp(c.vh * 0.012, -0.1, 0.12) : clamp(a * 0.0009, -0.03, 0.022)) - c.pitch) * Math.min(1, dt * 7);
       p.drift = u.drift; p.nitro = u.nitro;
@@ -112,5 +132,5 @@
   // 등수: 들어온 차는 들어온 차례, 나머지는 앞에 있는 차례
   function ranks(cars) { const l = cars.slice().sort((a, b) => (a.done && b.done ? a.finishT - b.finishT : a.done ? -1 : b.done ? 1 : b.s - a.s)); l.forEach((c, i) => { c.place = i + 1; }); return l; }
 
-  ND.drive = { K, specOf, makeCar, profile, pilot, step, ranks, turnMax };
+  ND.drive = { K, TRAP, WISP, heat, specOf, makeCar, profile, pilot, step, ranks, turnMax };
 })();

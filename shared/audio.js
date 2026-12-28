@@ -11,7 +11,7 @@
  *            jingle(크게) 이겼을 때 짧은 축하 · sticker() 스티커가 붙을 때 (shared/stickers.js)
  *  - 카트:   engine(id, 속도 0~1.4, 부스트 0~1, 드리프트 0~1) 엔진·타이어 소리 (계속, engine(id, null)이면 끔) · enginesOff()
  *            countdown(숫자, 0이면 출발) · boost() · spark(단계) · itemBox() · roulette() · itemGet() · zap() · crash()
- *            plop() · splash() · sand() · fire() · bump(세기) · trick() · land() · finalLap()
+ *            plop() · splash() · sand() · fire() · gush(세기) · starFall(세기) · starHit(세기) · chime(몇 번째) · bump(세기) · trick() · land() · finalLap()
  *            아이템: shield() 보호막 · pop() 보호막 터짐 · magnet() 자석 · thunder() 천둥 · boing() 통통 공 · splat() 물감
  *                    rocket() 로켓 · whirl() 회오리 · freeze() 꽁꽁 · boom() 꽝 · throw() 휙 · spring() 스프링
  *                    horn() 나팔 · ufo() UFO · ghost() 유령 · steal() 훔침 · plane() 비행기 · boomerang() 부메랑 · cloud() 먹구름
@@ -719,6 +719,23 @@
       const t = this.ctx.currentTime;
       this.noise(t, 0.5, 900, 0.6, 0.2, null, 'lowpass'); this.noise(t + 0.02, 0.35, 2600, 1.2, 0.07);
       this.tone(t, 180, 70, 0.3, 0.16, 'sine');
+    },
+    gush(p = 1) {   // 불기둥이 솟음 "후와악": 낮은 잡음이 확 밝아졌다 잦아들고 아래에서 "둥"
+      if (!this.live()) return;
+      const t = this.ctx.currentTime, f = this.noise(t, 0.8, 260, 0.7, 0.22 * p, null, 'lowpass');
+      f.frequency.exponentialRampToValueAtTime(1900, t + 0.16); f.frequency.exponentialRampToValueAtTime(280, t + 0.75);
+      this.tone(t, 96, 46, 0.32, 0.18 * p);
+    },
+    starFall(p = 1) { if (!this.live()) return; const t = this.ctx.currentTime; this.tone(t, 2100, 520, 0.6, 0.04 * p, 'triangle'); this.tone(t, 3150, 780, 0.6, 0.015 * p); },   // 별똥별이 떨어지는 "피유우"
+    starHit(p = 1) {   // 별이 길에 박힘 "쿵, 차르릉"
+      if (!this.live()) return;
+      const t = this.ctx.currentTime; this.tone(t, 130, 46, 0.26, 0.2 * p); this.noise(t, 0.12, 900, 0.8, 0.12 * p, null, 'lowpass');
+      [1568, 2093, 2637].forEach((f, i) => this.tone(t + 0.03 + i * 0.05, f, f, 0.26, 0.035 * p, 'triangle'));
+    },
+    chime(n = 1) {   // 도깨비불을 하나씩 먹음 "또·로·롱": 이어 먹을수록 높아짐
+      if (!this.live()) return;
+      const t = this.ctx.currentTime, f = 880 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16][clamp(Math.round(n), 1, 8) - 1] / 12);
+      this.tone(t, f, f, 0.18, 0.1); this.tone(t + 0.045, f * 2, f * 2, 0.22, 0.045, 'triangle');
     },
     splash() {   // 물방울 함정 밟기 "첨벙"
       if (!this.live()) return;

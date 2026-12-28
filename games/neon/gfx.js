@@ -23,7 +23,7 @@
   const rng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 
   const U = {
-    uTime: u(0), uSkyZ: u(V3(0.02, 0.03, 0.09)), uSkyM: u(V3(0.1, 0.06, 0.28)), uSkyH: u(V3(0.36, 0.12, 0.46)), uSunC: u(V3(0, 0, 0)), uSunD: u(V3(1, 0.1, 0).normalize()),
+    uTime: u(0), uClock: u(0), uSkyZ: u(V3(0.02, 0.03, 0.09)), uSkyM: u(V3(0.1, 0.06, 0.28)), uSkyH: u(V3(0.36, 0.12, 0.46)), uSunC: u(V3(0, 0, 0)), uSunD: u(V3(1, 0.1, 0).normalize()),
     uFog: u(0.0021), uLen: u(1000), uStrip: u(null), uNoise: u(null), uWin: u(null), uWin2: u(null), uSign: u(null), uArt: u(null), uStripH: u(48),
     uLampC: u(V3(1, 0.86, 0.62)), uLampGap: u(36), uAmb: u(V3(0.2, 0.18, 0.32)),
   };

@@ -83,6 +83,7 @@ function setupRace(demo) {
   const hold = cup.on && !demo ? shuffle(L.hold.slice()) : L.hold; let k = 0;   // 컵은 같은 차가 늘 앞서지 않게 경주마다 섞음
   for (const c of cars) if (c.human < 0) { c.skill = L.skill * (settings.level === 2 && tr.def.hard || 1) * (1 + (Math.random() - 0.5) * 2 * L.mix); c.lineK = 0.8 + Math.random() * 0.35; c.hold = hold[k++]; }
   if (demo) { const at = Math.random() * tr.len; cars.forEach((c, i) => { c.s = at - i * 11 + 40; c.d = TK.sample(tr, tr.line, c.s); c.v = 52; c.lapN = Math.floor(c.s / tr.len); c.skill = 0.86 + i * 0.012; c.nitro = 1.5; }); }
+  tr.t0 = 0; for (const w of tr.wisps) w.at.fill(-99); for (const c of cars) if (c.human < 0 && !demo) c.care = [0.55, 0.8, 1][settings.level];   // 불기둥은 출발부터 늘 같은 차례로 · 쉬움에서는 컴퓨터 차도 가끔 걸림
   DR.ranks(cars); game.lapWas = demo ? 0 : recOf(course).lap || 0; game.order = []; game.shake = [0, 0]; game.cutoffAt = 0; game.laps = settings.laps;
   if (SC && !HEADLESS) { SC.setCars(cars.map(c => ({ model: c.model, paint: c.color, neon: c.neon }))); if (FX) FX.clear(); for (const cs of view.cams) cs.snap = true; }
 }
@@ -95,6 +96,7 @@ function advance(dt) {
     clock += h; if (k % 2 === 0) for (const c of cars) if (c.ai || c.done || c.auto) DR.pilot(c, tr, cars, clock);
     DR.step(cars, tr, h, clock, ev); if (!game.demo) laps();
   }
+  if (!game.demo) trapSound(dt);
   DR.ranks(cars); for (const e of ev) react(e, cars[e.i]);
 }
 const stick = (id, c) => { if (!game.demo && N.stickers) N.stickers.give(id, two() && c ? c.human : -1); }, stickLook = c => { if (N.stickers) N.stickers.look(true, two() ? c.human : -1); };   // 스티커북 (shared/stickers.js): 처음 해낸 것만 한 번 알림. look은 트로피로 받는 것 (트로피를 적은 바로 뒤에)
@@ -149,6 +151,16 @@ function rubber(dt) {
   }
 }
 
+// 앞에서 솟는 불기둥과 떨어지는 별똥별: 사람 차에 가까울수록 크게
+function trapSound(dt) {
+  const loud = {};
+  for (const z of tr.traps) {
+    const h = DR.heat(tr, z, clock), star = z.k === 'star', fall = star && h + 0.62 >= 0 && h + 0.62 < dt; if (!fall && !(h >= 0 && h < dt)) continue; const name = fall ? 'starFall' : star ? 'starHit' : 'gush';
+    for (const c of cars) if (c.human >= 0 && !c.done) { const ds = TK.mod(z.s - c.s + 40, tr.len) - 40; if (ds < 140) loud[name] = Math.max(loud[name] || 0, 1 - Math.abs(ds - 15) / 125); }
+  }
+  for (const name in loud) if (loud[name] > 0.1) sfx(name, loud[name] * loud[name]);
+}
+
 // ---------- 일어난 일 → 소리 · 떨림 · 글씨 ----------
 function react(e, c) {
   if (FX && !HEADLESS) FX.event(e, c); const p = c.human; if (game.demo || p < 0 || c.done) return; const shake = v => { game.shake[p] = Math.max(game.shake[p], v); };
@@ -161,6 +173,8 @@ function react(e, c) {
   else if (e.k === 'jump') sfx('trick');
   else if (e.k === 'land') { sfx('land'); rumble(p, 0.45, 100); shake(0.45); }
   else if (e.k === 'draft') { sfx('whoosh', 0.8); if ((c.drafts = (c.drafts || 0) + 1) <= 3) HUD.msg(p, '앞차 바람 타기!', '#bfe7ff', '니트로가 차요', 1.2, clock, true); }   // 글씨는 한 판에 세 번만
+  else if (e.k === 'burn') { const star = e.o === 'star'; sfx(star ? 'crash' : 'fire'); rumble(p, 0.75, 200); shake(0.85); HUD.msg(p, star ? '쿵! 별똥별!' : '앗 뜨거!', star ? '#8fd8ff' : '#ff9a4a', (c.burns = (c.burns || 0) + 1) <= 2 ? '빛기둥이 서면 비켜요' : '', 1.5, clock, true); }
+  else if (e.k === 'wisp') { sfx('chime', e.p); rumble(p, 0.14, 40); if (e.p === 5) HUD.msg(p, '도깨비불 다섯!', '#9ff0ff', '니트로 +', 1.1, clock, true); }
   else if (e.k === 'near') { sfx('spark', 1); HUD.msg(p, '아슬아슬!', '#ffe9a8', '니트로 +', 0.9, clock, true); }
 }
 const rumble = (p, amp, ms) => { if (!game.demo && (p === 0 || p === 1)) { JC.rumble(p, amp, ms); PADS.rumble(p, amp, ms); } };
@@ -348,7 +362,7 @@ function updateSelectHints() { if (!selectOpen() || realNow() - hintT < 0.15) re
 
 function startRace() {
   setDemoPaused(false); sfxInit(); saveSettings(); game.demo = false; game.paused = false; selStartAt = 0; hideOverlays('menu', 'result', 'pause', 'select'); switchCourse(cup.on ? cupSet()[cup.race] : oneCourse()); assignJoyCons(); setupRace(false);
-  game.state = 'countdown'; game.stateT = clock; game.goT = clock + 5.4; game.cd = 4; game.bigOff = 0; keysT = 0; snd.tempo = 1; snd.final = false; snd.gear = [1, 1]; A.tempo(1);
+  game.state = 'countdown'; game.stateT = clock; game.goT = tr.t0 = clock + 5.4; game.cd = 4; game.bigOff = 0; keysT = 0; snd.tempo = 1; snd.final = false; snd.gear = [1, 1]; A.tempo(1);
   HUD.start({ two: two(), tr, cars, laps: game.laps }); HUD.show(true); HUD.big(TRACKS[course].name, 'where', cup.on ? `${CUPS[cup.no].name} ${cup.race + 1} / ${cupSet().length}` : `${game.laps}바퀴`); game.bigOff = clock + 2.2;
 }
 function toMenu() {
@@ -496,7 +510,7 @@ function cameras(dt) {
 }
 const pose = { s: 0, d: 0, h: 0, yaw: 0, dir: 0, roll: 0, pitch: 0, steer: 0, spin: 0, brake: 0, boost: 0, v: 0 };
 function renderFrame(dt) {
-  if (!G.r || G.lost || !tr) return; ND.gfx.U.uTime.value = sight; const still = game.paused || demoHeld;
+  if (!G.r || G.lost || !tr) return; ND.gfx.U.uTime.value = sight; ND.gfx.U.uClock.value = clock - tr.t0; const still = game.paused || demoHeld;
   for (const c of cars) { const st = c.pose || (c.pose = Object.assign({}, pose)); st.s = c.s; st.d = c.d; st.h = c.h; st.dir = c.dir; st.yaw = c.dir + c.slip; st.roll = c.roll; st.pitch = c.pitch; st.steer = c.drift ? c.steer * 0.4 - c.drift * 0.5 : c.steer; st.spin = c.spin; st.brake = game.state === 'countdown' ? 0.6 : c.brakeV; st.boost = c.boost; st.v = c.v; st.bob = c.v > 3 && !c.air ? Math.sin(sight * 23 + c.i) * 0.004 * Math.min(1, c.v / 40) : 0; SC.place(c.i, st); }
   if (view.flash >= 0) { const c = cars[view.flash]; if (c) FX.event({ k: 'pad', i: c.i, p: 1 }, c); view.flash = -1; }
   SC.prize(view.hero, game.state === 'result' ? view.prize : 0, sight);
