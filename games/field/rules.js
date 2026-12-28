@@ -30,7 +30,7 @@
     }
     warm() {} start() {} cpu() {} run() {} input() {} result() { return 0; }
     best2(...pairs) { for (const [a, b] of pairs) if (a !== b) return a > b ? 0 : 1; return this.rnd() < 0.5 ? 0 : 1; }   // 큰 쪽이 이김. 앞의 것이 같으면 다음 것으로, 다 같으면 아무나 (둘 다 가만히 있어도 끝은 나게)
-    end(win, why, o) { if (this.over) return; this.over = Object.assign({ win, why }, o); this.ph = 'over'; this.say('over', this.over); }
+    end(win, why, o) { if (this.over) return; this.over = Object.assign({ win, why }, o); this.endT = this.t; this.ph = 'over'; this.say('over', this.over); }
   }
 
   // ---------- 발 구르기: 조이콘을 흔든 수와 버튼을 번갈아 누른 수를 같은 '힘'으로 (편하게 할 때 둘 다 2쯤) ----------
@@ -98,7 +98,7 @@
       }
       if (this.t < b.at + TUG.close + 0.1) return; const f = [0, 1].map(p => { const q = b.q[p]; if (q) { this.combo[p] = q.g < 2 ? this.combo[p] + 1 : 0; this.best[p] = Math.max(this.best[p], this.combo[p]); } else this.combo[p] = 0; const v = (q ? TUG.good[q.g][1] : 0) * (1 + 0.05 * Math.min(6, this.combo[p])) * (b.big ? 2 : 1) - 0.2 * Math.min(3, b.slip[p]); this.sum[p] += v; return v; });
       this.beats.shift(); this.goal += (f[1] - f[0]) * TUG.pull; this.say('heave', { f, d: this.goal, big: b.big });
-      if (Math.abs(this.goal) >= TUG.win) { this.endT = this.t; this.end(this.goal < 0 ? 0 : 1, 'pull'); } else if (this.t > TUG.limit && Math.abs(this.goal) > 0.03 || this.t > TUG.limit + 8) { this.endT = this.t; this.end(this.best2([Math.max(0, -this.goal), Math.max(0, this.goal)], this.sum), 'time'); }
+      if (Math.abs(this.goal) >= TUG.win) this.end(this.goal < 0 ? 0 : 1, 'pull'); else if (this.t > TUG.limit && Math.abs(this.goal) > 0.03 || this.t > TUG.limit + 8) this.end(this.best2([Math.max(0, -this.goal), Math.max(0, this.goal)], this.sum), 'time');
     }
     // 지금 박자까지 얼마나 (0 = 방금 지남 → 1 = 지금 당길 때)
     beatK() { const b = this.beats[this.beats.length - 1]; return b ? clamp((this.t - b.from) / (b.at - b.from), 0, 1) : 0; }

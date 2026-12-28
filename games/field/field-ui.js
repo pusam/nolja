@@ -105,7 +105,7 @@
   const couch = window.Nolja.couch, audio = window.Nolja.audio, shown = id => () => !$(id).classList.contains('hidden');
   couch.attach({
     audio, tick: () => audio.tick(), get skip() { return pads.tv || pads.live().length ? '#btnConnect' : '#btnConnect, #btnFull'; }, lost: () => game.pause('lost'),
-    playing, toastAt: () => 262 * Math.min(stage.clientWidth / 1920, stage.clientHeight / 1080),   // 알림은 점수판과 그 아래 띠 바로 밑에
+    playing, toastAt: () => (game.game.step === 'won' || game.game.step === 'final' ? 'bottom' : (game.game.step === 'intro' ? 142 : 262) * Math.min(stage.clientWidth / 1920, stage.clientHeight / 1080)),   // 알림은 점수판과 그 아래 띠 바로 밑에. 이겼다는 큰 글씨가 뜰 땐 맨 아래
     leave: () => {   // TV 리모컨·브라우저의 뒤로 가기: 친구 고르기면 메뉴로, 겨루는 중이면 일시정지
       if (!$('select').classList.contains('hidden')) { game.toMenu(); return true; }
       if (game.game.demo) return false;

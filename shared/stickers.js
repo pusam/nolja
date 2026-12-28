@@ -56,7 +56,7 @@
     hurdle: line('M31 80V48M69 80V48M23 80h16M61 80h16', '#fff', 5) + box(24, 42, 52, 13, 3, '#fff') + [28, 42, 56].map(x => path(`M${x} 42h8l-4 13h-8z`, '#ff5f6e')).join('') + line('M22 38C32 14 62 12 75 29M75 29l1-10M75 29l-10-2', '#ffe14d', 4.500),
     tug: line('M16 58c12-6 22 5 34-1s22-5 34 1', '#e8c48b', 9) + line('M20 57l5 3M30 57l5 3M40 58l5 2M56 56l5 3M66 55l5 3M76 56l5 2', '#b98a4d', 2.500) + path('M44 48h12l-1 17 7 14-12-6-12 6 7-14z', '#ff5f6e', 'stroke="#fff" stroke-width="2.500" stroke-linejoin="round"') + line('M36 36H20l7-7M20 36l7 7M64 36h16l-7-7M80 36l-7 7', '#fff', 5),
     gourd: path('M49 30A25 25 0 0 0 20 58c10 2 21-4 26-13z', '#ff8fb0', 'stroke="#fff" stroke-width="2.500" stroke-linejoin="round"') + path('M51 30a25 25 0 0 1 29 28c-10 2-21-4-26-13z', '#7cc4ff', 'stroke="#fff" stroke-width="2.500" stroke-linejoin="round"') + line('M50 14v15', '#fff', 3.500) + box(44, 43, 12, 31, 1.500, '#fff') + line('M47.500 50h5M47.500 57h5M47.500 64h5', '#ff6374', 2.500) + [[33, 68, '#ffe14d'], [67, 70, '#b7f27a'], [28, 80, '#8ef4ff'], [73, 82, '#ffe14d'], [39, 80, '#ff8fb0'], [61, 80, '#fff'], [66, 60, '#ff8fb0'], [35, 58, '#b7f27a']].map(([x, y, c], i) => `<rect x="${x - 2.500}" y="${y - 2.500}" width="5" height="5" rx="1" fill="${c}" transform="rotate(${i * 37} ${x} ${y})"/>`).join(''),
-    rope: line('M26 60C14 14 86 14 74 60', '#fff', 5) + line('M26 58v16M74 58v16', '#ffcf5c', 9) + line('M34 84h32', '#ffffff', 3.500, 'stroke-opacity=".6" stroke-dasharray="1 7"'),
+    rope: line('M25 38C16 96 84 96 75 38', '#fff', 5) + line('M27 20 25 38M73 20 75 38', '#ffcf5c', 9.5) + line('M27 24 26.4 29M73 24 73.6 29', '#e08a1e', 9.5),
     spoon: line('M22 78 52 48', '#fff', 7) + `<ellipse cx="62" cy="40" rx="19" ry="14" fill="#e9edf5" stroke="#fff" stroke-width="3" transform="rotate(-45 62 40)"/>` + dot(60, 32, 14, '#ffd54a') + path('M52 28a10 10 0 0 1 8-6', 'none', 'stroke="#fff" stroke-width="3.500" stroke-linecap="round"') + line('M77 23l5-5M80 34h7M69 17l1-7', '#ffe14d', 3.500),
     baton: `<g transform="rotate(-38 50 50)">${box(18, 42, 64, 16, 8, '#ff5f6e')}${box(30, 42, 7, 16, 0, '#fff')}${box(63, 42, 7, 16, 0, '#fff')}${line('M25 46h48', '#fff', 2.500, 'stroke-opacity=".6"')}</g>` + line('M22 40 34 29M17 57l9-8M66 72l12-11M75 82l8-7', '#ffe14d', 4.500),
     first: `<g transform="rotate(-10 50 50)">${dot(50, 50, 28, '#fff', 'stroke="#c22f6a" stroke-width="5"')}${word('1등', 60, 28, '#c22f6a')}</g>` + star(24, 26, 6, '#ffe14d') + star(78, 30, 5, '#ffe14d') + star(72, 80, 6, '#ffe14d'),
@@ -127,12 +127,12 @@
     ['f-win', 1, '#2f8f5b', '이겼다!', '운동회 종목 하나를 이기기', G.flags],
     ['f-hurdle', 1, '#3a78c9', '훌쩍 훌쩍', '허들을 하나도 안 넘어뜨리고 달리기', G.hurdle],
     ['f-spoon', 1, '#7a5fc0', '흔들흔들 숟가락', '공을 한 번도 안 떨어뜨리고 달리기', G.spoon],
-    ['f-rope', 1, '#e07a3a', '폴짝 열 번', '긴 줄넘기를 이어서 열 번 넘기', G.rope + word('10', 62, 26)],
+    ['f-rope', 1, '#e07a3a', '폴짝 열 번', '긴 줄넘기를 이어서 열 번 넘기', G.rope + word('10', 61, 30)],
     ['f-tug', 2, '#4b7f3a', '영차 영차', '줄다리기에서 이기기', G.tug],
     ['f-gourd', 2, '#2a5a9e', '박 터졌다!', '박을 먼저 터뜨리기', G.gourd],
     ['f-baton', 2, '#2a9d94', '바통 착!', '이어달리기에서 바통을 두 번 이상 딱 맞게 건네기', G.baton],
     ['f-day', 2, '#d9527f', '손등에 1등 도장', '여섯 종목 운동회에서 우승하기', G.first],
-    ['f-long', 3, '#b2542a', '줄넘기 대장', '긴 줄넘기를 이어서 스물다섯 번 넘기', G.rope + word('25', 62, 26) + star(50, 77, 6, '#ffe14d')],
+    ['f-long', 3, '#b2542a', '줄넘기 대장', '긴 줄넘기를 이어서 스물다섯 번 넘기', G.rope + word('25', 58, 28) + star(50, 70, 7, '#ffe14d')],
     ['f-sweep', 3, '#1f4e9c', '운동회의 왕', '한 종목도 안 내주고 운동회에서 우승하기', at(50, 37, 0.62, 0, G.crown) + word('7 : 0', 78, 24, '#fff')],
   ].map(([id, shape, color, name, how, art]) => ({ id, shape, color, name, how, art }));
   const GAMES = [['t', 'tennis', '몬스터 테니스'], ['k', 'kart', '몬스터 카트'], ['b', 'bowling', '몬스터 볼링'], ['n', 'neon', '네온 드리프트'], ['s', 'baseball', '별밤 야구'], ['f', 'field', '동물 운동회']].map(([key, folder, name]) => ({ key, folder, name, list: LIST.filter(s => s.id[0] === key) }));
