@@ -2203,6 +2203,20 @@ console.log('\n[37] 스티커북');
   N.stickers = was; KT.REC.trophy = keep.trophy; G.only = null; KT.toMenu(); run(0.2);
 }
 
+// ---------- 38. 둘이 할 때 많이 뒤처진 사람 ----------
+console.log('\n[38] 둘이 할 때 많이 뒤처지면 조금 빨라짐');
+{
+  const S = KT.settings; Object.assign(S, { mode: '2p', course: 0, laps: 3, cpuLevel: 1, help: [false, false], random: false, gp: 0, autoGas: true }); KT.toMenu(); JC.list.length = 0; pads = [];
+  startRace('2p'); skipCountdown(); const [a, b] = [KT.humanKart(0), KT.humanKart(1)]; G.only = [];
+  const gap = (m, who = a, other = b) => { other.prog = 300; who.prog = 300 - m; run(3); return [who.speedMul, other.speedMul].map(v => +v.toFixed(3)).join(); };
+  const near = gap(30), mid = gap(67), far = gap(400), flip = gap(400, b, a); assert(near === '1,1' && mid === '1.03,1' && far === '1.06,1' && flip === '1.06,1', `40m 안은 그대로, 멀수록 많아야 6%까지, 앞선 사람은 그대로 (30m ${near} · 67m ${mid} · 400m ${far} · 바뀌면 ${flip})`);
+  // 그렇게 달린 바퀴는 기록으로 안 셈
+  const lap = towed => { KT.REC[0] = { lap: 0, race: {} }; a.finished = false; a.newLap = false; a.towed = towed; a.lap = a.lapMax = 1; a.lapT0 = KT.T() - G.goT - 20; KT.lapUp(a); return [KT.REC[0].lap > 0, a.towed].join(); }, no = lap(true), yes = lap(false);
+  assert(no === 'false,false' && yes === 'true,false', `밀어 준 바퀴는 최고 바퀴로 안 적고, 다음 바퀴부터는 다시 적음 (${no} → ${yes})`);
+  b.finished = true; const wait = gap(400, a, b); b.finished = false; startRace('1p'); skipCountdown(); const me = KT.humanKart(0); G.only = []; for (const k of karts) k.prog = k === me ? 10 : 600; run(2); const solo = me.speedMul; assert(wait.startsWith('1.06') && solo === 1, `먼저 들어온 사람을 뒤쫓는 동안에도 · 혼자 할 때는 없음 (${wait} · ${solo})`);
+  KT.REC[0] = { lap: 0, race: {} }; G.only = null; S.mode = '2p'; KT.toMenu(); run(0.2);
+}
+
 assert(draw.nan === 0, 'HUD 그리기에 NaN 없음' + (draw.nan ? ' (' + draw.nanAt + ')' : ''));
 assert(audioLog.bad.length === 0, '소리 값·시간이 모두 정상' + (audioLog.bad.length ? ': ' + audioLog.bad.slice(0, 3).join(', ') : ''));
 assert(errors.length === 0, '전체 예외 없음' + (errors.length ? ': ' + errors[0] : ''));

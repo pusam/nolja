@@ -743,7 +743,7 @@ function makeKart(slot, ch, human) {
     steer: 0, drift: null, driftArm: false, prevDrift: false, prevItem: false, boostT: 0, boostFx: 0, spinT: 0, spinAt: -9, immuneT: 0, panelT: 0,
     item: null, itemN: 0, item2: null, itemN2: 0, swapAt: -9, prevSwap: false, swapHint: false, usedOne: false, roulT: 0, roulTick: 0, lap: 0, s: 0, d: 0, seg: -1, prog: 0, place: 1, finished: false, finishT: 0,
     cut: -1, cs: 0, cd: 0, cseg: 0,   // 지름길 위면 그 번호와 지름길 위 자리
-    lapMax: 0, lapT0: 0, bestLap: 0, newLap: false, newRace: false, newTrophy: null,
+    towed: false, lapMax: 0, lapT0: 0, bestLap: 0, newLap: false, newRace: false, newTrophy: null,
     shieldT: 0, magnetT: 0, magnetTarget: null, paintT: 0, paintAt: -9, boltFx: -9, frozenT: 0,
     ghostT: 0, planeT: 0, cloudT: 0, cloudAt: -9, cloudBy: null, cloudFrom: null, tinyT: 0, flatT: 0, ufoT: 0, bubbleT: 0, hopAt: -9,   // 유령 · 비행기 · 먹구름 · 작아짐 · 납작 · UFO 빛 · 물방울
     offroad: false, wrongT: 0, stuckT: 0, lostT: 0, gasSince: null, speedMul: 1, bumpAt: -9, starT: 0, draft: 0, landT: -9,
@@ -1273,7 +1273,8 @@ function lapUp(k) {
     const now = T() - game.goT;
     if (k.lapMax >= 1) { lapT = now - k.lapT0; k.bestLap = k.bestLap ? Math.min(k.bestLap, lapT) : lapT; }
     k.lapMax = k.lap; k.lapT0 = now;
-    if (lapT > 0 && recordable(k) && newRecord('lap', lapT)) rec = k.newLap = true;
+    if (lapT > 0 && recordable(k) && !k.towed && newRecord('lap', lapT)) rec = k.newLap = true;
+    k.towed = false;
   }
   if (k.lap > game.laps) { finishKart(k); return; }
   if (k.human < 0 || k.lap < 2) return;
@@ -2043,12 +2044,18 @@ function aiItems(k, t) {
   }
 }
 // 고무줄: CPU가 사람보다 많이 앞서면 조금 느리게, 많이 뒤처지면 조금 빠르게 (같이 달리는 재미)
+//  둘이 할 때는 40m 넘게 뒤처진 사람도 조금 빠르게 (많아야 6%): 부모와 아이처럼 차이가 나면 긴 코스에선 30초도 벌어져서 서로 안 보임. 그렇게 달린 바퀴는 기록으로 안 셈 (towed)
+const TOW = [40, 900, 0.06];
 function rubberBand() {
   const hum = karts.filter(k => k.human >= 0 && !k.finished);
   if (!hum.length) return;
   const best = Math.max(...hum.map(k => k.prog)), worst = Math.min(...hum.map(k => k.prog));
   for (const k of karts) {
-    if (k.human >= 0) continue;
+    if (k.human >= 0) {
+      const mate = k.finished ? null : karts.find(o => o.human >= 0 && o !== k), want = mate ? 1 + clamp((mate.prog - k.prog - TOW[0]) / TOW[1], 0, TOW[2]) : 1;
+      k.speedMul += (want - k.speedMul) * 0.03; if (k.speedMul > 1.01) k.towed = true;
+      continue;
+    }
     let rb = 1;
     const lead = k.prog - (k.ai.slow ? worst : best) - k.ai.hold, [per, most] = CPU_EASE[settings.cpuLevel];
     if (lead > 0) rb = 1 - Math.min(most, lead / per);
