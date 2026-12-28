@@ -40,7 +40,7 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .circuit-strip { display: flex; align-items: center; gap: 14px; padding: 14px 24px; background: #0f0826; color: #f3efff; }
 .circuit-number { padding-right: 14px; border-right: 1px solid #ffffff2e; color: var(--nd-pink); font: italic 800 27px/.95 Arial, sans-serif; letter-spacing: -1px; }
 .circuit-strip > div { display: flex; align-items: center; gap: 12px; }
-.circuit-strip strong { font-size: 15px; font-weight: 800; letter-spacing: -.3px; }
+.circuit-strip strong { white-space: nowrap; font-size: 15px; font-weight: 800; letter-spacing: -.3px; }
 .circuit-strip > div > span { color: #a69ad6; font: 10px Arial, sans-serif; letter-spacing: 1.4px; }
 .circuit-fact { margin-left: auto; color: #cfc6f2; font-size: 12px; }
 .lobby .setup-ball-wrap { background: #221347; }
@@ -49,7 +49,7 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .lobby .start-button.primary:hover { background: linear-gradient(95deg, #b81469, #5a22c0 72%); box-shadow: 0 4px 0 #43189a, 0 8px 24px rgba(207, 28, 120, .3); }
 .lobby .neon-courses { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .lobby .neon-courses button { position: relative; flex-direction: column; gap: 2px; min-height: 98px; padding: 9px 3px 8px; font: 800 14px/1.3 "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; letter-spacing: -.3px; }
-.lobby .neon-courses button strong { font-weight: 800; }
+.lobby .neon-courses button strong { font-weight: 800; white-space: nowrap; }
 .lobby .neon-courses button span { font-size: 11px; font-weight: 600; }
 .course-thumb { width: 54px; height: 36px; margin-bottom: 2px; fill: none; stroke: #7c5bd0; stroke-width: 2.6; stroke-linejoin: round; }
 .course-thumb circle { fill: #ff3d9a; stroke: none; }
@@ -57,6 +57,25 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 /* 네온 컵 칸 · 받은 트로피 (data-won 1 금 · 2 은 · 3 동, data-crown 어려움에서 1등) */
 .lobby .neon-courses .cup-icon { width: 36px; height: 36px; margin-bottom: 2px; color: #b98600; }
 .lobby .neon-courses .on > .cup-icon { color: #ffd84d; }
+/* 랜덤 코스: 좁은 창에서는 맨 아래 한 줄, 넓은 창에서는 '어디서 달릴까요?' 줄 오른쪽 끝에 */
+.lobby .neon-courses { position: relative; }
+.lobby .neon-courses .random-course { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 0 9px; min-height: 44px; padding: 7px 10px; }
+.random-course .icon { width: 21px; height: 21px; color: #7c5bd0; }
+.random-course.on .icon { color: #9ff3ff; }
+@media (min-width: 701px) {   /* 제목과 고르개를 한 줄에: 코스 두 줄이 한 화면에 들어오게 */
+  .lobby .setup-fields .setup-group.lean > legend { float: left; width: auto; min-height: 40px; margin: 0 12px 0 0; }
+  .lobby .setup-fields .lean > .level-options { justify-content: flex-end; min-height: 40px; margin: 0 0 8px; }
+  .lobby .setup-fields .lean > .level-options .row { padding: 0 3px; }
+  .lobby .setup-fields .lean > .level-options button { min-height: 40px; }
+  .lobby .lean > .mode-options, .lobby .lean > .field-hint { clear: both; }
+  .lobby .setup-fields .lean > .field-hint { margin-top: 7px; }
+  .lobby .lean > .win-options { clear: none; }
+  .lobby .setup-fields .lean > .win-options button { min-height: 42px; }
+  .lobby .setup-fields .neon-courses button { min-height: 84px; padding: 7px 1px 6px; }
+  .lobby .setup-fields .win-group.lean > legend { min-height: 44px; }
+  .lobby #courseRow.neon-courses button.random-course { position: absolute; right: 0; bottom: calc(100% + 6px); flex-wrap: nowrap; min-height: 34px; padding: 3px 14px 3px 10px; border-radius: 18px; font-size: 13px; }
+  .lobby .neon-courses .random-course > span { display: none; }
+}
 .won { position: absolute; top: 4px; right: 4px; display: none; width: 20px; height: 20px; }
 .won .icon { width: 20px; height: 20px; fill: currentColor; stroke-width: 1.5; }
 .won-crown, [data-crown="1"] .won-cup { display: none; }
@@ -75,6 +94,7 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .joy-map { margin: 0 0 16px; }
 
 /* ---------- 까만 유리 (차 고르기 · 일시정지 · 결과) ---------- */
+#selWhere { font-weight: inherit; color: var(--nd-cyan); }
 .neon-sel, .neon-panel {
   --ink: #f4f1ff; --fg: #f4f1ff; --muted: #b9b0df; --line: #ffffff26; --panel: #130b2df2; --paper: #1d1340;
   --lavender: #8f5bff; --lavender-dark: #b796ff; --forest-soft: #ffffff1f; --accent: #ff3d9a;
@@ -297,8 +317,9 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 /* ---------- 큰 글자 · 거실 TV ---------- */
 @media (min-width: 1600px) {
   .lobby .feature-copy h2 { font-size: 62px; }
-  .lobby .neon-courses button { min-height: 108px; font-size: 16px; }
-  .lobby .neon-courses button span { font-size: 13px; }
+  .lobby .neon-courses button { font-size: 15px; }
+  .lobby .neon-courses button span { font-size: 12.5px; }
+  .lobby #courseRow.neon-courses button.random-course { font-size: 15px; }
   .circuit-fact { font-size: 14px; }
 }
 @media (min-width: 1700px) and (min-height: 820px) { .neon-sel .selection-top { zoom: 1.12; } .neon-sel .selbottom { zoom: 1.2; } }
@@ -306,20 +327,25 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .far .lobby .neon-courses button { min-height: 104px; font-size: 19px; }
 .far .lobby .neon-courses button strong { font-size: 19px; }
 .far .lobby .neon-courses button span { font-size: 16px; }
-.far .course-thumb { width: 52px; height: 33px; }
-.far .lobby .neon-courses .cup-icon { width: 33px; height: 33px; }
+.far .course-thumb { width: 48px; height: 30px; }
+.far .lobby .neon-courses .cup-icon { width: 30px; height: 30px; }
 /* TV: 코스와 바퀴까지 안 굴리고 한 화면에 (far.css의 .far .lobby … 보다 세게) */
 .far .lobby section.match-setup { padding: 17px 24px 15px; }
 .far .lobby .match-setup .setup-group legend { margin-bottom: 7px; }
-.far .lobby #modeRow button { display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 5px 9px; padding: 11px 14px 10px; align-content: start; }
+.far .lobby #modeRow button { display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 4px 9px; padding: 9px 14px 8px; align-content: start; }
 .far .lobby #modeRow button > .icon { grid-row: 1; grid-column: 1; }
 .far .lobby #modeRow strong { grid-row: 1; grid-column: 2; align-self: center; margin-top: 0; padding-right: 18px; }
 .far .lobby #modeRow button > span { grid-row: 2; grid-column: 1 / -1; }
 .far .lobby .match-setup .setup-heading .eyebrow, .far .lobby .match-setup .start-hint { display: none; }
 .far .lobby .match-setup .setup-fields { padding-top: 2px; padding-bottom: 2px; }
 .far .lobby fieldset.win-group { margin-top: 8px; padding-top: 9px; }
-.far .lobby #courseRow button { min-height: 0; padding: 6px 2px 5px; }
-.far .lobby #lapRow button { min-height: 48px; }
+.far .lobby #courseRow button { min-height: 0; padding: 4px 1px 4px; }
+.far .lobby #courseRow.neon-courses button.random-course { min-height: 38px; padding: 2px 16px 2px 12px; border-radius: 19px; font-size: 18px; }
+.far .random-course .icon { width: 24px; height: 24px; }
+.far .lobby .setup-fields .lean > .level-options button { min-height: 42px; }
+.far .lobby .setup-fields .lean > .field-hint { margin-top: 4px; }
+.far .lobby #lapRow button { min-height: 44px; }
+.far .lobby .setup-fields .win-group.lean > legend { min-height: 48px; }
 .snug .neon-sel .selbottom { max-width: calc(1420px * var(--far)); }
 .snug .neon-sel.solo .selbottom { grid-template-columns: minmax(0, calc(560px * var(--far))) auto; max-width: calc(830px * var(--far)); }
 .snug .car-desc { font-size: calc(17px * var(--far)); margin: calc(2px * var(--far)) 0 calc(8px * var(--far)); }
@@ -374,6 +400,7 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
   .cup-list .pts { font-size: 13px; }
   .cup-list .pts small { min-width: 22px; margin-left: 3px; font-size: 10px; }
 }
+@media (min-width: 701px) and (min-height: 851px) and (max-height: 1100px) { html:not(.far) .lobby .setup-fields .mode-options button { min-height: 67px; padding: 9px 10px 7px; } }   /* 1080 모니터의 창: 바퀴 수까지 한눈에 (couch.css의 같은 크기 규칙보다 조금 더) */
 @media (max-height: 850px) and (min-width: 701px) {   /* 낮은 창: 여백을 줄여 코스 고르기까지 한눈에 (카트 메뉴와 같은 크기) */
   .lobby .club-header { height: 64px; }
   .lobby .lobby-main { padding-top: 20px; }
@@ -395,15 +422,22 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
   .lobby .setup-heading .eyebrow { display: none; }
   .lobby .setup-heading h2 { margin: 0; font-size: 24px; }
   .lobby .setup-group legend { margin-bottom: 8px; }
-  .lobby .mode-options button { display: grid; grid-template-columns: 21px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 5px 7px; min-height: 76px; padding: 10px; align-content: start; }
+  .lobby .mode-options button { display: grid; grid-template-columns: 21px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 3px 7px; min-height: 60px; padding: 8px 10px 7px; align-content: start; }
   .lobby .mode-options button > .icon { grid-row: 1; grid-column: 1; width: 21px; height: 21px; }
   .lobby .mode-options strong { grid-row: 1; grid-column: 2; align-self: center; margin-top: 0; padding-right: 12px; }
   .lobby .mode-options button > span { grid-row: 2; grid-column: 1 / -1; }
   .lobby .choice-dot { width: 12px; height: 12px; top: 14px; right: 9px; }
   .lobby .level-options { margin-top: 8px; }
   .lobby .level-options .row { padding: 0; }
-  .lobby .win-group { margin-top: 10px; padding-top: 10px; }
-  .lobby .neon-courses button { min-height: 84px; padding: 7px 2px 6px; }
+  .lobby .win-group { margin-top: 8px; padding-top: 8px; }
+  .lobby .setup-fields .neon-courses button { min-height: 60px; padding: 5px 1px 4px; }
+  .lobby .setup-fields .lean > .level-options, .lobby .setup-fields .setup-group.lean > legend { min-height: 36px; }
+  .lobby .setup-fields .lean > .level-options button { min-height: 36px; }
+  .lobby .setup-fields .lean > .field-hint { margin-top: 3px; }
+  .lobby .match-setup .setup-fields { padding-top: 2px; padding-bottom: 4px; }
+  .lobby .neon-courses button > span { display: none; }   /* 코스 한마디는 왼쪽 그림 밑에 나옴 */
+  .lobby .neon-courses .course-thumb { width: 48px; height: 31px; margin-bottom: 0; }
+  .lobby .neon-courses .cup-icon { width: 31px; height: 31px; margin-bottom: 0; }
   .lobby .win-options button { min-height: 44px; }
   .lobby .start-area { padding-top: 10px; }
   .lobby .start-hint { display: none; }

@@ -24,9 +24,12 @@
 
   const U = {
     uTime: u(0), uSkyZ: u(V3(0.02, 0.03, 0.09)), uSkyM: u(V3(0.1, 0.06, 0.28)), uSkyH: u(V3(0.36, 0.12, 0.46)), uSunC: u(V3(0, 0, 0)), uSunD: u(V3(1, 0.1, 0).normalize()),
-    uFog: u(0.0021), uLen: u(1000), uStrip: u(null), uNoise: u(null), uWin: u(null), uWin2: u(null), uSign: u(null), uStripH: u(48),
+    uFog: u(0.0021), uLen: u(1000), uStrip: u(null), uNoise: u(null), uWin: u(null), uWin2: u(null), uSign: u(null), uArt: u(null), uStripH: u(48),
     uLampC: u(V3(1, 0.86, 0.62)), uLampGap: u(36), uAmb: u(V3(0.2, 0.18, 0.32)),
   };
+
+  // 무지개: x가 1 늘 때마다 한 바퀴 (road.js의 셰이더도 같은 셈)
+  const rainbow = x => [0, 0.333, 0.667].map(o => 0.56 + 0.44 * Math.cos(6.28319 * (x + o)));
 
   // ---------- 셰이더 조각 ----------
   const SKY = `
@@ -157,7 +160,7 @@ vec4 walls(float s, float d, float h, vec3 r, float k, float D, float bias) {
 }`;
 
   // ---------- 네모 모음 → 구역마다 한 덩어리 ----------
-  //  점마다: 자리 · 색(빨강 초록 파랑 + 빛 세기) · 그림(가로, 세로, 종류). 종류 0 색 그대로 · 1 살림집 창문 · 2 간판(뒤에서 봐도 글씨가 바로 보임) · 3 흐르는 네온 · 4 움직이는 전광판 · 5 유리 건물
+  //  점마다: 자리 · 색(빨강 초록 파랑 + 빛 세기) · 그림(가로, 세로, 종류). 종류 0 색 그대로 · 1 살림집 창문 · 2 간판(뒤에서 봐도 글씨가 바로 보임) · 3 흐르는 네온 · 4 움직이는 전광판 · 5 유리 건물 · 6 코스마다 그린 그림판(theme.art) · 7 거친 땅(넷째 값 = 달아오른 금의 세기)
   class Bag {
     constructor() { this.p = []; this.c = []; this.t = []; this.i = []; }
     v(p, c, a, x = 0, y = 0, k = 0, m = 0) { this.p.push(p[0], p[1], p[2]); this.c.push(c[0], c[1], c[2], a); this.t.push(x, y, k, m); return this.p.length / 3 - 1; }
@@ -181,14 +184,16 @@ vec4 walls(float s, float d, float h, vec3 r, float k, float D, float bias) {
     for (const n of q) { const k = n.map(x => x * wd / 2), m = (p, e) => [p[0] + k[0] * e, p[1] + k[1] * e, p[2] + k[2] * e]; B.quad(m(a, -1), m(b, -1), m(b, 1), m(a, 1), col, glow, [phase, 0, phase + L / 14, 1], 3); }
   };
   const worldMat = () => new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD, uFog: U.uFog, uWin: U.uWin, uWin2: U.uWin2, uSign: U.uSign },
+    uniforms: { uTime: U.uTime, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD, uFog: U.uFog, uWin: U.uWin, uWin2: U.uWin2, uSign: U.uSign, uArt: U.uArt, uNoise: U.uNoise },
     side: THREE.DoubleSide,
     vertexShader: `attribute vec4 aC, aT; varying vec4 vC, vF, vT;${SKY}
 void main() { vec4 w = modelMatrix * vec4(position, 1.0); vec3 e = w.xyz - cameraPosition; float d = length(e); vF = vec4(fogCol(e / d), fogAmt(d)); vC = aC; vT = aT; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform float uTime; uniform sampler2D uWin, uWin2, uSign; varying vec4 vC, vF, vT;
+    fragmentShader: `uniform float uTime; uniform sampler2D uWin, uWin2, uSign, uArt, uNoise; varying vec4 vC, vF, vT;
 void main() {
   vec3 c = vC.rgb; float f = vF.a;
-  if (vT.z > 4.5) { c += texture2D(uWin2, vT.xy).rgb * vC.a; }
+  if (vT.z > 6.5) { vec4 n = texture2D(uNoise, vT.xy); float q = 1.0 - smoothstep(0.0, 0.045, abs(n.g - 0.5)); c *= 0.52 + 0.62 * n.r + 0.34 * n.b; c += vec3(1.35, 0.36, 0.05) * q * q * vT.w; }
+  else if (vT.z > 5.5) { c *= texture2D(uArt, vec2(gl_FrontFacing ? vT.x : vT.w, vT.y)).rgb * vC.a; f *= 0.9; }
+  else if (vT.z > 4.5) { c += texture2D(uWin2, vT.xy).rgb * vC.a; }
   else if (vT.z > 3.5) { vec2 q = vT.xy; float a = sin(q.x * 5.0 + uTime * 1.3) + sin(q.y * 6.0 - uTime * 1.7 + q.x * 2.5), e = abs(fract(q.x * 9.0) - 0.5), h = 0.22 + 0.32 * abs(sin(floor(q.x * 9.0) * 1.7 + uTime * 2.6)) + 0.2 * abs(sin(floor(q.x * 9.0) * 0.6 - uTime * 1.9)); vec3 l = mix(vec3(0.75, 0.04, 0.5), vec3(0.04, 0.42, 0.85), 0.5 + 0.5 * sin(a * 1.3)) * (0.3 + 0.25 * sin(a * 2.1 + 1.0)); l += mix(vec3(1.0, 0.3, 0.75), vec3(0.3, 0.95, 1.0), q.y * 1.4) * step(e, 0.32) * step(q.y, h) * (0.6 + 0.4 * step(0.35, fract(q.y * 18.0))); c = l * vC.a; f *= 0.8; }
   else if (vT.z > 2.5) { float p = fract(vT.x - uTime * 0.55); c *= vC.a * (0.62 + 1.1 * p * p * p * (1.0 - smoothstep(0.9, 1.0, p))); f *= 0.72; }
   else if (vT.z > 1.5) { c = c * texture2D(uSign, vec2(gl_FrontFacing ? vT.x : vT.w, vT.y)).rgb * vC.a; f *= 0.8; }
@@ -210,7 +215,7 @@ void main() {
   const glowMat = () => new THREE.ShaderMaterial({
     uniforms: { uFog: U.uFog, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: `attribute vec4 aC, aQ; varying vec4 vC; varying vec2 vQ;${SKY}
-void main() { vec4 m = viewMatrix * vec4(position, 1.0); float d = length(m.xyz); m.xy += aQ.xy * aQ.zw; m.z += min(aQ.z, 1.5); vQ = aQ.xy; vC = vec4(aC.rgb, aC.a * (1.0 - fogAmt(d) * 0.85) * smoothstep(2.0, 9.0, d)); gl_Position = projectionMatrix * m; }`,
+void main() { vec4 m = viewMatrix * vec4(position, 1.0); float d = length(m.xyz); m.xy += aQ.xy * aQ.zw; m.xyz *= 1.0 - min(aQ.z, 1.5) / max(d, 3.0); vQ = aQ.xy; vC = vec4(aC.rgb, aC.a * (1.0 - fogAmt(d) * 0.85) * smoothstep(2.0, 9.0, d)); gl_Position = projectionMatrix * m; }`,
     fragmentShader: `varying vec4 vC; varying vec2 vQ; void main() { float r = 1.0 - min(length(vQ), 1.0); r *= r; gl_FragColor = vec4(vC.rgb * (r * r * 0.9 + r * 0.25) * vC.a, 1.0); }` });
 
   // ---------- 네모 n개를 한 덩어리로 ----------
@@ -298,5 +303,5 @@ void main() { float t = fract(aA.w + uTime * aB.w); vec3 p = aA.xyz + aB.xyz * t
     return { get, drop() { if (PP) PP.dispose(); } };
   }
 
-  ND.gfx = { FONT, U, SKY, WALLS, NEON, SIGN, hex, rng, V3, u, canvas, texOf, noiseTex, windowTex, officeTex, signTex, neonText, roundBox, Strip, Bag, Glows, quads, Sprites, Pass, bloom, worldMat, glowMat, tube, flow, beams };
+  ND.gfx = { FONT, U, SKY, WALLS, NEON, SIGN, hex, rainbow, rng, V3, u, canvas, texOf, noiseTex, windowTex, officeTex, signTex, neonText, roundBox, Strip, Bag, Glows, quads, Sprites, Pass, bloom, worldMat, glowMat, tube, flow, beams };
 })();

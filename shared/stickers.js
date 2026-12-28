@@ -89,10 +89,10 @@
     ['n-nitro', 1, '#2a1b63', '니트로 슝', '니트로를 가득 모아 쓰기', G.bottle],
     ['n-drift', 1, '#5a1f7a', '반짝 드리프트', '길게 미끄러져 불꽃 색을 끝까지 바꾸기', G.skid],
     ['n-duel', 1, '#17406b', '옆자리 대결', '둘이 화면을 나눠 끝까지 달리기', at(38, 42, 0.62, 0, G.neonCar) + at(62, 66, 0.62, 0, G.neonCar.replace(/#ff3fa4/g, '#ffd54a'))],
-    ['n-trip', 2, '#1d1650', '밤길 여행', '세 코스 모두에서 트로피 받기', G.night],
+    ['n-trip', 2, '#1d1650', '밤길 여행', '코스 세 곳에서 트로피 받기', G.night],
     ['n-gold', 2, '#0f6f7a', '네온 금메달', '컴퓨터와 달려서 1등 하기', G.medal],
     ['n-record', 2, '#8a1f6b', '바람보다 빠르게', '가장 빠른 한 바퀴 기록을 새로 쓰기', G.neonCar + spark(74, 26, 9, '#ffe14d') + spark(28, 28, 7, '#8ef4ff')],
-    ['n-cup', 3, '#3a1a8c', '네온 컵 우승', '세 코스를 이어 달려 종합 1등', G.cup + spark(76, 62, 8, '#8ef4ff') + spark(25, 66, 6, '#ff7ab8')],
+    ['n-cup', 3, '#3a1a8c', '밤길 컵 우승', '네온 컵이나 별빛 컵에서 종합 1등', G.cup + spark(76, 62, 8, '#8ef4ff') + spark(25, 66, 6, '#ff7ab8')],
     ['n-crown', 3, '#8c1450', '밤길의 왕', '컴퓨터 ‘어려움’에서 1등 하기', G.crown],
     // 별밤 야구
     ['s-hit', 1, '#2f7a4f', '첫 안타', '공을 쳐서 1루에 살아 나가기', at(57, 55, 0.95, 0, G.bat) + at(33, 33, 0.55, 0, G.stitch)],
@@ -135,7 +135,7 @@
   function look(loud, who = -1) {
     const add = [], yes = (ok, id) => { if (ok) add.push(id); }, tro = v => Object.entries(obj(v)).filter(([, t]) => t && [1, 2, 3].includes(t.p)), top = l => l.some(([, t]) => t.p === 1), king = l => l.some(([, t]) => t.p === 1 && t.lv === 2);
     const k = tro(load('kart.records').trophy), kc = k.filter(([key]) => /^\d+$/.test(key)); yes(top(kc), 'k-gold'); yes(top(k.filter(([key]) => /^gp/.test(key))), 'k-cup'); yes(kc.length >= 8, 'k-trip'); yes(kc.length >= 16, 'k-world'); yes(king(kc), 'k-crown');
-    const n = tro(load('neon.records').trophy), nc = n.filter(([key]) => key !== 'cup'); yes(top(nc), 'n-gold'); yes(top(n.filter(([key]) => key === 'cup')), 'n-cup'); yes(nc.length >= 3, 'n-trip'); yes(king(nc), 'n-crown');
+    const n = tro(load('neon.records').trophy), isCup = ([key]) => /^cup/.test(key), nc = n.filter(t => !isCup(t)); yes(top(nc), 'n-gold'); yes(top(n.filter(isCup)), 'n-cup'); yes(nc.length >= 3, 'n-trip'); yes(king(nc), 'n-crown');
     const b = +obj(load('bowling.best')[10]).score; yes(b >= 100, 'b-hundred'); yes(b >= 150, 'b-150'); yes(b >= 200, 'b-200');
     yes(Object.values(load('tennis.coopBest')).some(v => v >= 60), 't-team'); const beat = load('baseball.records').beat; yes(Array.isArray(beat) && beat[2] === true, 's-ace');
     return add.filter(id => give(id, who, !loud)).length;

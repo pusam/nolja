@@ -18,7 +18,7 @@
     { key: 'tennis', name: '몬스터 테니스', rule: '한 게임 먼저 이기기', icon: 't-smash', set: () => ({ mode: '2p', gamesToWin: 1 }) },
     { key: 'kart', name: '몬스터 카트', rule: '둘 중 먼저 들어오기', icon: 'k-gold', set: () => { const course = Math.floor(Math.random() * 8); return { mode: '2p', laps: course < 4 ? 3 : 2, gp: 0, random: false, course }; } },   // 짧은 코스 넷은 세 바퀴 · 도전 코스 넷은 두 바퀴 (2분 안팎)
     { key: 'bowling', name: '몬스터 볼링', rule: '세 프레임 점수 겨루기', icon: 'b-clean', set: () => ({ mode: 'family', count: 2, frames: 3 }) },
-    { key: 'neon', name: '네온 드리프트', rule: '밤길 두 바퀴 먼저 달리기', icon: 'n-nitro', set: () => ({ mode: '2p', laps: 2, cup: false, course: Math.floor(Math.random() * 3) }) },
+    { key: 'neon', name: '네온 드리프트', rule: '밤길 두 바퀴 먼저 달리기', icon: 'n-nitro', set: () => ({ mode: '2p', laps: 2, cup: 0, random: false, course: Math.floor(Math.random() * 6) }) },
     { key: 'baseball', name: '별밤 야구', rule: '한 회씩 던지고 치기', icon: 's-homer', set: () => ({ mode: '2p', play: 'match', innings: 1 }) },
   ];
   const of = key => EVENTS.find(e => e.key === key), known = v => v === 0 || v === 1 || v === -1;

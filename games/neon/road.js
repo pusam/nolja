@@ -17,10 +17,10 @@
     return new THREE.ShaderMaterial({
       defines, extensions: { derivatives: true },
       uniforms: { uTime: U.uTime, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD, uFog: U.uFog, uStrip: U.uStrip, uLen: U.uLen, uStripH: U.uStripH, uNoise: U.uNoise, uLampC: U.uLampC, uLampGap: U.uLampGap,
-        uCar: shared.uCar, uGate: shared.uGate, uGateC: shared.uGateC, uBase: u(V3(...o.base)), uSide: u(V3(...o.side)), uOut: u(V3(...(o.out || o.side))), uEdgeL: u(V3(...o.edgeL)), uEdgeR: u(V3(...o.edgeR)), uLine: u(V3(...o.line)), uWet: u(o.wet), uSideWet: u(o.sideWet === undefined ? 0.55 : o.sideWet), uPool: u(o.pool), uSeam: u(o.seam === undefined ? 0.35 : o.seam), uRefl: u(o.refl || 0.085) },
+        uCar: shared.uCar, uGate: shared.uGate, uGateC: shared.uGateC, uBase: u(V3(...o.base)), uSide: u(V3(...o.side)), uOut: u(V3(...(o.out || o.side))), uEdgeL: u(V3(...o.edgeL)), uEdgeR: u(V3(...o.edgeR)), uLine: u(V3(...o.line)), uWet: u(o.wet), uSideWet: u(o.sideWet === undefined ? 0.55 : o.sideWet), uPool: u(o.pool), uSeam: u(o.seam === undefined ? 0.35 : o.seam), uRefl: u(o.refl || 0.085), uRain: u(o.rain || 0) },
       vertexShader: `attribute vec4 aS, aF; attribute vec3 aR; varying vec4 vS, vF, vG; varying vec3 vP, vR;${SKY}
 void main() { vS = aS; vP = position; vF = aF; vR = aR; vec3 e = position - cameraPosition; float l = length(e); vG = vec4(fogCol(e / l), fogAmt(l) * 0.94); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform float uTime, uWet, uSideWet, uPool, uLampGap, uSeam, uRefl; uniform sampler2D uNoise; uniform vec3 uBase, uSide, uOut, uEdgeL, uEdgeR, uLine, uLampC; uniform vec4 uCar[2], uGate[2]; uniform vec3 uGateC[2]; varying vec4 vS, vF, vG; varying vec3 vP, vR;${SKY}${WALLS}
+      fragmentShader: `uniform float uTime, uWet, uSideWet, uPool, uLampGap, uSeam, uRefl, uRain; uniform sampler2D uNoise; uniform vec3 uBase, uSide, uOut, uEdgeL, uEdgeR, uLine, uLampC; uniform vec4 uCar[2], uGate[2]; uniform vec3 uGateC[2]; varying vec4 vS, vF, vG; varying vec3 vP, vR;${SKY}${WALLS}
 float line(float x, float w, float a) { return (1.0 - smoothstep(w - a, w + a, abs(x))) * min(1.0, w * 2.2 / a); }
 void main() {
   vec3 E = vP - cameraPosition; float dist = length(E); E /= dist;
@@ -39,6 +39,7 @@ void main() {
   { vec4 z = walls(s, d, 0.0, vec3(r.xy, r.z * 1.9 + 0.012), vS.z, vS.w, 2.4); w = vec4(mix(z.rgb, w.rgb, 0.62), mix(z.a, w.a, 0.62)); }
 #endif
   vec3 Rw = F * r.x + R * r.y + Up * r.z, e = mix(skyCol(Rw) * 0.85, w.rgb * 1.75, w.a);
+  if (uRain > 0.0) { vec2 q = Rw.xz / (Rw.y + 0.30); float a = texture2D(uNoise, q * 0.16 + 0.37).g, b = texture2D(uNoise, q * 0.07 + 0.11).g; e += mix(vec3(0.62, 0.12, 0.72), vec3(0.06, 0.46, 0.80), smoothstep(0.42, 0.58, b)) * smoothstep(0.44, 0.72, a) * (1.0 - w.a) * 0.8; }   // 유리 길에 비친 성운
 #ifndef LITE
   for (int k = 0; k < 2; k++) { vec4 g = uGate[k]; if (g.w > 0.0) { float t = (g.x - s) / max(r.x, 0.05); if (t > 0.0 && t < 260.0) { vec2 q = vec2(abs(d + r.y * t), r.z * t) - vec2(0.0, 0.4); float b = max(abs(q.x) - g.y + 1.6, 0.0), h = max(q.y - g.z + 1.6, 0.0), o = abs(max(max(abs(q.x) - g.y, q.y - g.z), length(vec2(b, h)) - 1.6)); e += uGateC[k] * g.w * exp(-o * mix(1.4, 2.6, wet)) * 1.5; } } }
 #endif
@@ -46,13 +47,14 @@ void main() {
   float g0 = 1.0 - clamp(iw, 0.0, 1.0), fr = g0 * g0; fr *= fr; c += min(e, vec3(1.9)) * mix(uRefl, 1.0, fr) * wet; c += lines * (1.0 - 0.6 * fr * wet);
   // 가로등 웅덩이 · 네온 난간이 바닥에 번짐 · 전조등
   if (uPool > 0.0) { float q = (fract(s / uLampGap) - 0.5) * uLampGap, z = ad - HALF * 0.55; c += uLampC * uPool * exp(-(q * q + z * z * 1.4) * 0.022) * (0.16 + 0.5 * uBase + ln * 0.35) * (0.7 + 0.6 * n.r) * (1.0 - vF.w); }
-  float pu = fract(s / 12.0 - uTime * 0.55); pu = 0.7 + 0.9 * pu * pu * pu * (1.0 - smoothstep(0.85, 1.0, pu)); vec2 l = exp(-abs(vec2(HALF + 0.4 + d, HALF + 0.4 - d)) * 0.62), l5 = l * l; l5 *= l5 * l; c += (uEdgeL * l.x + uEdgeR * l.y) * pu * (0.3 + 0.25 * n.r) + (uEdgeL * l5.x + uEdgeR * l5.y) * pu * 0.5;   // l5 = 난간 바로 밑의 좁은 빛 (다섯제곱)
+  float pu = fract(s / 12.0 - uTime * 0.55); pu = 0.7 + 0.9 * pu * pu * pu * (1.0 - smoothstep(0.85, 1.0, pu)); vec2 l = exp(-abs(vec2(HALF + 0.4 + d, HALF + 0.4 - d)) * 0.62), l5 = l * l; l5 *= l5 * l; vec3 eL = uEdgeL, eR = uEdgeR; if (uRain > 0.0) eL = eR = 0.56 + 0.44 * cos(6.28319 * (s * uRain + vec3(0.0, 0.333, 0.667))); c += (eL * l.x + eR * l.y) * pu * (0.3 + 0.25 * n.r) + (eL * l5.x + eR * l5.y) * pu * 0.5;   // l5 = 난간 바로 밑의 좁은 빛 (다섯제곱)
 #ifdef LITE
   { vec4 a = uCar[0];
 #else
   for (int k = 0; k < 2; k++) { vec4 a = uCar[k];
 #endif
     if (a.w > 0.0) { float x = s - a.x; x -= uLen * floor(x / uLen + 0.5); if (x > 0.0 && x < 90.0) { float z = (d - a.y - x * a.z), g = 1.5 + x * 0.15; vec2 hh = vec2(z - 0.7, z + 0.7) / g; c += vec3(0.8, 0.9, 1.0) * a.w * (exp(-hh.x * hh.x * 1.6) + exp(-hh.y * hh.y * 1.6)) * smoothstep(1.5, 9.0, x) * exp(-x * 0.042) * (0.10 + ln * 0.14 + 0.1 * n.r); } } }
+  if (uRain > 0.0) { vec2 v = vec2(s, d) * vec2(3.1, 4.3), i = floor(v), f = (fract(v) - 0.5) / vec2(3.1, 4.3); float h = fract(sin(dot(i, vec2(41.3, 289.1))) * 43758.5453), b = sin(uTime * 2.6 + h * 700.0), z = 0.014 + 0.03 * fract(h * 37.0) + as * 0.25; c += (0.70 + 0.30 * cos(6.28319 * (h * 9.0 + vec3(0.0, 0.333, 0.667)))) * step(0.80, h) * (1.0 - smoothstep(z * 0.3, z, length(f))) * (0.25 + 0.75 * b * b) * (1.0 - smoothstep(0.03, 0.16, as)) * road * 0.8; }   // 유리 길 속의 별가루
   gl_FragColor = vec4(mix(c, vG.rgb, vG.a), 1.0);
 }` });
   }

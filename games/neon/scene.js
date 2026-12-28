@@ -19,7 +19,7 @@
   let ready = false;
   function setup() {
     if (ready) return; ready = true;
-    U.uNoise.value = GX.noiseTex(); U.uWin.value = GX.windowTex(); U.uWin2.value = GX.officeTex(); U.uSign.value = GX.signTex(); S.sharp = [U.uNoise, U.uWin, U.uWin2, U.uSign].map(x => [x.value, x.value.anisotropy]); sharpen();
+    S.blank = GX.texOf(GX.canvas(2, 2), false, 1); U.uArt.value = S.blank; U.uNoise.value = GX.noiseTex(); U.uWin.value = GX.windowTex(); U.uWin2.value = GX.officeTex(); U.uSign.value = GX.signTex(); S.sharp = [U.uNoise, U.uWin, U.uWin2, U.uSign].map(x => [x.value, x.value.anisotropy]); sharpen();
     S.worldMat = GX.worldMat(); S.glowMat = GX.glowMat();
     S.sky = sky(); S.scene.add(S.sky);
     S.add = new GX.Sprites(900, true); S.smoke = new GX.Sprites(260, false); S.add.mesh.renderOrder = 30; S.smoke.mesh.renderOrder = 25; S.scene.add(S.smoke.mesh, S.add.mesh);
@@ -32,19 +32,26 @@
   // ---------- 하늘: 색 번짐 · 별 · 해나 달 · 먼 풍경 띠 ----------
   const PANH = 0.2;
   function sky() {
-    S.skyU = { uPan: u(null), uStars: u(0), uDiscA: u(V3(1, 1, 1)), uDiscB: u(V3(1, 1, 1)), uDisc: u(new THREE.Vector4(0, 0, 0, 0)), uTime: U.uTime, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD, uFog: U.uFog };
+    S.skyU = { uPan: u(null), uStars: u(0), uDiscA: u(V3(1, 1, 1)), uDiscB: u(V3(1, 1, 1)), uDisc: u(new THREE.Vector4(0, 0, 0, 0)), uFace: u(S.blank), uGlobe: u(new THREE.Vector4(0, -1, 0, 0)), uNebA: u(V3(0, 0, 0)), uNebB: u(V3(0, 0, 0)), uRim: u(V3(0, 0, 0)), uNoise: U.uNoise, uTime: U.uTime, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD, uFog: U.uFog };
     return still(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({
       uniforms: S.skyU, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth,
       vertexShader: `varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`,
-      fragmentShader: `varying vec3 vD; uniform sampler2D uPan; uniform float uStars, uTime; uniform vec3 uDiscA, uDiscB; uniform vec4 uDisc;${SKY}
+      fragmentShader: `varying vec3 vD; uniform sampler2D uPan, uFace, uNoise; uniform float uStars, uTime; uniform vec3 uDiscA, uDiscB, uNebA, uNebB, uRim; uniform vec4 uDisc, uGlobe;${SKY}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 void main() {
-  vec3 d = normalize(vD), c = skyCol(d); float az = atan(d.z, d.x) / 6.2831853;
-  if (uStars > 0.0 && d.y > 0.08) { vec2 q = vec2(az * 150.0, d.y * 46.0) * 2.2, i = floor(q); float k = hash(i); if (k > 0.9) { vec2 f = fract(q) - vec2(0.3 + 0.4 * hash(i + 7.0), 0.3 + 0.4 * hash(i + 3.0)); f.x *= 1.0 - d.y * 0.7; c += vec3(0.8, 0.88, 1.0) * uStars * (1.0 - smoothstep(0.0, 0.010, dot(f, f))) * (k - 0.86) * 8.0 * (0.75 + 0.25 * sin(uTime * 2.0 + k * 90.0)) * smoothstep(0.08, 0.3, d.y); } }
+  vec3 d = normalize(vD), c = skyCol(d); float az = atan(d.z, d.x) / 6.2831853, az1 = fract(az); if (fwidth(az1) < fwidth(az)) az = az1;   // 한 바퀴 이음매에 줄이 안 보이게
+  if (uDisc.w > 0.5) {   // 우주 (uGlobe: 큰 행성이 있는 쪽과 그 반각): 은하수와 성운 · 어디에나 별 · 행성 둘레의 푸른 공기와 해돋이
+    float e = acos(clamp(dot(d, uGlobe.xyz), -1.0, 1.0)) - uGlobe.w, a = max(dot(d, uSunD), 0.0); c = mix(uSkyM, c, 0.3); if (e > -0.01) {
+      vec2 q = vec2(az * 2.0, d.y * 0.55); float b = dot(d, vec3(0.36, 0.80, -0.48)), n = texture2D(uNoise, q * vec2(1.0, 0.9) + 0.13).g, m = texture2D(uNoise, q * vec2(3.0, 2.3) + n * 0.5).g, o = texture2D(uNoise, q * vec2(4.0, 3.4) - n * 0.4 + 0.6).g, w = exp(-b * b * 6.0), k = smoothstep(0.36, 0.80, n * 0.62 + m * 0.52) * (0.22 + 0.78 * w) * (1.0 - 0.75 * smoothstep(0.50, 0.66, o));
+      c += mix(uNebA, uNebB, smoothstep(0.40, 0.60, m)) * k * 1.15 + vec3(1.0, 0.42, 0.80) * k * k * w * smoothstep(0.46, 0.66, m) * 0.26;
+      for (int j = 0; j < 2; j++) { vec2 v = vec2(az * 6.2831853 * sqrt(max(1.0 - d.y * d.y, 0.0)), d.y) * (j == 0 ? 105.0 : 40.0) + float(j) * 7.3, i = floor(v); float h = hash(i), t0 = j == 0 ? 0.90 - 0.20 * w : 0.88; if (h > t0) { vec2 f = fract(v) - 0.3 - 0.4 * vec2(hash(i + 7.0), hash(i + 3.0)); float t = 1.0 - smoothstep(0.0, j == 0 ? 0.024 : 0.011, dot(f, f)); c += mix(vec3(0.70, 0.84, 1.0), vec3(1.0, 0.86, 0.72), hash(i + 1.7)) * t * (0.25 + (h - t0) / (1.0 - t0)) * (j == 0 ? 0.55 : 1.0) * (0.7 + 0.3 * sin(uTime * 2.0 + h * 900.0)); } }
+    }
+    e = max(e, 0.0); c += vec3(1.0, 0.80, 0.52) * (pow(a, 1500.0) * 0.9 + pow(a, 160.0) * 0.30); a *= a; a *= a; float a2 = a * a * a; c += uRim * exp(-e * 16.0) * (0.55 + 0.9 * a) + uRim * uRim * exp(-e * 80.0) * 1.4 + vec3(1.0, 0.46, 0.16) * a2 * (exp(-e * 22.0) * 0.55 + exp(-e * 95.0) * 0.9);
+  } else if (uStars > 0.0 && d.y > 0.08) { vec2 q = vec2(az * 150.0, d.y * 46.0) * 2.2, i = floor(q); float k = hash(i); if (k > 0.9) { vec2 f = fract(q) - vec2(0.3 + 0.4 * hash(i + 7.0), 0.3 + 0.4 * hash(i + 3.0)); f.x *= 1.0 - d.y * 0.7; c += vec3(0.8, 0.88, 1.0) * uStars * (1.0 - smoothstep(0.0, 0.010, dot(f, f))) * (k - 0.86) * 8.0 * (0.75 + 0.25 * sin(uTime * 2.0 + k * 90.0)) * smoothstep(0.08, 0.3, d.y); } }
   // 해·달 (uDisc: 크기 cos · 줄무늬 · 번짐)
-  if (uDisc.x > 0.0) { float a = dot(d, uSunD), e = max(fwidth(a), 0.00002), m = smoothstep(uDisc.x - e, uDisc.x + e, a); vec3 up = normalize(vec3(0.0, 1.0, 0.0) - uSunD * uSunD.y); float y = dot(d, up) / sqrt(max(1.0 - uDisc.x * uDisc.x, 1e-5)) * 0.5 + 0.5; if (uDisc.y > 0.0) { float b = fract(y * 9.0), cut = clamp((0.82 - y) * 0.95, 0.0, 0.62), w = max(fwidth(y) * 9.0, 0.02); m *= smoothstep(cut - w, cut + w, b); } c = mix(c, mix(uDiscB, uDiscA, clamp(y, 0.0, 1.0)), m); }
+  if (uDisc.x > 0.0) { float a = dot(d, uSunD), e = max(fwidth(a), 0.00002), m = smoothstep(uDisc.x - e, uDisc.x + e, a); vec3 up = normalize(vec3(0.0, 1.0, 0.0) - uSunD * uSunD.y); float y = dot(d, up) / sqrt(max(1.0 - uDisc.x * uDisc.x, 1e-5)) * 0.5 + 0.5; if (uDisc.y > 0.0) { float b = fract(y * 9.0), cut = clamp((0.82 - y) * 0.95, 0.0, 0.62), w = max(fwidth(y) * 9.0, 0.02); m *= smoothstep(cut - w, cut + w, b); } vec3 k = mix(uDiscB, uDiscA, clamp(y, 0.0, 1.0)); if (uDisc.z > 0.5 && m > 0.0) k *= texture2D(uFace, vec2(dot(d, cross(uSunD, up)) / sqrt(max(1.0 - uDisc.x * uDisc.x, 1e-5)) * 0.5 + 0.5, y)).rgb; c = mix(c, k, m); }
   float h = max(d.y, 0.0) / ${PANH.toFixed(2)}; if (h < 1.0) { vec4 p = texture2D(uPan, vec2(az * 3.0, h)); c = mix(c, p.rgb, p.a); }
-  gl_FragColor = vec4(d.y < 0.0 ? mix(c, uSkyH * 0.3, min(-d.y * 6.0, 1.0)) : c, 1.0);
+  gl_FragColor = vec4(d.y < 0.0 && uDisc.w < 0.5 ? mix(c, uSkyH * 0.3, min(-d.y * 6.0, 1.0)) : c, 1.0);
 }` })));
   }
 
@@ -88,31 +95,34 @@ void main() {
 
   // ---------- 코스 세우기 ----------
   function drop(o) { for (const c of o.children.slice()) { o.remove(c); if (c.geometry) c.geometry.dispose(); if (c.material && c.userData.own) c.material.dispose(); } }
-  function floorMat(f) {   // 땅·바다: 코스마다 floorCol(자리, 눈길, 거리)만 적음
-    return new THREE.ShaderMaterial({ uniforms: Object.assign({ uTime: U.uTime, uNoise: U.uNoise, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD, uFog: U.uFog }, f.uniforms), extensions: { derivatives: true }, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4,
+  function floorMat(f) {   // 땅·바다: 코스마다 floorCol(자리, 눈길, 거리)만 적음. alpha: 반쯤 비치는 물 (물 밑에 거꾸로 세운 것이 비쳐 보임)
+    return new THREE.ShaderMaterial({ transparent: !!f.alpha, depthWrite: !f.alpha, uniforms: Object.assign({ uTime: U.uTime, uNoise: U.uNoise, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD, uFog: U.uFog }, f.uniforms), extensions: { derivatives: true }, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4,
       vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float uTime; uniform sampler2D uNoise; varying vec3 vP;${SKY}\n${f.frag}\nvoid main() { vec3 E = vP - cameraPosition; float d = length(E); E /= d; gl_FragColor = vec4(mix(floorCol(vP, E, d), fogCol(E), fogAmt(d)), 1.0); }` });
+      fragmentShader: `uniform float uTime; uniform sampler2D uNoise; varying vec3 vP;${SKY}\n${f.frag}\nvoid main() { vec3 E = vP - cameraPosition; float d = length(E); E /= d; float k = fogAmt(d), g = 1.0 - abs(E.y); gl_FragColor = vec4(mix(floorCol(vP, E, d), fogCol(E), k), ${f.alpha ? `mix(${f.alpha.toFixed(2)}, 1.0, max(k, g * g * g * g))` : '1.0'}); }` });
   }
-  function roadMat() { const m = ND.road.material(Object.assign({ half: S.tr.W, lite: S.lite }, S.look.road)); if (S.roadMat) S.roadMat.dispose(); S.roadMat = m; for (const c of S.chunks) c.road.material = m; }
-  const sharpen = () => { for (const [t, a] of S.sharp || []) { const v = S.lite ? 1 : a; if (t.anisotropy !== v) { t.anisotropy = v; t.needsUpdate = true; } } };   // 비스듬히 볼 때 여러 번 읽어 또렷하게 하는 것. 낮은 해상도에서는 표가 안 나는데 채우는 시간의 1할
+  const rain = () => S.look.road.rain ? Math.round(S.tr.len / S.look.road.rain) / S.tr.len : 0;   // 무지개 난간: 몇 m마다 색이 한 바퀴 (한 바퀴 돌아도 이어지게)
+  function roadMat() { const m = ND.road.material(Object.assign({ half: S.tr.W, lite: S.lite }, S.look.road, { rain: rain() })); if (S.roadMat) S.roadMat.dispose(); S.roadMat = m; for (const c of S.chunks) c.road.material = m; }
+  const sharpen = () => { for (const [t, a] of (S.sharp || []).concat(U.uArt.value && U.uArt.value !== S.blank ? [[U.uArt.value, 8]] : [])) { const v = S.lite ? 1 : a; if (t.anisotropy !== v) { t.anisotropy = v; t.needsUpdate = true; } } };   // 비스듬히 볼 때 여러 번 읽어 또렷하게 하는 것. 낮은 해상도에서는 표가 안 나는데 채우는 시간의 1할
   S.setLite = on => { if (S.lite === !!on) return; S.lite = !!on; sharpen(); if (S.tr) roadMat(); for (const c of garage) [c.mesh, c.mirror].forEach((m, k) => { m.material.defines = ND.cars.defines(S.lite, k); m.material.needsUpdate = true; }); if (prizeM) { prizeM.material.defines = ND.cars.defines(S.lite); prizeM.material.needsUpdate = true; } };   // 약한 그래픽: 비침 셈과 큰 번짐을 줄임
   function load(index) {
-    setup(); drop(S.root); S.actors = []; S.tiles = []; S.views = []; for (const t of [U.uStrip.value, S.skyU.uPan.value]) if (t) t.dispose();
+    setup(); drop(S.root); S.actors = []; S.tiles = []; S.views = []; for (const t of [U.uStrip.value, U.uArt.value, S.skyU.uPan.value, S.skyU.uFace.value]) if (t && t !== S.blank) t.dispose(); U.uArt.value = S.skyU.uFace.value = S.blank;   // blank: 이 코스에 없는 그림의 빈 자리
+   
     const tr = S.tr = TR.make(index), th = ND.themes[tr.def.theme], L = S.look = th.look, v3 = (uu, a) => uu.value.set(...a); ND.road.lookAhead(tr);
     v3(U.uSkyZ, L.skyZ); v3(U.uSkyM, L.skyM); v3(U.uSkyH, L.skyH); v3(U.uSunC, L.sunC); U.uSunD.value.set(...L.sunD).normalize(); U.uFog.value = L.fog; v3(U.uLampC, L.lamp); U.uLampGap.value = L.lampGap; v3(U.uAmb, L.amb); U.uLen.value = tr.len;
-    S.skyU.uStars.value = L.stars; const D = L.disc; S.skyU.uDisc.value.set(D ? Math.cos(D.size) : 0, D && D.stripes ? 1 : 0, 0, 0); if (D) { v3(S.skyU.uDiscA, D.top); v3(S.skyU.uDiscB, D.bottom); }
+    S.skyU.uStars.value = L.stars; const D = L.disc; S.skyU.uDisc.value.set(D ? Math.cos(D.size) : 0, D && D.stripes ? 1 : 0, D && D.face ? 1 : 0, L.space ? 1 : 0); S.skyU.uGlobe.value.set(...(L.space ? L.space.globe : [0, -1, 0, 0])); if (L.space) { v3(S.skyU.uNebA, L.space.a); v3(S.skyU.uNebB, L.space.b); v3(S.skyU.uRim, L.space.rim); } if (D) { v3(S.skyU.uDiscA, D.top); v3(S.skyU.uDiscB, D.bottom); }
     const pc = GX.canvas(2048, 256), g = pc.getContext('2d'); th.pan(g, 2048, 256, GX.rng(index * 17 + 4)); const pt = new THREE.CanvasTexture(pc); pt.wrapS = THREE.RepeatWrapping; pt.minFilter = pt.magFilter = THREE.LinearFilter; pt.generateMipmaps = false; S.skyU.uPan.value = pt;
+    if (D && D.face) { const c = GX.canvas(256, 256); D.face(c.getContext('2d'), 256); S.skyU.uFace.value = GX.texOf(c, false, 1); } if (th.art) { const [w, h] = th.artSize || [2048, 1024], c = GX.canvas(w, h); th.art(c.getContext('2d'), w, h, GX.rng(index * 31 + 9)); U.uArt.value = GX.texOf(c, false, S.lite ? 1 : 8); }   // 달 얼굴 · 이 코스만의 그림판
     // 구역마다 네모 모음 · 번진 빛 (작은 것 · 큰 것)
-    const n = ND.road.chunks(tr), bags = Array.from({ length: n }, () => new GX.Bag()), glows = Array.from({ length: n }, () => new GX.Glows()), hazes = Array.from({ length: n }, () => new GX.Glows()), strip = GX.Strip(tr.len), side = th.side(tr);
+    const n = ND.road.chunks(tr), bags = Array.from({ length: n }, () => new GX.Bag()), fines = Array.from({ length: n }, () => new GX.Bag()), glows = Array.from({ length: n }, () => new GX.Glows()), hazes = Array.from({ length: n }, () => new GX.Glows()), strip = GX.Strip(tr.len), side = th.side(tr);
     const add = (m, order) => { still(m); m.renderOrder = order; S.root.add(m); return m; }, HE = tr.W + 0.35, on = (f, d, h, ds = 0) => { const a = Math.max(-HE, Math.min(HE, d)), e = d - a, q = e ? 0 : 1; return [f.p[0] + f.r[0] * d + f.u[0] * h * q + f.t[0] * ds, f.p[1] + f.r[1] * a + (q ? f.u[1] : 1) * h + f.t[1] * ds, f.p[2] + f.r[2] * d + f.u[2] * h * q + f.t[2] * ds]; };   // 길 밖(d가 난간 너머)은 기울지 않은 땅
-    const kit = S.kit = { tr, look: L, strip, side, on, r: GX.rng(1000 + index), spot: s => TR.frame(tr, s), bag: s => bags[ND.road.chunkAt(tr, s)], glow: s => glows[ND.road.chunkAt(tr, s)], haze: s => hazes[ND.road.chunkAt(tr, s)], tunnelNear: (s, m) => tr.tunnels.some(t => s > t.a - m && s < t.b + m),
+    const kit = S.kit = { tr, look: L, strip, side, on, r: GX.rng(1000 + index), spot: s => TR.frame(tr, s), bag: s => bags[ND.road.chunkAt(tr, s)], fine: s => fines[ND.road.chunkAt(tr, s)], glow: s => glows[ND.road.chunkAt(tr, s)], haze: s => hazes[ND.road.chunkAt(tr, s)], tunnelNear: (s, m) => tr.tunnels.some(t => s > t.a - m && s < t.b + m),
       tile(g) { const m = still(new THREE.Mesh(g, S.worldMat)); m.frustumCulled = true; S.root.add(m); S.tiles.push(m); },   // 넓은 땅 한 조각
       view(f) { S.views.push(f); },   // 화면마다 그리기 바로 전에 f(차 상태, 화면)
       actor(m, order, tick) { m.userData.own = 1; add(m, order); if (tick) S.actors.push(tick); return m; },   // 스스로 움직이는 것 (tick(시각))
       // 그 자리가 다른 길 위(room 안)인가 · 가까운 앞뒤 60m는 빼고
       clear(x, z, s, room) { const R2 = room * room, me = s / tr.ds, skip = 60 / tr.ds; for (let j = 0; j < tr.n; j += 2) { let a = Math.abs(j - me); a = Math.min(a, tr.n - a); if (a < skip) continue; const dx = tr.P[j * 3] - x, dz = tr.P[j * 3 + 2] - z; if (dx * dx + dz * dz < R2) return false; } return true; } };
     th.build(kit); fixtures(kit, th); U.uStrip.value = strip.done(); S.chunks = []; const roads = ND.road.build(tr, null, side);
-    for (let i = 0; i < n; i++) { const list = [roads[i]], a = bags[i].geo(), b = glows[i].geo(), h = hazes[i].geo(); let haze = null; if (a) list.push(still(new THREE.Mesh(a, S.worldMat))); if (b) { const m = still(new THREE.Mesh(b, S.glowMat)); m.renderOrder = 10; list.push(m); } if (h) { haze = still(new THREE.Mesh(h, S.glowMat)); haze.renderOrder = 10; list.push(haze); } for (const m of list) { m.frustumCulled = true; S.root.add(m); } S.chunks.push({ list, haze, road: roads[i], sphere: roads[i].geometry.boundingSphere }); }
+    for (let i = 0; i < n; i++) { const list = [roads[i]], a = bags[i].geo(), z = fines[i].geo(), b = glows[i].geo(), h = hazes[i].geo(); let haze = null, fine = null; if (a) list.push(still(new THREE.Mesh(a, S.worldMat))); if (z) list.push(fine = still(new THREE.Mesh(z, S.worldMat))); if (b) { const m = still(new THREE.Mesh(b, S.glowMat)); m.renderOrder = 10; list.push(m); } if (h) { haze = still(new THREE.Mesh(h, S.glowMat)); haze.renderOrder = 10; list.push(haze); } for (const m of list) { m.frustumCulled = true; S.root.add(m); } S.chunks.push({ list, haze, fine, road: roads[i], sphere: roads[i].geometry.boundingSphere }); }
     roadMat(); if (th.floor) { const q = 2600, y = th.floor.y, g = new THREE.BufferGeometry(), c = roads[0].geometry.boundingSphere.center; g.setAttribute('position', new THREE.Float32BufferAttribute([c.x - q, y, c.z - q, c.x - q, y, c.z + q, c.x + q, y, c.z + q, c.x + q, y, c.z - q], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const m = new THREE.Mesh(g, floorMat(th.floor)); m.userData.own = 1; add(m, 2); }
     S.wallAt = s => side(Math.floor(TR.mod(s, tr.len) / tr.ds) % tr.n).D; S.trails.clear(); S.sky.renderOrder = 5; return tr;
   }
@@ -121,7 +131,7 @@ void main() {
     const { tr, look: L, on } = kit, H = tr.W + 0.35, tube = GX.tube, pal = [L.road.edgeL, L.road.edgeR];
     for (let i = 0; i < tr.n; i += 2) {
       const s = i * tr.ds, f = kit.spot(s), g = kit.spot(s + 2 * tr.ds), B = kit.bag(s), u0 = s / 12, u1 = (s + 2 * tr.ds) / 12;
-      for (const sd of [-1, 1]) { const c = pal[sd < 0 ? 0 : 1], q = (z, d, h) => on(z, sd * d, h), dk = L.rail || [0.05, 0.048, 0.075], lt = dk.map((v, k) => v + c[k] * 0.16);
+      for (const sd of [-1, 1]) { const c = L.road.rain ? GX.rainbow(s * rain()) : pal[sd < 0 ? 0 : 1], q = (z, d, h) => on(z, sd * d, h), dk = L.rail || [0.05, 0.048, 0.075], lt = dk.map((v, k) => v + c[k] * 0.16);
         B.quad(q(f, H, 0), q(g, H, 0), q(g, H + 0.02, 0.5), q(f, H + 0.02, 0.5), [lt, lt, dk, dk], 1); B.quad(q(f, H, 0.5), q(g, H, 0.5), q(g, H + 0.03, 0.64), q(f, H + 0.03, 0.64), c, 1.4, [u0, 0, u1, 1], 3); B.quad(q(f, H + 0.03, 0.64), q(g, H + 0.03, 0.64), q(g, H + 0.12, 0.78), q(f, H + 0.12, 0.78), dk, 1.5); B.quad(q(f, H + 0.12, 0.78), q(g, H + 0.12, 0.78), q(g, H + 0.42, 0.74), q(f, H + 0.42, 0.74), dk, 1.2); B.quad(q(f, H + 0.42, 0.74), q(g, H + 0.42, 0.74), q(g, H + 0.42, 0), q(f, H + 0.42, 0), dk, 1); }
     }
     // 굽이 바깥쪽 화살표 판: 급할수록 촘촘히, 도는 쪽으로 흐름
@@ -135,7 +145,7 @@ void main() {
     // 부스트 발판: 앞으로 흐르는 화살표 셋
     for (const p of tr.pads) { for (let k = 0; k < 4; k++) { const a = p.s + k * 1.8, f = kit.spot(a), B = kit.bag(p.s), c = [[0.1, 1, 0.9], [0.25, 0.85, 1], [0.45, 0.7, 1], [0.7, 0.6, 1]][k], w = p.w; for (const sd of [-1, 1]) B.quad(on(f, p.d + sd * w, 0.04, 0), on(f, p.d, 0.04, 1.3), on(f, p.d, 0.04, 2.3), on(f, p.d + sd * w, 0.04, 1), c, 1.9, [-k * 0.22, 0, -k * 0.22, 1], 3); } const f = kit.spot(p.s + 3.5); kit.glow(p.s).add(on(f, p.d, 0.4), [0.2, 0.9, 1], 4.4, 0.24, 0.35); }
     // 점프대: 빛나는 테두리의 비탈
-    for (const q of tr.ramps) { const B = kit.bag(q.s), n = 5, y = k => q.h * Math.pow(k / n, 1.25); for (let k = 0; k < n; k++) { const f = kit.spot(q.s + q.l * k / n), g = kit.spot(q.s + q.l * (k + 1) / n); B.quad(on(f, q.a, y(k) + 0.02), on(f, q.b, y(k) + 0.02), on(g, q.b, y(k + 1) + 0.02), on(g, q.a, y(k + 1) + 0.02), [0.09, 0.05, 0.16], 1); for (const d of [q.a, q.b]) { B.quad(on(f, d, 0), on(g, d, 0), on(g, d, y(k + 1) + 0.02), on(f, d, y(k) + 0.02), [0.12, 0.05, 0.2], 1); tube(B, on(f, d, y(k) + 0.05), on(g, d, y(k + 1) + 0.05), 0.2, [1, 0.75, 0.2], 1.5, k / 6); } if (k < 4) for (const sd of [-1, 1]) { const m = (q.a + q.b) / 2, w = (q.b - q.a) * 0.32; const yy = (o) => q.h * Math.pow((k + o) / n, 1.25) + 0.06, ff = o => kit.spot(q.s + q.l * (k + o) / n); B.quad(on(ff(0.1), m + sd * w, yy(0.1)), on(ff(0.55), m, yy(0.55)), on(ff(0.95), m, yy(0.95)), on(ff(0.5), m + sd * w, yy(0.5)), [1, 0.62, 0.15], 1.6, [-k * 0.2, 0, -k * 0.2, 1], 3); } } const g = kit.spot(q.s + q.l); B.quad(on(g, q.a, 0), on(g, q.b, 0), on(g, q.b, q.h), on(g, q.a, q.h), [0.05, 0.03, 0.1], 1); tube(B, on(g, q.a, q.h), on(g, q.b, q.h), 0.22, [1, 0.75, 0.2], 1.8, 0); }
+    for (const q of tr.ramps) { const B = kit.bag(q.s), n = 5, y = k => q.h * Math.pow(k / n, 1.25); for (let k = 0; k < n; k++) { const f = kit.spot(q.s + q.l * k / n), g = kit.spot(q.s + q.l * (k + 1) / n); B.quad(on(f, q.a, y(k) + 0.02), on(f, q.b, y(k) + 0.02), on(g, q.b, y(k + 1) + 0.02), on(g, q.a, y(k + 1) + 0.02), [0.09, 0.05, 0.16], 1); for (const d of [q.a, q.b]) { B.quad(on(f, d, 0), on(g, d, 0), on(g, d, y(k + 1) + 0.02), on(f, d, y(k) + 0.02), [0.12, 0.05, 0.2], 1); tube(B, on(f, d, y(k) + 0.05), on(g, d, y(k + 1) + 0.05), 0.2, [1, 0.75, 0.2], 1.5, k / 6); } const cols = Math.max(1, Math.round((q.b - q.a) / 7)), cw = (q.b - q.a) / cols; if (k < 4) for (let j = 0; j < cols; j++) for (const sd of [-1, 1]) { const m = q.a + (j + 0.5) * cw, w = cw * (cols > 1 ? 0.24 : 0.32); const yy = (o) => q.h * Math.pow((k + o) / n, 1.25) + 0.06, ff = o => kit.spot(q.s + q.l * (k + o) / n); B.quad(on(ff(0.1), m + sd * w, yy(0.1)), on(ff(0.55), m, yy(0.55)), on(ff(0.95), m, yy(0.95)), on(ff(0.5), m + sd * w, yy(0.5)), [1, 0.62, 0.15], 1.6, [-k * 0.2, 0, -k * 0.2, 1], 3); } } const g = kit.spot(q.s + q.l); B.quad(on(g, q.a, 0), on(g, q.b, 0), on(g, q.b, q.h), on(g, q.a, q.h), [0.05, 0.03, 0.1], 1); tube(B, on(g, q.a, q.h), on(g, q.b, q.h), 0.22, [1, 0.75, 0.2], 1.8, 0); }
   }
 
   // ---------- 차 ----------
@@ -198,7 +208,7 @@ void main() {
   const V = new THREE.Vector3();
   function draw(view, target) {
     const r = S.renderer, cam = view.cs.cam, tr = S.tr, cp = cam.position; cam.updateMatrixWorld(); const st = view.car >= 0 ? S.cars[view.car].st : null, s0 = st ? st.s : view.s || 0;
-    for (const c of S.chunks) { const on = V.copy(c.sphere.center).distanceTo(cp) - c.sphere.radius < S.far; for (const m of c.list) m.visible = on; if (c.haze && S.lite) c.haze.visible = false; }
+    for (const c of S.chunks) { const away = V.copy(c.sphere.center).distanceTo(cp) - c.sphere.radius, on = away < S.far; for (const m of c.list) m.visible = on; if (c.fine) c.fine.visible = away < (S.lite ? 90 : 170); if (c.haze && S.lite) c.haze.visible = false; }
     for (const m of S.tiles) { const q = m.geometry.boundingSphere; m.visible = V.copy(q.center).distanceTo(cp) - q.radius < S.far * 1.35; }
     for (const f of S.views) f(st, view);
     // 이 화면 차의 전조등 · 앞에 오는 네온 문

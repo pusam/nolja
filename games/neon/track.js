@@ -6,7 +6,7 @@
  *  → 3m마다 자리 · 앞 · 오른쪽 · 위 방향을 미리 계산해 두고, 달리는 자리는 길을 따라 잰 값으로 씀
  *      s 출발선부터 앞으로 (m) · d 길 가운데에서 오른쪽으로 (m) · h 길 위로 (m)
  *
- *  - TRACKS          코스 목록
+ *  - TRACKS          코스 목록 (half 길 너비의 반 · bank 굽이에서 기우는 정도 · hard '어려움'의 컴퓨터 차 실력에 곱함: 굽이가 완만해서 실수가 잘 안 나는 코스)
  *  - make(번호)      코스 하나 → { n, len, ds, P T R U(자리·앞·오른쪽·위), k(굽이 1/m, 오른쪽 굽이 +), slope, line(잘 달리는 줄) … }
  *  - frame(tr, s, o) s 자리의 길 { p, t, r, u, k, slope } (사이는 이어서)
  *  - lift(tr, s, d)  그 자리의 점프대 높이 (없으면 0)
@@ -29,6 +29,12 @@
     { id: 'aurora', name: '오로라 고개', en: 'AURORA PASS', hint: '눈 덮인 산길 · 꼬부랑 고개와 얼음 굴', theme: 'aurora', song: 'frost', amb: 'snow', half: 8.5, start: [0, 0, 0],
       segs: [S(340, 0, { free: 1, pads: [[130, 0], [260, 4]], gates: [190] }), R(-72, 70, 3), S(70, 6, { gates: [35] }), R(64, 61, 10), S(45, 13), R(-152, 41, 19), S(160, 27, { pads: [[50, -4]], gates: [100] }), R(166, 41, 34), S(170, 41, { pads: [[60, 4]], gates: [120] }), R(-126, 44, 46), S(165, 50, { tunnel: 1, pads: [[80, 0]] }), R(-82, 87, 50),
         S(115, 48, { ramp: [50, 18, 2.0, -4.4, 4.4], pads: [[14, 0]] }), R(32, 71, 44), S(75, 40, { gates: [40] }), R(-93, 60, 34), S(267, 20, { free: 1, pads: [[70, -4], [190, 4]], gates: [130] }), R(64, 55, 15), S(90, 9, { pads: [[30, 4]] }), R(-66, 65, 4, { gates: [40] }), S(45, 1.5), R(-95, 72, 0)] },
+    { id: 'hanok', name: '달빛 한옥마을', en: 'MOONLIT VILLAGE', hint: '벚꽃 지는 봄밤 · 기와지붕 골목과 달 뜬 연못', theme: 'hanok', song: 'hanok', amb: 'night', half: 8.5, hard: 0.985, start: [0, 0, 2],
+      segs: [S(516, 2.9, { pads: [[110, 0], [250, 4]], gates: [170], free: 1 }), R(77, 62, 3), S(105, 4.2), R(-64, 66, 5), S(124, 7, { gates: [30] }), R(66, 54, 8), S(122, 8.6, { pads: [[20, 0]] }), R(78, 50, 9), S(107, 8.4, { gates: [54] }), R(-58, 58, 8), S(77, 7), R(83, 48, 6), S(145, 4.6, { gates: [60], pads: [[20, -4]], free: 1 }), R(79, 46, 4), S(107, 4), R(-91, 56, 4), S(98, 5.2, { gates: [40] }), R(68, 58, 6), S(135, 6, { ramp: [44, 18, 2, -4.4, 4.4], pads: [[14, 0]] }), R(-42, 60, 6), S(108, 4.7), R(70, 52, 4), S(149, 2.8, { gates: [60], pads: [[20, 4]] }), R(92, 62, 2)] },
+    { id: 'lava', name: '불꽃 협곡', en: 'EMBER CANYON', hint: '불 뿜는 화산 · 급한 굽이와 수정 동굴', theme: 'lava', song: 'ember', amb: 'lava', half: 8.5, start: [0, 0, 6],
+      segs: [S(522, 8.6, { pads: [[100, 0], [240, 4]], gates: [170], free: 1 }), R(-85, 58, 9), S(74, 11.5), R(70, 62, 14), S(178, 17.8, { gates: [90], pads: [[40, -4]] }), R(-70, 46, 19), S(91, 21.9, { pads: [[30, 0]] }), R(-124, 44, 25), S(97, 27.8), R(87, 50, 30), S(166, 33.4, { tunnel: 1, pads: [[70, 0]] }), R(-101, 46, 35), S(177, 33.5, { ramp: [60, 18, 2.1, -4.4, 4.4], gates: [24] }), R(66, 56, 33), S(146, 29.5, { pads: [[50, 4]] }), R(-69, 54, 28), S(165, 23, { gates: [80] }), R(-73, 52, 21), S(97, 16, { pads: [[24, -4]], free: 1 }), R(71, 48, 13), S(56, 10.7), R(-133, 50, 6)] },
+    { id: 'orbit', name: '별빛 궤도', en: 'STAR ORBIT', hint: '우주를 가로지르는 유리 길 · 위아래로 엇갈리는 여덟 자', theme: 'orbit', song: 'orbit', amb: 'space', half: 9, hard: 0.975, start: [0, 0, 2], bank: 0.34,
+      segs: [S(583, 2.9, { pads: [[120, 0], [300, -4]], gates: [200], free: 1 }), R(21, 130, 3), S(150, 5, { gates: [60] }), R(-42, 105, 6), S(99, 8), R(95, 60, 10), S(120, 12.8, { pads: [[40, 0]] }), R(81, 64, 15), S(149, 18.4, { gates: [70] }), R(88, 76, 21), S(570, 26.4, { ramp: [110, 20, 2.4, -9, 9], pads: [[60, 0], [330, -4], [330, 4]], gates: [260, 450], free: 1 }), R(-41, 84, 27), S(161, 23.8, { pads: [[50, 4]] }), R(-74, 72, 22), S(125, 17.3, { gates: [60] }), R(58, 62, 15), S(109, 11.7, { pads: [[30, 0]] }), R(-90, 58, 9), S(60, 6.5), R(-96, 66, 2)] },
   ];
 
   const blur = (v, r, times = 1) => { let a = v; const n = v.length; for (let q = 0; q < times; q++) { const b = new Float64Array(n); let t = 0; for (let j = -r; j <= r; j++) t += a[mod(j, n)]; for (let i = 0; i < n; i++) { b[i] = t / (2 * r + 1); t += a[(i + r + 1) % n] - a[mod(i - r, n)]; } a = b; } return a; };
@@ -68,12 +74,12 @@
     for (let i = 0; i < n; i++) { P[i * 3] = def.start[0] + at(g.X, i) - ex * i / n; P[i * 3 + 1] = at(g.Y, i, true); P[i * 3 + 2] = def.start[1] + at(g.Z, i) - ez * i / n; }
     for (let i = 0; i < n; i++) { const a = ((i + n - 1) % n) * 3, b = ((i + 1) % n) * 3, dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], l = Math.hypot(dx, dy, dz); T[i * 3] = dx / l; T[i * 3 + 1] = dy / l; T[i * 3 + 2] = dz / l; slope[i] = dy / Math.hypot(dx, dz); }
     for (let i = 0; i < n; i++) { const a = ((i + n - 1) % n) * 3, b = ((i + 1) % n) * 3; let q = Math.atan2(T[b + 2], T[b]) - Math.atan2(T[a + 2], T[a]); q -= Math.round(q / (2 * Math.PI)) * 2 * Math.PI; k[i] = q / (2 * ds); }
-    const kk = Float32Array.from(k), bank = blur(k.map(v => clamp(v * 9, -0.16, 0.16)), 6, 2);
+    const kk = Float32Array.from(k), lean = def.bank || 0.16, bank = blur(k.map(v => clamp(v * 9 * lean / 0.16, -lean, lean)), 6, 2);
     for (let i = 0; i < n; i++) {   // 굽이에서는 바깥쪽이 올라감
       const tx = T[i * 3], ty = T[i * 3 + 1], tz = T[i * 3 + 2], h = Math.hypot(tx, tz), rx = -tz / h, rz = tx / h, ux = -tx * ty / h, uy = h, uz = -tz * ty / h, c = Math.cos(bank[i]), s = Math.sin(bank[i]);
       Rt[i * 3] = rx * c - ux * s; Rt[i * 3 + 1] = -uy * s; Rt[i * 3 + 2] = rz * c - uz * s; U[i * 3] = ux * c + rx * s; U[i * 3 + 1] = uy * c; U[i * 3 + 2] = uz * c + rz * s;
     }
-    const { line, bend } = raceLine(kk, ds, def.half), tr = { index, def, n, len, ds, P, T, R: Rt, U, k: kk, slope, bank, line, bend, W: def.half, err: g.err, ramps: [], pads: [], gates: [], tunnels: [] };
+    const { line, bend } = raceLine(kk, ds, def.half), tr = { index, def, lens: g.lens, n, len, ds, P, T, R: Rt, U, k: kk, slope, bank, line, bend, W: def.half, err: g.err, ramps: [], pads: [], gates: [], tunnels: [] };
     def.segs.forEach((q, j) => { const a = g.at[j]; if (q.ramp) { const [s, l, h, x, y] = q.ramp; tr.ramps.push({ s: a + s, l, h, a: x, b: y }); } for (const [s, d] of q.pads || []) tr.pads.push({ s: a + s, d, w: 1.9, l: 7 }); for (const s of q.gates || []) tr.gates.push(a + s); if (q.tunnel) tr.tunnels.push({ a: a + 6, b: g.at[j + 1] - 6 }); });
     tr.inTunnel = s => { const q = mod(s, len); for (const t of tr.tunnels) if (q >= t.a && q <= t.b) return 1; return 0; };
     return tr;

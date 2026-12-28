@@ -69,7 +69,6 @@ html.far[data-wait]::after { font-size: 44px; }
   html:not(.far) .lobby .level-options .row { padding: 0; }
   html:not(.far) .lobby .win-group { margin-top: 10px; padding-top: 10px; }
   html:not(.far) .lobby .win-options button { min-height: 44px; }
-  html:not(.far) .lobby .neon-courses button { min-height: 84px; padding: 7px 5px 6px; }
   html:not(.far) .lobby .start-area { padding-top: 10px; }
 }
 @media (min-width: 2500px) and (min-height: 1300px) {   /* 4K TV를 배율 없이 쓸 때 */

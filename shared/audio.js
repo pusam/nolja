@@ -75,6 +75,10 @@
       return o;
     },
 
+    pluck(t, f, d, g, out) {   // 줄 뜯는 소리 (가야금): 튕기는 순간만 살짝 높고 배음은 금방 사라짐
+      this.tone(t, f, f, d, g, 'triangle', out, 0.002); this.tone(t, f * 1.02, f, Math.min(0.09, d), g * 0.5, 'sawtooth', this.warm(out, 1), 0.001); this.tone(t, f * 2.003, f * 2.003, d * 0.45, g * 0.28, 'sine', out, 0.002); this.tone(t, f * 3.01, f * 3.01, 0.08, g * 0.14, 'sine', out, 0.001);
+    },
+
     // ---------- 효과음 ----------
     // 라켓에 맞는 소리: 줄이 튕기는 "퐁" + 공 울림 + 세기만큼 낮은 울림. 나이스면 맑게 "깡", 반대로 치면 둔하게 "퍽"
     // 탑스핀은 맞기 직전 줄이 공을 쓸어 올리는 "슥", 슬라이스는 깎는 "턱"
@@ -322,7 +326,7 @@
     tempo(rate) { if (this.mus) this.mus.rate = clamp(+rate || 1, 0.5, 2); },   // 마지막 바퀴처럼 곡을 빠르게
     pump() {   // 앞으로 0.15초 안에 울릴 16분음표들을 미리 예약 (타이머가 늦어도 박자는 정확)
       const m = this.mus; if (!m || !this.live()) return;
-      const sixteenth = 60 / m.song.bpm / 4 / m.rate, len = m.song.chords.length * 16;
+      const div = m.song.div || 4, sixteenth = 60 / m.song.bpm / div / m.rate, len = m.song.chords.length * 4 * div;   // div: 한 박을 몇으로 나누나 (4 = 16분음표 · 3 = 우리 장단처럼 셋씩)
       if (m.next < this.ctx.currentTime - 0.05) m.next = this.ctx.currentTime + 0.05;   // 타이머가 오래 멈췄으면 밀린 음은 건너뜀
       while (m.next < this.ctx.currentTime + 0.15) { this.beat(m.step, m.next, m.out, m.song, m.rate); m.next += sixteenth; m.step = (m.step + 1) % len; }
     },
@@ -331,7 +335,7 @@
       const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lead ? 3400 : 1150; f.Q.value = 0.8; f.connect(out); return out[k] = f;
     },
     beat(step, t, out, song = SONGS.menu, rate = 1) {
-      const bar = step >> 4, s = step & 15, chord = song.chords[bar], q = 60 / song.bpm / rate;
+      const div = song.div || 4, bar = Math.floor(step / (div * 4)), s = step % (div * 4), chord = song.chords[bar], q = 60 / song.bpm / rate;
       if (song.style === 'drive') {
         if (s % 2 === 0) this.tone(t, mtof(chord.bass - (s % 4 ? 0 : 12)), mtof(chord.bass - (s % 4 ? 0 : 12)), q * 0.42, 0.2, 'triangle', out, 0.006);   // 둥둥 달리는 베이스
         if (s % 4 === 2) for (const n of chord.keys) this.tone(t, mtof(n), mtof(n), 0.11, 0.04, 'square', out);                                            // 엇박 코드 "짠"
@@ -416,7 +420,7 @@
         if (s === 4 || s === 12) this.noise(t, 0.12, 2600, 0.9, 0.04, out);
         if (s % 2 === 1) this.noise(t, 0.03, 9000, 1, 0.012, out, 'highpass');
       } else if (song.style === 'retro') {   // 네온 드리프트 (신스웨이브): 16분음표로 달리는 베이스 · 킥이 빠질 때 부풀어 오르는 화음 · 반짝이는 아르페지오 · 넓게 터지는 스네어 "팡"
-        const v = song.v, warm = this.warm(out);
+        const v = song.v, warm = this.warm(out); if (v.pad && s === 0) for (const n of chord.keys) for (const k of [0.996, 1.005]) this.tone(t, mtof(n) * k, mtof(n) * k, q * 4.1, v.pad, 'sawtooth', warm, 0.5);
         if (!v.calm || s % 2 === 0) { const n = chord.bass - 12 + (s % 4 === 2 || s === 15 ? 12 : 0), g = s % 4 ? 1 : 0.6; this.tone(t, mtof(n), mtof(n), q * (v.calm ? 0.42 : 0.23), 0.2 * g, 'sawtooth', warm, 0.005); }
         if (s % 4 === 1) for (const n of chord.keys) this.tone(t, mtof(n), mtof(n), q * 0.78, 0.045, 'sawtooth', warm, q * 0.4);
         if (!v.calm || s % 2 === 0) { const n = chord.keys[[0, 1, 2, 1, 2, 0, 1, 2][(v.calm ? s >> 1 : s) & 7]] + v.up + (s >= 12 ? 12 : 0); this.tone(t, mtof(n), mtof(n), 0.13, v.arp, v.wave, out, 0.002); }
@@ -424,6 +428,26 @@
         if (s === 4 || s === 12) { const g = v.calm ? 0.55 : 1; this.noise(t, 0.16, 1900, 0.6, 0.085 * g, out); this.noise(t + 0.02, 0.34, 3000, 0.5, 0.026 * g, out); this.tone(t, 215, 150, 0.1, 0.07 * g, 'triangle', out); }
         if (s % 4 === 2) this.noise(t, 0.08, 9000, 0.8, v.calm ? 0.01 : 0.024, out, 'highpass'); else if (s % 2 === 1 && !v.calm) this.noise(t, 0.02, 10000, 1, 0.013, out, 'highpass');
         if (bar === 7 && s >= 12 && !v.calm) this.noise(t, 0.09, 1500 + 250 * (s - 12), 0.8, 0.05, out);   // 여덟 마디 끝: 다시 처음으로 "두구두구"
+      } else if (song.style === 'gugak') {   // 달빛 한옥마을 (열두 칸 자진모리장단): 장구 "덩 · · 덩 · · 덩 · 덕 쿵 덕 ·" · 뜀뛰는 베이스 · 가야금으로 굴리는 화음 · 꽹과리 "챙"
+        const warm = this.warm(out);
+        if (s % 3 !== 1) { const n = chord.bass - 12 + (s % 3 ? 12 : 0), g = s % 3 ? 0.10 : 0.17; this.tone(t, mtof(n), mtof(n), q * (s % 3 ? 0.24 : 0.5), g, 'triangle', out, 0.004); this.tone(t, mtof(n), mtof(n), q * 0.24, g * 0.6, 'sawtooth', warm, 0.004); }
+        if (s === 0) for (const n of chord.keys) this.tone(t, mtof(n), mtof(n), q * 3.9, 0.024, 'sawtooth', warm, 0.25);
+        if (s % 3 !== 1) { const n = chord.keys[[0, 0, 1, 2, 2, 1, 2, 1, 0, 1, 1, 2][s]] + 12 + (s === 6 || s === 11 ? 12 : 0); this.pluck(t, mtof(n), 0.26, 0.030, out); }
+        if (s % 3 === 0) { this.tone(t, 150, 46, 0.16, 0.21, 'sine', out); this.tone(t, 128, 92, 0.2, s ? 0.09 : 0.14, 'triangle', out); }   // 쿵
+        if (s === 0 || s === 3 || s === 6 || s === 8 || s === 10) { const g = s === 8 || s === 10 ? 1 : 0.6; this.noise(t, 0.045, 2500, 1.8, 0.075 * g, out); this.tone(t, 560, 400, 0.05, 0.045 * g, 'triangle', out); }   // 덕
+        if (s === 6 && bar % 2) this.noise(t, 0.14, 2000, 0.7, 0.05, out);
+        this.noise(t, 0.025, 8800, 1, s % 3 === 2 ? 0.022 : 0.009, out, 'highpass');
+        if (s === 0 && bar % 4 === 0 || bar === 7 && s >= 9) for (const [f, g] of [[1174, 0.012], [1763, 0.010], [2637, 0.007], [3520, 0.004]]) this.tone(t, f, f * 0.995, s ? 0.12 : 0.55, g, 'sine', out, 0.002);
+      } else if (song.style === 'forge') {   // 불꽃 협곡: 말 달리는 베이스 "두구둥" · 큰북 · 짧게 끊는 두꺼운 화음 · 쇠 두드리는 소리 "캉"
+        const warm = this.warm(out);
+        if (s % 4 !== 1) { const n = chord.bass - 12 + (s === 14 ? 12 : 0), g = s % 4 ? 0.15 : 0.20; this.tone(t, mtof(n), mtof(n), q * (s % 4 ? 0.22 : 0.4), g, 'sawtooth', warm, 0.004); this.tone(t, mtof(n), mtof(n), q * 0.24, g * 0.55, 'triangle', out, 0.004); }
+        if (s === 0 || s === 6 || s === 10) for (const n of [chord.bass, chord.bass + 7, chord.bass + 12]) this.tone(t, mtof(n), mtof(n), q * (s ? 0.42 : 0.9), 0.052, 'sawtooth', warm, 0.006);
+        if (s % 4 === 2) for (const n of chord.keys) this.tone(t, mtof(n + 12), mtof(n + 12), 0.10, 0.016, 'square', warm, 0.003);
+        if (s === 0 || s === 8 || s === 11) this.tone(t, 150, 42, 0.17, 0.25, 'sine', out);
+        if (s === 3 || s === 6 || s === 14 || bar % 4 === 3 && s > 11) this.tone(t, 118 + (s & 3) * 9, 62, 0.24, 0.17, 'sine', out);   // 큰북 "둥"
+        if (s === 4 || s === 12) { this.noise(t, 0.15, 1700, 0.6, 0.085, out); this.noise(t + 0.015, 0.3, 2800, 0.5, 0.024, out); this.tone(t, 200, 140, 0.1, 0.07, 'triangle', out); }
+        if (s === 10 && bar % 2) for (const [f, g] of [[1480, 0.016], [2217, 0.011], [3322, 0.006]]) this.tone(t, f, f, 0.2, g, 'sine', out, 0.001);
+        this.noise(t, 0.022, 9500, 1, s % 4 === 2 ? 0.026 : 0.011, out, 'highpass');
       } else if (song.style === 'ballpark') {   // 별밤 야구: 걷는 베이스 · 엇박 오르간 "짠" · 손뼉 · 살짝 절뚝이는 박자(스윙). calm: 손가락 튕기기와 포근하게 깔리는 화음
         t += s % 4 === 2 ? q * 0.1 : s % 2 ? q * 0.06 : 0; const calm = song.v.calm, warm = this.warm(out);
         if (s % 4 === 0 && (!calm || s % 8 === 0) || s === 14) { const n = s === 14 ? song.chords[(bar + 1) % song.chords.length].walk[0] - 1 : chord.walk[s >> 2]; this.tone(t, mtof(n), mtof(n), q * (s === 14 ? 0.35 : calm ? 1.5 : 0.8), s === 14 ? 0.12 : 0.2, 'triangle', out, 0.006); this.tone(t, mtof(n), mtof(n), q * 0.3, 0.05, 'sawtooth', warm, 0.004); }   // 마디 끝(14)엔 다음 으뜸음으로 반음 아래에서 미끄러짐
@@ -520,9 +544,17 @@
           this.tone(t, f * 4.01, f * 4.01, 0.12, 0.01, 'sine', out, 0.002);
         } else if (song.style === 'retro') {   // 살짝 어긋난 톱니파 둘(또는 유리 종) + 점8분음표 뒤에 따라오는 메아리
           const d = Math.min(0.7, len * q / 4 + 0.1), v = song.v, warm = this.warm(out, 1);
-          if (v.lead === 'bell') { this.tone(t, f, f, d + 0.2, 0.075, 'sine', out, 0.003); this.tone(t, f * 2, f * 2, d * 0.7, 0.022, 'sine', out, 0.003); this.tone(t, f * 3.01, f * 3.01, 0.14, 0.012, 'sine', out, 0.002); }
+          if (v.lead === 'glass') { const e = Math.min(1.3, len * q / 4 + 0.4); this.tone(t, f * 0.992, f, e, 0.066, 'triangle', out, 0.03); this.tone(t, f * 1.004, f * 1.004, e, 0.034, 'sine', out, 0.05); this.tone(t, f * 2, f * 2, e * 0.6, 0.016, 'sine', out, 0.01); this.tone(t + q * 1.5, f, f, d * 0.8, 0.012, 'sine', out, 0.02); }
+          else if (v.lead === 'bell') { this.tone(t, f, f, d + 0.2, 0.075, 'sine', out, 0.003); this.tone(t, f * 2, f * 2, d * 0.7, 0.022, 'sine', out, 0.003); this.tone(t, f * 3.01, f * 3.01, 0.14, 0.012, 'sine', out, 0.002); }
           else { this.tone(t, f, f, d, 0.05, 'sawtooth', warm, 0.012); this.tone(t, f * 1.007, f * 1.007, d, 0.042, 'sawtooth', warm, 0.012); this.tone(t, f / 2, f / 2, d, 0.03, 'square', warm, 0.012); }
           this.tone(t + q * 0.75, f, f, d * 0.8, 0.02, v.lead === 'bell' ? 'sine' : 'triangle', out, 0.01);
+        } else if (song.style === 'gugak') {   // 가야금 가락을 대금이 따라 붊. 긴 음은 줄을 흔들어(농현) 끝까지 살아 있게
+          const u = q / 3, d = Math.min(0.75, len * u + 0.16); this.pluck(t, f, d, 0.085, out); this.tone(t + 0.012, f * 0.985, f, Math.min(1.1, len * u + 0.05), 0.034, 'sine', out, 0.05); this.tone(t + u * 2, f, f, d * 0.7, 0.014, 'sine', out, 0.01);
+          for (let k = 3; k < len; k++) this.tone(t + k * u, f * (k % 2 ? 1.016 : 0.990), f, u * 1.15, 0.026, 'triangle', out, 0.02);
+        } else if (song.style === 'forge') {   // 뿔나팔처럼 굵은 톱니파 셋 + 한 옥타브 아래
+          const d = Math.min(0.6, len * q / 4 + 0.07), warm = this.warm(out, 1);
+          for (const k of [0.995, 1, 1.006]) this.tone(t, f * k * 0.98, f * k, d, 0.034, 'sawtooth', warm, 0.012);
+          this.tone(t, f / 2, f / 2, d, 0.045, 'square', warm, 0.012); this.tone(t, f, f, d, 0.030, 'sine', out, 0.01); this.tone(t + q * 0.75, f, f, d * 0.7, 0.014, 'triangle', out, 0.01);
         } else if (song.style === 'disco') {   // 전자 피아노: 톡 치고 울리는 사인 + 맑은 배음
           const d = Math.min(0.45, len * q / 4 + 0.1);
           this.tone(t, f, f, d, 0.08, 'sine', out, 0.003);
@@ -1321,6 +1353,48 @@
     [[0, 81, 2], [2, 84, 2], [4, 88, 4], [8, 86, 2], [10, 84, 2], [12, 81, 4]],
     [[0, 83, 4], [4, 87, 4], [8, 90, 4], [12, 87, 2], [14, 83, 2]],
   ];
+  const HANOK_CHORDS = [   // Am-G-C-Em-Am-F-Dm-Em (한 마디 = 셋씩 네 박, 열두 칸)
+    { bass: 45, keys: [57, 60, 64] }, { bass: 43, keys: [55, 59, 62] }, { bass: 48, keys: [55, 60, 64] }, { bass: 40, keys: [55, 59, 64] },
+    { bass: 45, keys: [57, 60, 64] }, { bass: 41, keys: [57, 60, 65] }, { bass: 50, keys: [57, 62, 65] }, { bass: 40, keys: [55, 59, 64] },
+  ];
+  const HANOK_MELODY = [   // 라·도·레·미·솔 다섯 음만으로
+    [[0, 81, 3], [3, 79, 1], [4, 81, 2], [6, 76, 3], [9, 79, 2], [11, 76, 1]],
+    [[0, 74, 5], [5, 72, 1], [6, 74, 2], [8, 76, 1], [9, 74, 3]],
+    [[0, 72, 2], [2, 74, 1], [3, 76, 3], [6, 79, 3], [9, 76, 2], [11, 74, 1]],
+    [[0, 76, 8], [9, 74, 1], [10, 76, 1], [11, 79, 1]],
+    [[0, 81, 3], [3, 84, 3], [6, 86, 2], [8, 84, 1], [9, 81, 3]],
+    [[0, 84, 2], [2, 81, 1], [3, 79, 3], [6, 81, 3], [9, 76, 2], [11, 74, 1]],
+    [[0, 74, 3], [3, 76, 2], [5, 74, 1], [6, 72, 2], [8, 69, 1], [9, 72, 2], [11, 74, 1]],
+    [[0, 76, 6], [6, 74, 1], [7, 76, 1], [8, 79, 1], [9, 76, 3]],
+  ];
+  const EMBER_CHORDS = [   // Dm-B♭-Gm-A-Dm-F-Gm-A
+    { bass: 50, keys: [57, 62, 65] }, { bass: 46, keys: [58, 62, 65] }, { bass: 43, keys: [58, 62, 67] }, { bass: 45, keys: [57, 61, 64] },
+    { bass: 50, keys: [57, 62, 65] }, { bass: 41, keys: [57, 60, 65] }, { bass: 43, keys: [58, 62, 67] }, { bass: 45, keys: [57, 61, 64] },
+  ];
+  const EMBER_MELODY = [
+    [[0, 74, 2], [2, 77, 2], [4, 81, 3], [7, 79, 1], [8, 77, 2], [10, 76, 2], [12, 77, 2], [14, 81, 2]],
+    [[0, 82, 4], [4, 81, 2], [6, 79, 2], [8, 77, 4], [12, 74, 4]],
+    [[0, 79, 2], [2, 82, 2], [4, 86, 3], [7, 84, 1], [8, 82, 2], [10, 81, 2], [12, 79, 2], [14, 82, 2]],
+    [[0, 81, 6], [6, 79, 1], [7, 77, 1], [8, 76, 4], [12, 73, 2], [14, 81, 2]],
+    [[0, 86, 3], [3, 81, 3], [6, 86, 2], [8, 89, 2], [10, 88, 2], [12, 86, 2], [14, 84, 2]],
+    [[0, 84, 4], [4, 81, 2], [6, 84, 2], [8, 81, 4], [12, 77, 4]],
+    [[0, 82, 2], [2, 81, 2], [4, 79, 2], [6, 82, 2], [8, 86, 3], [11, 82, 3], [14, 79, 2]],
+    [[0, 81, 3], [3, 85, 3], [6, 88, 2], [8, 85, 4], [12, 81, 2], [14, 76, 2]],
+  ];
+  const ORBIT_CHORDS = [   // D-E-C♯m-F♯m-D-E-A-C♯7 (둥실 떠오르는 화음)
+    { bass: 50, keys: [57, 61, 66] }, { bass: 40, keys: [56, 59, 64] }, { bass: 49, keys: [56, 61, 64] }, { bass: 42, keys: [57, 61, 66] },
+    { bass: 50, keys: [57, 62, 66] }, { bass: 40, keys: [56, 59, 64] }, { bass: 45, keys: [57, 61, 64] }, { bass: 49, keys: [56, 59, 65] },
+  ];
+  const ORBIT_MELODY = [
+    [[0, 85, 6], [6, 83, 2], [8, 81, 4], [12, 78, 4]],
+    [[0, 80, 4], [4, 83, 4], [8, 88, 6], [14, 85, 2]],
+    [[0, 83, 6], [6, 80, 2], [8, 76, 4], [12, 80, 4]],
+    [[0, 81, 10], [12, 83, 2], [14, 85, 2]],
+    [[0, 90, 6], [6, 88, 2], [8, 85, 4], [12, 81, 4]],
+    [[0, 83, 3], [3, 85, 3], [6, 88, 4], [10, 85, 2], [12, 83, 4]],
+    [[0, 85, 6], [6, 81, 2], [8, 76, 4], [12, 81, 4]],
+    [[0, 80, 4], [4, 83, 4], [8, 85, 4], [12, 89, 4]],
+  ];
   const GARAGE_CHORDS = [   // Am7-Em7-F-G-Am7-Em7-Dm7-E (차고에서 고를 때: 느긋하게)
     { bass: 45, keys: [60, 64, 67] }, { bass: 40, keys: [59, 62, 67] }, { bass: 41, keys: [57, 60, 64] }, { bass: 43, keys: [59, 62, 67] },
     { bass: 45, keys: [60, 64, 67] }, { bass: 40, keys: [59, 62, 67] }, { bass: 50, keys: [57, 60, 65] }, { bass: 40, keys: [56, 59, 62] },
@@ -1383,6 +1457,9 @@
     neon: { bpm: 134, db: 5.6, style: 'retro', chords: NEON_CHORDS, melody: NEON_MELODY, v: { arp: 0.02, up: 12, wave: 'square', lead: 'saw' } },
     sunset: { bpm: 122, db: 6.4, style: 'retro', chords: SUNSET_CHORDS, melody: SUNSET_MELODY, v: { arp: 0.022, up: 12, wave: 'triangle', lead: 'saw' } },
     frost: { bpm: 140, db: 2.6, style: 'retro', chords: FROST_CHORDS, melody: FROST_MELODY, v: { arp: 0.02, up: 24, wave: 'sine', lead: 'bell' } },
+    hanok: { bpm: 122, db: 5.2, div: 3, style: 'gugak', chords: HANOK_CHORDS, melody: HANOK_MELODY },
+    ember: { bpm: 150, db: 5.6, style: 'forge', chords: EMBER_CHORDS, melody: EMBER_MELODY },
+    orbit: { bpm: 130, db: 4, style: 'retro', chords: ORBIT_CHORDS, melody: ORBIT_MELODY, v: { arp: 0.017, up: 24, wave: 'triangle', lead: 'glass', pad: 0.017 } },
     garage: { bpm: 104, db: 8, style: 'retro', chords: GARAGE_CHORDS, melody: GARAGE_MELODY, v: { arp: 0.022, up: 12, wave: 'triangle', lead: 'saw', calm: true } },
     baseball: { bpm: 128, db: 5, style: 'ballpark', chords: BASEBALL_CHORDS, melody: BASEBALL_MELODY, v: {} },
     starlight: { bpm: 96, db: 4.5, style: 'ballpark', chords: STARLIGHT_CHORDS, melody: STARLIGHT_MELODY, v: { calm: true } },
