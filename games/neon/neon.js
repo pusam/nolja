@@ -417,6 +417,7 @@ function toMenu() {
   setDemoPaused(false); game.demo = true; game.paused = false; selStartAt = 0; cup.on = false; near = null; hideOverlays('pause', 'result', 'select'); $('menu').classList.remove('hidden'); HUD.show(false); switchCourse(homeCourse()); setupRace(true); game.state = 'race'; game.goT = clock; snd.tempo = 1; A.tempo(1); motorsOff(); syncMenu();
 }
 function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
+  if (game.state === 'finish') { showResult(); return; }   // 다 들어온 뒤에는 멈추는 대신 바로 결과로 (멈췄다가 나가면 승패와 컵 점수가 안 남으니까)
   if (game.paused || !racingNow()) return; pausedAt = realNow(); pauseHold = why === 'lost' ? 2 : 1; game.paused = true; $('pause').classList.remove('hidden'); motorsOff(); renderPauseKeys(); $('pauseInfo').textContent = gfxInfoText(); renderHelp();
   $('pauseSub').textContent = cup.on ? `${CUPS[cup.no].name} ${cup.race + 1}번째 코스예요. 나가면 컵이 끝나요.` : '차는 그대로 기다리고 있어요.'; $('btnQuit').textContent = TOUR ? TOUR.quit : cup.on ? '컵 그만두기' : '경주 설정으로';
 }

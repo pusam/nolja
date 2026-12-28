@@ -2400,6 +2400,7 @@ function toMenu() {
   syncMenu();
 }
 function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
+  if (game.state === 'finish') { showResult(); return; }   // 다 들어온 뒤에는 멈추는 대신 바로 결과로 (멈췄다가 나가면 승패와 그랑프리 점수가 안 남으니까)
   if (game.paused || !racingNow()) return;
   pausedAt = realNow(); pauseHold = why === 'lost' ? 2 : 1; game.paused = true; $('pause').classList.remove('hidden');
   $('pauseSub').textContent = gp.on ? `그랑프리 ${gp.race + 1}번째 코스예요. 나가면 그랑프리가 끝나요.` : '카트는 그대로 기다리고 있어요.';

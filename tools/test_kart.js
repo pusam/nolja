@@ -2131,6 +2131,8 @@ console.log('\n[34] 오늘 둘의 대결');
   { const line = el('resRecord').textContent; assert(KT.humanKart(0).newLap && KT.humanKart(1).newLap && Math.abs(KT.REC[0].lap - 38) < 1e-6 && /P2 [^·]*가장 빠른 바퀴/.test(line) && !/P1 [^·]*가장 빠른 바퀴/.test(line), `둘이 번갈아 깨면 결과에는 마지막까지 남은 기록만 (${line})`); }
   S.mode = '1p'; KT.toMenu(); KT.openSelect(); KT.selReady(0, true); run(20, () => { if (G.state === 'race') return false; }); KT.finishKart(KT.humanKart(0)); run(20, () => { if (G.state === 'result') return false; });
   assert(G.state === 'result' && !count().length, '혼자 하면 안 나옴'); S.mode = '2p'; KT.toMenu();
+  // 골인하고 결과가 뜨기 전에 멈춤을 누르면 멈추는 대신 바로 결과로: 거기서 나가도 승패가 남음
+  KT.openSelect(); KT.selReady(0, true); KT.selReady(1, true); run(20, () => { if (G.state === 'race') return false; }); KT.finishKart(KT.humanKart(1)); KT.finishKart(KT.humanKart(0)); run(0.5); const mid2 = G.state; KT.pause(); const end = count(); assert(mid2 === 'finish' && G.state === 'result' && !G.paused && end[1] === last[1] + 1, `골인한 뒤 멈춤을 누르면 바로 결과로 (${last.join(':')} → ${end.join(':')})`); KT.toMenu();
 }
 
 // ---------- 34-2. 조이콘 핸들: 진짜 신호로 ----------

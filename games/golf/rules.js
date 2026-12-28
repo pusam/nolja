@@ -6,7 +6,7 @@
  *  Round({ holes, seats [{ cpu -1 사람 | 0~2 실력, help }], kind 'stroke' 타수 · 'near' 가까이 붙이기 · 'pair' 둘이 한 팀, seed })
  *    ph 'intro' 홀 소개 → 'aim' 겨누기 → 'fly' 공이 움직임 → 'rest' 멈춘 자리 보여 주기 → … → 'card' 홀이 끝남 → (다음 홀) → 'over'
  *    turn(각도) 겨누기 · club(±1) 채 바꾸기 · need() 깃발까지 필요한 세기 · hit(세기, 어긋남 -1~1) 치기 · go() 소개나 점수표를 넘김
- *    ev에 일어난 일이 쌓임: open · turn · hit · bounce · leaf 나뭇잎 · trunk 줄기 · gem 수정 나무 · ring 돌고리를 지남 · rock 돌고리에 맞음 · pin · splash · fall · sand · lip · in · ok · rest · drop · pick · card · over
+ *    ev에 일어난 일이 쌓임: open · turn · hit · bounce · leaf 나뭇잎 · trunk 줄기 · gem 수정 나무 · ring 돌고리를 지남 · rock 돌고리에 맞음 · wall 섬 옆구리에 부딪힘 · pin · splash · fall · sand · lip · in · ok · rest · drop · pick · card · over
  *  벌타: 하늘이나 물에 빠지면 한 타 더하고, 빠지기 바로 앞의 땅에서 다시. 한 홀은 파 + 4타까지. 깃발 0.5m 안에 서면 'OK' (한 타 더하고 끝)
  * ============================================================ */
 (() => {
@@ -44,11 +44,12 @@
   const lieOf = (club, lie) => (lie === SAND && CLUBS[club].id === 'sand' ? 0.94 : TURF[lie] ? TURF[lie].lie : 1);
 
   // 한 걸음 (1/120초). ev(이름, 값들): 일어난 일. 끝나면 b.st = 'stop' | 'in' | 'water' | 'void'
-  function tick(H, b, W, ev) {
-    const dt = STEP; b.t += dt;
+  function tick(H, b, W, ev, dt = STEP) {
+    b.t += dt;
     if (b.st === 'fly') {
-      const px = b.x, py = b.y; push(b, W[0], W[1], dt); b.air += dt; b.top = Math.max(b.top, b.h - b.h0); if (H.ring && !b.ringed) hoop(H.ring, b, px, py, ev); const s = H.edge(b.x, b.y);
-      if (b.h < 30 + b.h0) woods(H, b, ev); if (s > 0) { if (b.h < -26) { b.st = 'void'; ev('fall'); } return; } const g = H.h(b.x, b.y);
+      const px = b.x, py = b.y; push(b, W[0], W[1], dt); b.air += dt; b.top = Math.max(b.top, b.h - b.h0); if (H.ring && !b.ringed) hoop(H.ring, b, px, py, ev); const s = H.edge(b.x, b.y), g = s > 0 ? -99 : H.h(b.x, b.y);
+      if (s > 0) b.out = true; else if (b.out && b.h > g - 0.35) b.out = false; if (b.h < 30 + b.h0 && (s > 0 || !b.out)) woods(H, b, ev);
+      if (b.out) { if (b.h < -26) { b.st = 'void'; ev('fall'); } else if (s < -inset(g - b.h)) wall(H, b, px, py, ev); return; }   // out 섬 밖이거나, 건너편 섬의 땅보다 낮은 데 (그대로 두면 절벽을 뚫고 땅 위로 솟아오름)
       if ((b.n = (b.n || 0) + 1) % 6 === 0) safe(H, b); const dx = b.x - H.pin[0], dy = b.y - H.pin[1]; if (!b.poled && b.h < g + BALL.pole && dx * dx + dy * dy < 0.03 && b.hops + b.air > 0.2) { b.poled = true; b.vx *= -0.12; b.vy *= -0.12; b.vh *= 0.3; b.spin = b.curve = 0; ev('pin'); }   // 깃대에 탁
       if (b.h > g) return; b.h = g; const on = H.on(b.x, b.y), T = TURF[on]; if (on === WATER) { b.st = 'water'; ev('splash'); return; } H.slope(b.x, b.y, s2); const l = Math.hypot(s2[0], s2[1], 1), nx = -s2[0] / l, ny = -s2[1] / l, nz = 1 / l, vn = b.vx * nx + b.vy * ny + b.vh * nz; if (vn > 0) { b.h = g + 0.001; return; }
       const hard = -vn, up = T.up * clamp(1.12 - hard / 60, 0.55, 1.1), back = b.hops ? 0 : clamp((b.spin - 0.8) * 0.55, 0, 0.26) * clamp(hard / 16, 0, 1) * (on === GREEN || on === EDGE ? 1 : 0.5), flat = Math.hypot(b.vx, b.vy), keep = Math.max(0.12, T.keep * (1 - 0.62 * hard / Math.hypot(hard, flat)) - back); b.hops++;
@@ -56,20 +57,25 @@
     }
     if (b.st !== 'roll') return; if (H.edge(b.x, b.y) > 0) { b.st = 'fly'; b.h0 = b.h; b.spin = b.curve = 0; b.vh = 0; b.off = true; return; }   // 섬 끝에서 굴러떨어짐
     const on = H.on(b.x, b.y), T = TURF[on]; if (on === WATER) { b.st = 'water'; ev('splash'); return; } if ((b.n = (b.n || 0) + 1) % 6 === 0) safe(H, b); H.slope(b.x, b.y, s2); let v = Math.hypot(b.vx, b.vy); const gx = -GRAV * s2[0], gy = -GRAV * s2[1], steep = Math.hypot(s2[0], s2[1]);
-    if (v < 0.09 && steep < T.roll * 1.15 || b.t > 40) { b.vx = b.vy = 0; b.st = 'stop'; return; } const dec = T.roll * GRAV * (b.putt ? 1 : 1 + 0.32 * Math.max(0, v - 1.5)) * dt, k = v > dec ? 1 - dec / v : 0; b.vx = b.vx * k + gx * dt * 0.9; b.vy = b.vy * k + gy * dt * 0.9; b.x += b.vx * dt; b.y += b.vy * dt; const g = H.h(b.x, b.y), vh = (g - b.h) / dt; b.h = g; v = Math.hypot(b.vx, b.vy);
+    if (v < 0.09 && steep < T.roll * 1.15 || b.t > 40) { b.vx = b.vy = 0; b.st = 'stop'; return; } const dec = T.roll * GRAV * (b.putt ? 1 : 1 + 0.32 * Math.max(0, v - 1.5)) * dt, k = v > dec ? 1 - dec / v : 0; b.vx = b.vx * k + gx * dt * 0.9; b.vy = b.vy * k + gy * dt * 0.9; b.x += b.vx * dt; b.y += b.vy * dt; if (on > EDGE && b.n & 1) woods(H, b, ev, true); const g = H.h(b.x, b.y), vh = (g - b.h) / dt; b.h = g; v = Math.hypot(b.vx, b.vy);
     if (vh > 3.2) { b.vx *= 0.9; b.vy *= 0.9; } const dx = b.x - H.pin[0], dy = b.y - H.pin[1], d = Math.hypot(dx, dy), R = b.easy ? BALL.wide : BALL.cup;
     if (d < R) { const lim = (b.easy ? 4.2 : 3.1) * Math.sqrt(1 - d * d / (R * R) * 0.8); if (v < lim) { b.st = 'in'; b.x = H.pin[0]; b.y = H.pin[1]; ev('in'); } else if (!b.lipped) { b.lipped = true; const side = (dx * b.vy - dy * b.vx) / (d * v || 1), a = side * 0.55; const c = Math.cos(a), s = Math.sin(a), x = b.vx * c + b.vy * s, y = -b.vx * s + b.vy * c; b.vx = x * 0.62; b.vy = y * 0.62; ev('lip'); } } else if (d > R * 3) b.lipped = false;
+  }
+  // 섬 옆구리: 아래로 갈수록 안으로 좁아짐 [땅에서 내려온 깊이, 안으로 들어간 만큼] (land.js cliff와 같은 모양)
+  const RIM = [[0, 0.25], [3.4, 0.35], [6.5, 2.2], [11, 2.4], [16, 6], [24, 8], [36, 15]], inset = d => { for (let i = 1; i < RIM.length; i++) if (d < RIM[i][0]) return lerp(RIM[i - 1][1], RIM[i][1], clamp((d - RIM[i - 1][0]) / (RIM[i][0] - RIM[i - 1][0]), 0, 1)); return 15; };
+  function wall(H, b, px, py, ev) {   // 부딪히면 튕겨 나와 그대로 떨어짐
+    const E = 0.6, gx = H.edge(b.x + E, b.y) - H.edge(b.x - E, b.y), gy = H.edge(b.x, b.y + E) - H.edge(b.x, b.y - E), l = Math.hypot(gx, gy) || 1, nx = gx / l, ny = gy / l, q = b.vx * nx + b.vy * ny; if (q >= 0) return; b.x = px; b.y = py; b.vx = (b.vx - 1.45 * q * nx) * 0.6; b.vy = (b.vy - 1.45 * q * ny) * 0.6; b.vh *= 0.7; b.spin = b.curve = 0; if (!b.hurt) { b.hurt = true; ev('wall', -q); }
   }
   const safe = (H, b) => { if (b.st === 'roll' || b.st === 'fly') { const o = H.on(b.x, b.y); if (o > WATER && o !== SAND && H.edge(b.x, b.y) < -2.5 && H.pond(b.x, b.y) > 1.2) { b.safe[0] = b.x; b.safe[1] = b.y; } } };   // 마지막으로 지나온 괜찮은 땅
   function hoop(Q, b, px, py, ev) {   // 돌고리: 고리 면을 가로지른 자리가 구멍 안이면 지나감, 돌이면 튕김
     const c = Math.cos(Q.dir), s = Math.sin(Q.dir), a = (py - Q.y) * c - (px - Q.x) * s, d = (b.y - Q.y) * c - (b.x - Q.x) * s; if (a * d > 0 || a === d) return; const r = Math.hypot((b.x - Q.x) * c + (b.y - Q.y) * s, b.h - Q.h); if (r > Q.R + Q.wide) return;
     b.ringed = true; if (r < Q.R - Q.wide) ev('ring'); else { b.vx *= -0.3; b.vy *= -0.3; b.vh *= 0.4; b.spin = b.curve = 0; ev('rock'); }
   }
-  function woods(H, b, ev) {
+  function woods(H, b, ev, low) {   // low 구르는 공: 줄기와 수정에만 부딪힘 (살살 기댄 것은 소리 없이)
     for (const t of H.trees) {
       const dx = b.x - t.x, dy = b.y - t.y; if (dx > 3.5 || dx < -3.5 || dy > 3.5 || dy < -3.5) continue; const K = TREE[t.kind], up = b.h - t.h, d = Math.hypot(dx, dy) || 1e-3, r = d / (K.r * t.s), v = (up - K.c * t.s) / (K.v * t.s);
-      if (!K.hard && d < 0.3 * t.s && up < K.c * t.s) { const nx = dx / d, ny = dy / d, q = b.vx * nx + b.vy * ny; if (q < 0) { b.vx = (b.vx - 1.5 * q * nx) * 0.55; b.vy = (b.vy - 1.5 * q * ny) * 0.55; b.x = t.x + nx * 0.31 * t.s; b.y = t.y + ny * 0.31 * t.s; ev('trunk', t); } continue; }
-      if (r * r + v * v > 1 || b.was.has(t)) continue; b.was.add(t); if (K.hard) { const nx = dx / d, ny = dy / d, q = b.vx * nx + b.vy * ny; if (q < 0) { b.vx = (b.vx - 1.7 * q * nx) * 0.7; b.vy = (b.vy - 1.7 * q * ny) * 0.7; } b.vh = Math.abs(b.vh) * 0.4 + 2; ev('gem', t); } else { const a = Math.sin(t.x * 12.9 + t.y * 78.2 + b.t * 3) * 0.7, c = Math.cos(a), s = Math.sin(a), x = b.vx * c + b.vy * s, y = -b.vx * s + b.vy * c; b.vx = x * 0.36; b.vy = y * 0.36; b.vh *= 0.36; b.spin *= 0.3; b.curve = 0; ev('leaf', t); }
+      if (!K.hard && d < 0.3 * t.s && up < K.c * t.s) { const nx = dx / d, ny = dy / d, q = b.vx * nx + b.vy * ny; if (q < 0) { b.vx = (b.vx - 1.5 * q * nx) * 0.55; b.vy = (b.vy - 1.5 * q * ny) * 0.55; b.x = t.x + nx * 0.31 * t.s; b.y = t.y + ny * 0.31 * t.s; if (!low || q < -0.6) ev('trunk', t); } continue; }
+      if (low && !K.hard || r * r + v * v > 1 || b.was.has(t)) continue; b.was.add(t); if (K.hard) { const nx = dx / d, ny = dy / d, q = b.vx * nx + b.vy * ny; if (q < 0) { b.vx = (b.vx - 1.7 * q * nx) * 0.7; b.vy = (b.vy - 1.7 * q * ny) * 0.7; } if (!low) b.vh = Math.abs(b.vh) * 0.4 + 2; if (!low || q < -0.6) ev('gem', t); } else { const a = Math.sin(t.x * 12.9 + t.y * 78.2 + b.t * 3) * 0.7, c = Math.cos(a), s = Math.sin(a), x = b.vx * c + b.vy * s, y = -b.vx * s + b.vy * c; b.vx = x * 0.36; b.vy = y * 0.36; b.vh *= 0.36; b.spin *= 0.3; b.curve = 0; ev('leaf', t); }
     }
   }
   const mute = () => {}, sim = (H, b, W, most = 2600) => { let n = 0; while (n++ < most && (b.st === 'fly' || b.st === 'roll')) tick(H, b, W, mute); return b; };
@@ -79,9 +85,10 @@
   // 떨어진 뒤 굴러가는 몫 (채와 바닥에 따라, 떨어지는 거리의 몇 배 + m)
   const runOut = (c, d, on) => (on === GREEN || on === EDGE ? [0.05, 0.05, 0.045, 0.035, 0.03, 0.05][c] * d + [6.5, 6, 4.6, 3, 2.2, 1.2][c] : on === ROUGH ? 2.2 : on === SAND ? 0.4 : [0.06, 0.055, 0.05, 0.04, 0.045, 0.06][c] * d + [5.5, 5, 4, 2.6, 2, 1][c]);
   const most = (c, lie) => CLUBS[c].full * lieOf(c, lie);
+  const drag = (H, x, y, tx, ty, d) => { const n = clamp(Math.ceil(d / 0.8), 4, 60); let s = 0; for (let i = 0; i < n; i++) s += Math.min(1.3, TURF[H.on(lerp(x, tx, (i + 0.5) / n), lerp(y, ty, (i + 0.5) / n))].roll); return s / n / TURF[GREEN].roll; };   // 그린 밖에서 퍼터로: 가는 길이 그린보다 몇 배 뻑뻑한가
   // 목표(tx, ty)까지 그 채로 필요한 세기
   function powerFor(H, x, y, lie, c, tx, ty) {
-    const d = Math.hypot(tx - x, ty - y), dh = H.h(tx, ty) - H.h(x, y); if (c === PUTTER) return Math.max(0.05, d + dh / TURF[GREEN].roll * 0.92);   // 퍼터는 '평평하면 몇 m짜리'로 돌려줌
+    const d = Math.hypot(tx - x, ty - y), dh = H.h(tx, ty) - H.h(x, y); if (c === PUTTER) return Math.max(0.05, d * (lie === GREEN ? 1 : drag(H, x, y, tx, ty, d)) + dh / TURF[GREEN].roll * 0.92);   // 퍼터는 '평평하면 몇 m짜리'로 돌려줌
     const on = H.on(tx, ty), k = 1 / Math.tan(dropOf(CLUBS[c]) * RAD); let p = d; for (let i = 0; i < 3; i++) p = d + dh * k - runOut(c, Math.max(4, p), on || FAIR); return Math.max(0.04, p / most(c, lie));
   }
   function clubFor(H, x, y, lie, tx, ty) {   // 넉넉한 채 가운데 가장 짧은 것 (세기 0.55~0.97)
@@ -122,8 +129,9 @@
     }
     ready() {   // 겨눌 곳과 채를 저절로
       const q = this.cur, H = this.H, T = this.target = this.kind === 'near' ? H.pin.slice() : aimAt(H, q.x, q.y, q.lie); this.easy = !!this.seats[this.who].help; this.clubNo = clubFor(H, q.x, q.y, q.lie, T[0], T[1]); this.dir = this.base = dirTo(q.x, q.y, T[0], T[1]); this.line = null;
-      if (this.clubNo === PUTTER) { const r = readPutt(H, q.x, q.y, this.easy); if (this.easy) this.line = r; if (this.easy || r.miss < 0) this.dir = this.base = this.dir + wrap(r.dir - this.dir) * (this.easy ? 1 : clamp(1.4 - this.dist(q) / 4, 0, 1)); } this.aimed();   // 퍼팅: 가까우면(1.6m까지) 기울기만큼 알아서 겨눠 주고, 멀수록 사람이 읽음. 아이 도움은 늘
+      if (this.clubNo === PUTTER) { const k = this.easy ? 1 : clamp(1.4 - this.dist(q) / 4, 0, 1); if (k > 0) { const r = this.look(this.easy); if (this.easy) this.line = r; if (this.easy || r.miss < 0) this.dir = this.base = this.dir + wrap(r.dir - this.dir) * k; } } this.aimed();   // 퍼팅: 가까우면(1.6m까지) 기울기만큼 알아서 겨눠 주고, 멀수록 사람이 읽음. 아이 도움은 늘
     }
+    look(easy) { const q = this.cur, k = `${this.i} ${q.x} ${q.y} ${!!easy}`; if (!this.seen || this.seen.k !== k) this.seen = { k, r: readPutt(this.H, q.x, q.y, !!easy) }; return this.seen.r; }   // 퍼팅 길 읽기 (느린 셈이라 같은 자리에서는 한 번만)
     aimed() {   // 겨눈 쪽이나 채가 바뀐 뒤: 필요한 세기와 노리는 점
       const q = this.cur, H = this.H, d = Math.hypot(this.target[0] - q.x, this.target[1] - q.y), tx = q.x + Math.sin(this.dir) * d, ty = q.y + Math.cos(this.dir) * d, c = this.clubNo, goal = H.edge(tx, ty) < 0 ? [tx, ty] : this.target; let p = powerFor(H, q.x, q.y, q.lie, c, goal[0], goal[1]);
       if (c === PUTTER) { if (this.line) p = this.line.d; else p += Math.min(0.35, 0.12 + p * 0.1); this.reach = reachFor(p); p /= this.reach; } else this.reach = most(c, q.lie); this.goal = goal; this.want = p; this.mark = clamp(p, 0.04, 1.04);
@@ -134,7 +142,7 @@
     hit(pow, err = 0) {   // 공을 침. 세기 0.03~1.15
       if (this.ph !== 'aim') return false; const q = this.cur, putt = this.clubNo === PUTTER; pow = clamp(pow, 0.03, 1.15); let e = clamp(err, -1, 1); const raw = pow; if (!putt) { pow *= 1 + (this.r() + this.r() - 1) * 0.022; e += (this.r() + this.r() - 1) * 0.1; }   // 사람 손이니까 아주 조금은 늘 다름
       if (this.easy) { e *= 0.2; const gap = pow - this.mark; if (Math.abs(gap) < 0.34) pow = this.mark + gap * (putt ? 0.16 : 0.24); } else if (pow > 1.02 && !putt) e += (Math.abs(e) > 0.08 ? Math.sign(e) : this.r() < 0.5 ? -1 : 1) * (pow - 1) * 3.4;   // 너무 세게 치면 휨
-      if (q.lie === ROUGH && !this.easy) { pow *= 1 + (this.r() - 0.5) * 0.1; e += (this.r() - 0.5) * 0.24; } q.n++; this.undo = [q.x, q.y, q.lie]; this.ball = launch(this.H, { pow, dir: this.dir, club: this.clubNo, err: e, reach: this.reach }, q.x, q.y, q.lie); this.ball.easy = this.easy; this.ball.dist0 = this.dist(q); this.fast = 1; q.first = false;
+      if (q.lie === ROUGH && !this.easy) { pow *= 1 + (this.r() - 0.5) * 0.1; e += (this.r() - 0.5) * 0.24; } this.undo = [q.x, q.y, q.lie, q.n]; q.n++; this.ball = launch(this.H, { pow, dir: this.dir, club: this.clubNo, err: e, reach: this.reach }, q.x, q.y, q.lie); this.ball.easy = this.easy; this.ball.dist0 = this.dist(q); this.fast = 1; q.first = false;
       this.to('fly'); this.say('hit', { p: this.who, pow, raw, err: e, club: this.clubNo, putt, far: Math.abs(this.want - raw), lie: q.lie }); return true;
     }
     step(dt) {
@@ -144,8 +152,8 @@
     }
     landed() {   // 공이 멈췄거나 빠졌음
       const b = this.ball, q = this.cur, H = this.H, near = this.kind === 'near'; let res = 'rest'; b.far = Math.hypot(b.x - b.sx, b.y - b.sy);
-      if (b.st === 'in') { q.done = true; q.x = b.x; q.y = b.y; q.d = 0; res = 'in'; } else if (b.st === 'water' || b.st === 'void') { res = b.st; if (near) { q.d = 40; q.out = true; } else { q.n++; q.pen = (q.pen || 0) + 1; const s = this.backUp(b); q.x = s[0]; q.y = s[1]; q.lie = H.on(s[0], s[1]) === TEE ? TEE : H.on(s[0], s[1]); } } else { q.x = b.x; q.y = b.y; q.lie = H.on(b.x, b.y); q.d = this.dist(q); }
-      let ok = false; if (near) { q.done = true; if (res === 'rest') q.d = this.dist(q); } else if (!q.done && res === 'rest' && q.d < BALL.ok) { q.n++; q.done = ok = true; } if (!near && !q.done && this.kind !== 'pair' && q.n >= this.cap) { q.n = this.cap; q.done = q.pick = true; }
+      if (b.st === 'in') { q.done = true; q.x = b.x; q.y = b.y; q.d = 0; res = 'in'; } else if (b.st === 'water' || b.st === 'void') { res = b.st; if (near) { q.d = 40; q.out = res; } else { q.n++; q.pen = (q.pen || 0) + 1; const s = this.backUp(b); q.x = s[0]; q.y = s[1]; q.lie = H.on(s[0], s[1]) === TEE ? TEE : H.on(s[0], s[1]); } } else { q.x = b.x; q.y = b.y; q.lie = H.on(b.x, b.y); q.d = this.dist(q); }
+      let ok = false; if (near) { q.done = true; if (res === 'rest') q.d = this.dist(q); } else if (!q.done && res === 'rest' && q.d < BALL.ok) { q.n = Math.min(this.cap, q.n + 1); q.done = ok = true; } if (!near && !q.done && this.kind !== 'pair' && q.n >= this.cap) { q.n = this.cap; q.done = q.pick = true; }
       this.res = { k: res, ok, pick: !!q.pick, p: this.who, d: q.d, lie: q.lie, far: b.far, n: q.n }; this.wait = res === 'in' ? 3 : ok ? 2.2 : res === 'rest' ? 1.9 : 2.7; this.to('rest'); if (res === 'rest') this.say('rest', this.res); if (ok) this.say('ok', { p: this.who }); if (q.pick) this.say('pick', { p: this.who }); if (res === 'water' || res === 'void') this.say('drop', { p: this.who, x: q.x, y: q.y });
     }
     backUp(b) {   // 빠지기 바로 앞의 땅: 온 길로 조금 물러나 모래와 나무를 피함
@@ -153,7 +161,7 @@
     }
     after() {   // 다음은?
       if (this.kind === 'pair') {
-        if (this.half === undefined) { this.half = this.who; const q = this.cur; this.keep = { x: q.x, y: q.y, lie: q.lie, done: q.done, n: q.n, d: q.d, who: q.i }; const o = this.p[1 - this.half]; if (q.done && this.res.k === 'in') { this.merge(this.keep); return; } o.n = q.n - 1 - (q.lastPen || 0); [o.x, o.y, o.lie] = this.undo; o.done = false; this.pairNext = o.i; this.pickTurn(); return; }
+        if (this.half === undefined) { this.half = this.who; const q = this.cur; this.keep = { x: q.x, y: q.y, lie: q.lie, done: q.done, n: q.n, d: q.d, who: q.i }; const o = this.p[1 - this.half]; if (q.done && this.res.k === 'in') { this.merge(this.keep); return; } [o.x, o.y, o.lie, o.n] = this.undo; o.done = false; this.pairNext = o.i; this.pickTurn(); return; }
         const a = this.keep, q = this.cur, b = { x: q.x, y: q.y, lie: q.lie, done: q.done, n: q.n, d: q.d, who: q.i }, val = s => s.n + (s.done ? 0 : worth(this.H, s.x, s.y, s.lie)); this.merge(val(b) < val(a) - 1e-6 ? b : a); return;
       }
       this.pickTurn();
@@ -167,13 +175,13 @@
   }
 
   // ---------- 퍼팅 길 읽기: 어느 쪽으로 얼마나 치면 들어가나 ----------
-  function readPutt(H, x, y, easy) {
+  function readPutt(H, x, y, easy, fine = false) {   // fine이 아니면 거의 맞을 때까지는 성긴 걸음으로 (TV에서 화면이 안 멈칫하게), 마지막은 진짜 걸음으로 확인
     const D = Math.hypot(H.pin[0] - x, H.pin[1] - y), d0 = dirTo(x, y, H.pin[0], H.pin[1]); let dir = d0, d = powerFor(H, x, y, GREEN, PUTTER, H.pin[0], H.pin[1]) + 0.35, best = null;
     for (let i = 0; i < 14; i++) {   // 굴려 보고 빗나간 만큼 고쳐서 다시
-      const b = launch(H, { pow: 1, dir, club: PUTTER, err: 0, reach: d }, x, y, GREEN), path = [[x, y]]; b.easy = easy; let n = 0, miss = 1e9, side = 0; while (n++ < 2400 && b.st === 'roll') { tick(H, b, [0, 0], mute); if (n % 12 === 0) path.push([b.x, b.y]); const dx = b.x - H.pin[0], dy = b.y - H.pin[1], q = Math.hypot(dx, dy); if (q < miss) { miss = q; side = dx * Math.cos(d0) - dy * Math.sin(d0); } }
-      if (!best || (b.st === 'in' ? -1 : miss) < best.miss) best = { dir, d, miss: b.st === 'in' ? -1 : miss, path }; if (b.st === 'in') break; const along = (b.x - x) * Math.sin(d0) + (b.y - y) * Math.cos(d0); dir -= clamp(side / Math.max(D, 1), -0.2, 0.2) * 0.9; if (along < D + 0.2) d += Math.max(0.1, (D + 0.4 - along) * 0.7); else if (along > D + 1.4) d -= (along - D - 0.7) * 0.35;
+      const dt = fine ? STEP : STEP * 3, b = launch(H, { pow: 1, dir, club: PUTTER, err: 0, reach: d }, x, y, GREEN), path = [[x, y]]; b.easy = easy; let n = 0, miss = 1e9, side = 0; while (n++ < 2400 && b.st === 'roll') { tick(H, b, [0, 0], mute, dt); if (n % 12 === 0) path.push([b.x, b.y]); const dx = b.x - H.pin[0], dy = b.y - H.pin[1], q = Math.hypot(dx, dy); if (q < miss) { miss = q; side = dx * Math.cos(d0) - dy * Math.sin(d0); } }
+      if (!fine) { if (b.st === 'in' || miss < 0.25) fine = true; if (b.st === 'in') continue; } else { if (!best || (b.st === 'in' ? -1 : miss) < best.miss) best = { dir, d, miss: b.st === 'in' ? -1 : miss, path }; if (b.st === 'in') break; } const along = (b.x - x) * Math.sin(d0) + (b.y - y) * Math.cos(d0); dir -= clamp(side / Math.max(D, 1), -0.2, 0.2) * 0.9; if (along < D + 0.2) d += Math.max(0.1, (D + 0.4 - along) * 0.7); else if (along > D + 1.4) d -= (along - D - 0.7) * 0.35;
     }
-    return best;
+    return best || readPutt(H, x, y, easy, true);
   }
 
   // ---------- 컴퓨터: 몇 가지를 머릿속으로 쳐 보고 고름 (한 번에 하나씩, 화면이 안 멈추게) ----------
@@ -181,7 +189,7 @@
   class Brain {   // think()를 부를 때마다 하나씩 더 생각하고, 다 되면 { dir, club, pow, err }
     constructor(R, lv) { this.R = R; this.K = SKILL[lv]; this.n = 0; this.best = null; const q = R.cur; this.q = q; this.putt = R.clubNo === PUTTER; }
     think() {
-      const R = this.R, H = R.H, q = this.q; if (this.putt) { const r = readPutt(H, q.x, q.y, false), k = this.K, z = this.bell(), D = Math.hypot(H.pin[0] - q.x, H.pin[1] - q.y), flat = dirTo(q.x, q.y, H.pin[0], H.pin[1]); return { dir: flat + wrap(r.dir - flat) * k.read + this.bell() * k.dir * RAD * 0.42, club: PUTTER, d: r.d * (1 + z * k.putt) + 0.1 * D * 0, err: 0 }; }
+      const R = this.R, H = R.H, q = this.q; if (this.putt) { const r = R.look(false), k = this.K, z = this.bell(), D = Math.hypot(H.pin[0] - q.x, H.pin[1] - q.y), flat = dirTo(q.x, q.y, H.pin[0], H.pin[1]); return { dir: flat + wrap(r.dir - flat) * k.read + this.bell() * k.dir * RAD * 0.42, club: PUTTER, d: r.d * (1 + z * k.putt) + 0.1 * D * 0, err: 0 }; }
       const far = R.dist(q) > most(q.lie === TEE ? 0 : 1, q.lie) + 12, c = R.clubNo + (far ? 0 : (this.n >> 1) % 2 ? -1 : 0), club = clamp(c, q.lie === TEE ? 0 : 1, PUTTER - 1), side = ((this.n % 5) - 2) * (far ? 3.2 : 1.6) * RAD, p0 = club === R.clubNo ? R.mark : clamp(powerFor(H, q.x, q.y, q.lie, club, R.target[0], R.target[1]), 0.06, 1), pow = clamp(p0 * [1, 0.94, 1.05, 0.9][this.n % 4], 0.06, 1), dir = R.base + side;
       const b = sim(H, launch(H, { pow, dir, club, err: 0 }, q.x, q.y, q.lie), R.wind), v = b.st === 'in' ? 0 : b.st === 'stop' ? worth(H, b.x, b.y) : 3.4 + R.dist(q) / 190, risk = b.st === 'stop' ? Math.max(0, 5 + H.edge(b.x, b.y)) * 0.05 + Math.max(0, 3 - H.pond(b.x, b.y)) * 0.05 : 0; if (!this.best || v + risk < this.best.v) this.best = { v: v + risk, dir, club, pow }; if (++this.n < 12) return null;
       const k = this.K, a = this.best; return { dir: a.dir + this.bell() * k.dir * RAD, club: a.club, pow: clamp(a.pow * (1 + this.bell() * k.pow), 0.05, 1.05), err: clamp(this.bell() * k.err, -1, 1) };

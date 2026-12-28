@@ -69,7 +69,7 @@ function won() {   // 이긴 쪽 알림
   const w = G.over.win; Object.assign(game, { step: 'won', at: clock }); shown = day.score.slice(); drawBoard(); HUD.big(`${callOf(w)} 승리!`, solo() ? '' : `+${day.worth()}점`, 'win s' + w, 2.7, clock); if (human(w)) { sfx('fanfare'); sfx('cheer', 2.6); rumble(w, 0.5, 260); } else { sfx('groan'); sfx('applause', 0.5); } for (const p of [0, 1]) HUD.keys(p, null);
 }
 function next() { if (day.next()) open(); else if (solo()) showResult(); else ending(); }
-function ending() { Object.assign(game, { step: 'final', at: clock }); if (SC && SC.ready) SC.stage('final'); drawBoard(`${TEAM[day.win]} 우승!`, `${day.score[0]} : ${day.score[1]}`); HUD.final(`${callOf(day.win)} 우승!`, `${day.score[0]} : ${day.score[1]}`, 's' + day.win, clock); sfx('jingle', true); sfx('cheer', 3.4); }
+function ending() { Object.assign(game, { step: 'final', at: clock }); tally(); if (SC && SC.ready) SC.stage('final'); drawBoard(`${TEAM[day.win]} 우승!`, `${day.score[0]} : ${day.score[1]}`); HUD.final(`${callOf(day.win)} 우승!`, `${day.score[0]} : ${day.score[1]}`, 's' + day.win, clock); sfx('jingle', true); sfx('cheer', 3.4); }   // tally: 이 장면에서 나가도 승패와 기록이 남게
 
 // ---------- 매 장면 ----------
 function update(dt) {
