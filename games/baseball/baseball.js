@@ -70,11 +70,11 @@ function update(dt) {
 }
 
 // ---------- 일어난 일 → 글씨 · 소리 · 떨림 ----------
-let outAt = -9;   // 심판이 마지막으로 "아웃!"을 외친 때 (수비가 잡은 순간 외쳤으면 판정 글씨 때 또 외치지 않게)
+let shouted = false;   // 이번 공에서 심판이 벌써 "아웃!"을 외쳤나 (수비가 잡은 순간 외쳤으면 판정 글씨 때 또 외치지 않게)
 const rumble = (p, amp, ms) => { if (!game.demo && (p === 0 || p === 1)) { JC.rumble(p, amp, ms); PADS.rumble(p, amp, ms); } };
 function react(e) {
   if (SC) SC.event(e, G); if (game.demo) return; const bp = G.batHuman, pp = G.pitHuman, k = e.k;
-  if (k === 'pitch') { sfx('pitchOut', clamp((e.kph - 70) / 90, 0, 1)); HUD.pitch(e.name, e.kph, e.kind, clock); if (pp >= 0) { known.pit[pp]++; rumble(pp, 0.3, 70); } }
+  if (k === 'pitch') { shouted = false; sfx('pitchOut', clamp((e.kph - 70) / 90, 0, 1)); HUD.pitch(e.name, e.kph, e.kind, clock); if (pp >= 0) { known.pit[pp]++; rumble(pp, 0.3, 70); } }
   else if (k === 'mitt') { sfx('mitt', clamp((e.kph - 70) / 90, 0.15, 1)); if (e.swung && bp >= 0) { rumble(bp, 0.18, 60); missed(bp); } }
   else if (k === 'swing') { sfx('swish', e.pow); if (!e.free && bp >= 0) HUD.timing(G.sw.dt / G.win, clock); }
   else if (k === 'hit') {
@@ -83,10 +83,10 @@ function react(e) {
   } else if (k === 'p:land') sfx('bounce', Math.hypot(e.x, e.y) < 40 ? 7 : 4); else if (k === 'p:wall') { sfx('wallHit'); if (bp >= 0) rumble(bp, 0.3, 90); }
   else if (k === 'p:hr') { sfx('jingle', true); sfx('cheer', 3.4); if (bp >= 0) rumble(bp, 0.8, 420); }
   else if (k === 'p:catch') { sfx('mitt', 0.5); if (bp >= 0 && pp < 0) sfx('groan'); else sfx('applause', 0.4); } else if (k === 'p:pick') sfx('mitt', 0.25); else if (k === 'p:throw') sfx('throw'); else if (k === 'p:drop') sfx('plop');
-  else if (k === 'p:safe') { sfx('slide'); sfx('umpire', 'safe'); sfx('applause', 0.5); } else if (k === 'p:out') { if (e.how !== 'fly') sfx('mitt', 0.45); sfx('umpire', 'out'); outAt = clock; } else if (k === 'lamp') sfx('itemBox');
+  else if (k === 'p:safe') { sfx('slide'); sfx('umpire', 'safe'); sfx('applause', 0.5); } else if (k === 'p:out') { if (e.how !== 'fly') sfx('mitt', 0.45); sfx('umpire', 'out'); shouted = true; } else if (k === 'lamp') sfx('itemBox');
   else if (k === 'score') { sfx('point'); if (!G.derby) sfx('cheer', 1.6); drawBoard(); } else if (k === 'batter') drawBoard();
   else if (k === 'call') {
-    HUD.call(e.text, e.sub, e.cls, Math.max(0.7, e.sec - 0.15), clock); if (e.cls === 'strike' || e.cls === 'ball' || e.cls === 'out' && clock - outAt > 3) sfx('umpire', e.cls); if (e.cls === 'out') { if (bp >= 0 && pp < 0) sfx('groan'); } else if (e.cls === 'good') sfx('applause', 0.45);
+    HUD.call(e.text, e.sub, e.cls, Math.max(0.7, e.sec - 0.15), clock); if (e.cls === 'strike' || e.cls === 'ball' || e.cls === 'out' && !shouted) sfx('umpire', e.cls); if (e.cls === 'out') { if (bp >= 0 && pp < 0) sfx('groan'); } else if (e.cls === 'good') sfx('applause', 0.45);
   } else if (k === 'swap') {
     drawBoard(); sfx('organ'); const s = e.side, now = `${G.inn}회 ${G.half ? '말' : '초'}`, sub = G.derby ? `남은 공 ${G.each - G.used[s]}개` : e.extra ? `연장 ${now} · 2루에 주자를 두고 시작해요` : e.mercy ? `${now} · 5점을 내서 공수 교대!` : `${now} · ${teamOf(s)} 공격`;
     HUD.big(two() ? `P${s + 1}가 칠 차례!`.replace('P1가', 'P1이') : s === 0 ? '우리가 칠 차례!' : '우리가 던질 차례!', sub, 's' + s, 2.1, clock);
