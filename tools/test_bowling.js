@@ -18,7 +18,7 @@ function fakeCtx() {
       if (k === 'measureText') return () => ({ width: 60 });
       if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop: noop });
       return (...args) => {
-        draw.calls++;
+        draw.calls++; if (k === 'fillText' && draw.texts) draw.texts.push(String(args[0]));
         for (const a of args) if (typeof a === 'number' && !Number.isFinite(a)) { draw.nan++; draw.nanAt = String(k); }
       };
     },
@@ -766,7 +766,7 @@ assert(audioLog.bad.length === 0, `볼링 효과음·곡·볼링장 소리에 �
 // ---------- 11. 3D 장면 ----------
 console.log('\n[11] 3D 장면 (WebGL 없이 갱신만)');
 const G3 = BW.G3;
-assert(G3.built && G3.pinMeshes.length === 10 && G3.mons.length === G.players.length, '레인·핀 10개·몬스터 준비');
+assert(G3.built && G3.pins.instanceMatrix.count === 10 && G3.mons.length === G.players.length, '레인·핀 10개·몬스터 준비');
 startGame([{ cpu: -1 }, { cpu: 2 }], 3);
 runUntil(() => G.state === 'aim', 4);
 BW.render();
@@ -775,7 +775,7 @@ assert(G3.ball.visible && G3.holdPos && G3.ball.position.distanceTo(G3.mons[0].r
 tap('KeyS'); run(0.2);
 assert(!G3.guide.visible, '휘두르면 길 띠는 사라짐');
 let worst = 0, camBad = false;
-run(6, () => { const c = G3.camera.position; if (![c.x, c.y, c.z].every(Number.isFinite)) camBad = true; for (const m of G3.pinMeshes) worst = Math.max(worst, Math.abs(m.position.y)); });
+run(6, () => { const c = G3.camera.position; if (![c.x, c.y, c.z].every(Number.isFinite)) camBad = true; for (let i = 0; i < 10; i++) worst = Math.max(worst, Math.abs(G3.pins.instanceMatrix.array[i * 16 + 13])); });
 assert(!camBad && worst < 1.5, `카메라·핀 위치 유한함 (핀 높이 최대 ${worst.toFixed(2)}m)`);
 assert(G3.mons.every((m, i) => !m.root.visible || i === G.cur), '경기 중엔 치는 사람 몬스터만 보임 (공을 따라가는 카메라가 지나가면 그 사람도 숨김)');
 {   // 범퍼: 켠 사람 차례에만 레인 양옆에 막이가 보임
@@ -866,6 +866,65 @@ console.log('\n[16] 스티커북');
   const best = run10([]), nine = run10([5]), short = run10([], {}, 3), wall = run10([], { bumper: true }), slip = run10([], {}, 10, () => gutter());
   assert(best === '300: hundred -1 150 -1 200 -1 clean -1' && nine === '90: clean -1' && short === '90: ' && wall === '300: hundred -1 150 -1 200 -1' && !/clean/.test(slip) && /hundred/.test(slip), `백 점 · 백오십 점 · 이백 점 · 도랑 없는 한 판은 열 프레임을 다 쳤을 때 (${[best, nine, short].join(' / ')} · 범퍼 ${wall} · 한 번 빠지면 ${slip})`);
   N.stickers = undefined; startGame(solo, 3); playBall([]); N.stickers = was; BW.toMenu(); run(0.2, null, false);
+}
+
+// ---------- 17. 핀 잔치 ----------
+console.log('\n[17] 핀 잔치 (한 판에 한 번 · 핀 15 → 91개)');
+{
+  const N = sandbox.Nolja, was = N.stickers, got = [], ROWS = BW.ROWS, inRack = r => ROWS[r] * (ROWS[r] + 1) / 2, avg = a => a.reduce((x, y) => x + y, 0) / a.length; pads = []; JC.list.length = 0;
+  // 세우는 자리
+  const racks = ROWS.map(BW.rackOf), back = Math.max(...BW.SPOTS.map(s => s.z)), gap = racks.every(k => { let m = 9; k.forEach((a, i) => k.forEach((b, j) => { if (i < j) m = Math.min(m, Math.hypot(a.x - b.x, a.z - b.z)); })); return Math.abs(m - 0.3047) < 0.001; });
+  assert(racks.map(k => k.length).join() === '15,28,45,66,91' && racks.every(k => Math.abs(Math.max(...k.map(s => s.z)) - back) < 1e-9) && gap, '핀 15·28·45·66·91개, 뒷줄은 늘 같은 자리, 핀 사이는 보통 볼링과 같음');
+  // 공 하나씩: side는 금핀이 선 쪽, x에서 똑바로
+  G.party = true; G.gold = ROWS.map((n, i) => ({ x: 0.35 + 0.1 * i, z: racks[i][0].z - 3.5 }));
+  const roll = (r, x, spin = 0, ang = 0, pow = 0.85) => {
+    BW.setLane(r); BW.resetRack(); G.frame = r; const v = BW.speedOf(pow), a = ang * Math.PI / 180, n = inRack(r);
+    Object.assign(ball, { x: x + (prand() - 0.5) * 0.08, z: 0.05, y: 0, r: 0.108, m: 6.4, vx: v * Math.sin(a), vz: v * Math.cos(a), spin, st: 'lane', bumper: false, hitT: -1, gutT: -1, pitT: -1, bumps: 0 });
+    for (const q of pins) q.res = 0.75 + prand() * 0.5; BW.sim.t = 0; BW.sim.acc = 0; let st = 0, bad = false, R = 0;
+    while (st++ < 240 * 16) { BW.physicsStep(1 / 240); R = Math.max(R, ball.r); if (st % 12 === 0 && (!finite(ball) || !pins.every(finite))) bad = true; if (ball.st === 'pit' && BW.pinsSettled()) break; }
+    return { n: pins.filter(q => q.i < n && q.st !== 'up').length, gold: pins[n].st !== 'up', t: st / 240 - (ball.hitT < 0 ? 3 : ball.hitT), bad, R, lane: pins.every(q => q.st === 'gone' || Math.abs(q.x) < BW.LANE.kick + (q.i === n ? 0.6 : 0.05)) };   // 금핀은 벽이 없는 앞쪽이라 카펫으로 조금 나갈 수 있음
+  };
+  const mid = [], side = [], far = [], all = [0, 0, 0, 0, 0]; let long = 0, wrong = 0, goldMid = 0, goldSide = 0, out = 0; const big = [];
+  for (let r = 0; r < 5; r++) {
+    const k = [16, 12, 8, 6, 5][r], A = [], B1 = [], C = [], see = (list, q) => { list.push(q.n / inRack(r)); long = Math.max(long, q.t); if (q.bad) wrong++; if (!q.lane) out++; if (q.n === inRack(r)) all[r]++; big[r] = q.R; return q; };
+    for (let i = 0; i < k; i++) { if (see(A, roll(r, 0.02)).gold) goldMid++; if (see(B1, roll(r, G.gold[r].x - BW.GROW[r] * 0.6)).gold) goldSide++; see(C, roll(r, BW.LANE.half - 0.22)); }
+    mid.push(avg(A)); side.push(avg(B1)); far.push(avg(C));
+  }
+  const pc = a => a.map(v => Math.round(v * 100)).join('·');
+  assert(!wrong && !out, '핀 91개까지 튕겨도 위치·속도가 모두 유한하고 옆 벽을 안 뚫음');
+  assert(mid.every(v => v > 0.85) && far.every((v, i) => v < mid[i] - 0.15), `가운데로 굴리면 와르르(${pc(mid)}%), 옆으로 빗나가면 훨씬 덜(${pc(far)}%)`);
+  assert(all[0] >= 2 && all.reduce((a, b) => a + b) >= 6 && all.reduce((a, b) => a + b) < 60, `가끔 몽땅 (판마다 ${all.join('·')}번 / 48·36·24·18·15번)`);
+  assert(goldMid === 0 && goldSide === 47, `금핀은 가운데로 똑바로 굴리면 안 맞고 그쪽으로 굴리면 맞음 (${goldMid} · ${goldSide}/47)`);
+  assert(long < 7, `공이 닿고 가장 오래 걸려도 ${long.toFixed(1)}초`);
+  assert(big.every((v, i) => Math.abs(v - BW.GROW[i]) < 0.002) && BW.GROW.every((v, i, a) => !i || v > a[i - 1]), `공이 굴러가며 판마다 더 크게 커짐 (${big.map(v => (v * 200).toFixed(0)).join('·')}cm)`);
+  assert(BW.partyScore(0, [15, 0]) === 30 && BW.partyScore(0, [14, 1]) === 24 && BW.partyScore(4, [91, 1]) === 212 && BW.partyScore(2, [0, 0]) === 0, '점수: 쓰러뜨린 만큼, 몽땅이면 두 배, 금핀은 판마다 10·15·20·25·30점 더');
+  // 한 경기: 둘이 키보드로
+  N.stickers = { give(id) { got.push(id); return true; }, look() { return 0; } }; N.store.set('bowling.best', { 3: { score: 90, ch: 0 } });
+  startGame([{ cpu: -1 }, { cpu: -1 }], 0); assert(G.party && G.F === 5, '핀 잔치는 다섯 판');
+  runUntil(() => G.state === 'aim', 8); const says = () => { draw.texts = []; BW.render(); const a = draw.texts; draw.texts = null; return a; }, up = says().includes('+10'); pins[15].st = 'down'; const off = says().includes('+10'); pins[15].st = 'up'; assert(up && !off, '서 있는 금핀 옆에는 받을 점수(+10)');
+  const turns = [], racksSeen = [], shown = [], golds = [], wides = []; let paper = false, nan = false; const count = () => { let n = 0; for (let i = 0; i < G3.many.count; i++) if (Math.abs(G3.many.instanceMatrix.array[i * 16]) + Math.abs(G3.many.instanceMatrix.array[i * 16 + 1]) + Math.abs(G3.many.instanceMatrix.array[i * 16 + 2]) > 0.5) n++; return n; };
+  for (let k = 0; k < 10; k++) {
+    runUntil(() => G.state === 'aim', 8); BW.render(); turns.push(`${G.frame + 1}${G.cur ? 'b' : 'a'}`); racksSeen.push(pins.filter(q => q.st === 'up').length - 1); shown.push(count() - 1); golds.push(G.gold[G.frame] && BW.spots[BW.spots.length - 1].x.toFixed(3)); wides.push(+BW.LANE.half.toFixed(2));
+    const p = G.players[G.cur]; p.x = 0.03; p.ang = 0; p.spin = 0; press('Space'); run(0.6); release('Space');
+    if (k === 3) { runUntil(() => ball.st === 'lane' && ball.z > 12, 6); for (const q of pins) if (q.i < 28 && q.st === 'up') { q.st = 'gone'; q.y = -0.7; q.idle = true; } }   // 2판의 P2: 몽땅
+    runUntil(() => G.state === 'result', 14); if (G3.paper.visible) paper = true; runUntil(() => G.state === 'turn' || G.state === 'end', 6, true); if (draw.nan) nan = true;
+  }
+  assert(turns.join() === '1a,1b,2a,2b,3a,3b,4a,4b,5a,5b' && G.state === 'end', `한 판에 한 사람이 한 번씩 (${turns.join(' ')})`);
+  assert(racksSeen.join() === '15,15,28,28,45,45,66,66,91,91' && shown.join() === racksSeen.join(), `사람마다 새 핀, 판마다 더 많이, 화면에도 그만큼 (${shown.join('·')})`);
+  assert(golds.every((g, i) => g === golds[i - i % 2]) && wides[0] < wides[2] && wides[6] < wides[8], '금핀은 두 사람 다 같은 자리 · 레인은 판마다 넓어짐');
+  assert(G.players.every(p => p.frames.length === 5 && p.frames.every(f => f.length === 2) && BW.totalOf(p) === p.frames.reduce((a, f, i) => a + BW.partyScore(i, f), 0)), `합계가 맞음 (${G.players.map(p => BW.totalOf(p)).join(' : ')})`);
+  assert(G.players[1].frames[1][0] === 28 && G.players[1].strikes >= 1 && paper, '몽땅이면 두 배와 꽃가루');
+  runUntil(() => G.resultShown, 12); const best = N.store.get('bowling.best', {}); assert(/핀 잔치/.test(el('resEyebrow').textContent) && /몽땅 \d번/.test(el('resBody').innerHTML) && best[0] && best[0].score === Math.max(...G.players.map(p => BW.totalOf(p))) && best[3].score === 90 && !best[5], `결과표와 핀 잔치 기록은 따로 (${best[0] && best[0].score}점)`);
+  assert(!got.some(id => /strike|turkey|spare|split|hundred|150|200|clean/.test(id)), `보통 볼링의 스티커는 안 붙음 (${got.join(' ') || '없음'})`); assert(!nan && !draw.nan && audioLog.bad.length === 0, 'HUD와 소리에 이상한 값 없음');
+  // 막는 막대 · 도랑
+  startGame([{ cpu: -1, bumper: true }], 0); runUntil(() => G.state === 'aim', 8, false); G.players[0].x = 0.4; G.players[0].ang = 3; BW.startThrow(0.6); runUntil(() => ball.st === 'pit' || ball.st === 'gutter', 8, false); assert(ball.st === 'pit' && ball.bumps > 0, '넓은 레인에서도 범퍼가 막아 줌');
+  startGame([{ cpu: -1 }], 0); runUntil(() => G.state === 'aim', 8, false); G.players[0].x = 0.5; G.players[0].ang = 3; BW.startThrow(0.6); runUntil(() => G.state === 'result', 12, false); assert(G.players[0].frames[0][0] === 0 && Math.abs(ball.r - 0.108) < 0.03, '도랑에 빠지면 0점이고 커지던 공은 도로 작아짐');
+  // 컴퓨터 친구: 쉬움 < 어려움
+  const sum = [0, 0, 0]; let stuck = 0; for (let k = 0; k < 6; k++) { startGame([{ cpu: k % 3 }, { cpu: (k + 1) % 3 }, { cpu: (k + 2) % 3 }], 0); if (runUntil(() => G.state === 'end', 400, false) > 23990) stuck++; for (const p of G.players) sum[p.cpu] += BW.totalOf(p) / 6; }
+  assert(!stuck && sum[0] < sum[2] - 20 && sum[0] > 150 && sum[2] < 430, `컴퓨터 친구 평균: 쉬움 ${sum[0].toFixed(0)} · 보통 ${sum[1].toFixed(0)} · 어려움 ${sum[2].toFixed(0)}점`);
+  // 보통 볼링으로 돌아오면 그대로
+  startGame([{ cpu: -1 }], 3); runUntil(() => G.state === 'aim', 8); BW.render(); assert(!G.party && pins.length === 10 && Math.abs(BW.LANE.half - 0.527) < 1e-9 && Math.abs(BW.LANE.len - 18.29) < 1e-9 && BW.AIM[0].hi === 0.4 && G3.pins.visible && !G3.wide.visible && !G3.many.visible, '보통 볼링으로 돌아오면 레인·핀·조준이 원래대로');
+  BW.settings.frames = 0; BW.startDemo(); run(40, null, false); assert(G.demo && G.party && pins.length > 15 && errors.length === 0, '메뉴에서 핀 잔치를 고르면 시범 경기도 핀 잔치'); BW.settings.frames = 5; BW.toMenu(); assert(!G.party, '다른 것을 고르면 보통 시범 경기'); N.stickers = was; run(0.2, null, false);
 }
 
 console.log('\n' + (process.exitCode ? '실패한 검사가 있어요' : '모두 통과'));

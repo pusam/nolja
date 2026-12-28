@@ -3,6 +3,7 @@
  *  - 차례대로 자리·방향·휘기(커브)를 정하고 휘두르면 굴러감. 세게 휘두를수록 빠르고, 느릴수록 더 휨
  *  - 핀 10개: 위에서 본 2D 물리 + 넘어지는 각도. 공·서 있는 핀·넘어지는 핀·누운 핀이 서로 부딪히고 옆 벽에 튕김
  *  - 정식 점수 (스트라이크는 다음 공 2개, 스페어는 다음 공 1개 보너스 · 마지막 프레임 보너스 공) · 3·5·10프레임
+ *  - 핀 잔치: 넓은 레인에서 한 판에 한 번씩. 판마다 핀이 늘어나고(15 → 91개) 공은 굴러가며 커짐. 몽땅 쓰러뜨리면 그 판은 두 배 (settings.frames가 0)
  *  - 아이용 범퍼(도랑 막이)는 선수마다 켜고 끔 · CPU 친구 쉬움·보통·어려움
  *  - 공용 모듈: shared/store.js · audio.js · joycon.js · characters.js
  * ============================================================ */
@@ -41,7 +42,7 @@ const settings = {
   mode: S.get('bowling.mode', 'family'),     // 'family' 함께 치기 (2~4명 차례대로) | 'solo' 혼자 치기 (+ CPU 친구)
   count: S.get('bowling.count', 2),          // 함께 치기 인원
   cpu: S.get('bowling.cpu', 1),              // 혼자 치기의 CPU 친구: -1 없음 · 0 쉬움 · 1 보통 · 2 어려움
-  frames: S.get('bowling.frames', 5),        // 3 · 5 · 10 프레임
+  frames: S.get('bowling.frames', 5),        // 3 · 5 · 10 프레임 · 0 핀 잔치
   guide: S.get('bowling.guide', 'full'),     // 굴러갈 길 미리 보기: 'full' 핀까지 · 'short' 화살표까지 · 'off'
   chars: S.get('bowling.chars', null),       // 자리 1~4의 캐릭터
   bumpers: S.get('bowling.bumpers', [false, false, false, false]),
@@ -53,7 +54,7 @@ const KEYS = { mode: 'bowling.mode', count: 'bowling.count', cpu: 'bowling.cpu',
 if (!['family', 'solo'].includes(settings.mode)) settings.mode = 'family';
 if (![2, 3, 4].includes(settings.count)) settings.count = 2;
 if (![-1, 0, 1, 2].includes(settings.cpu)) settings.cpu = 1;
-if (![3, 5, 10].includes(settings.frames)) settings.frames = 5;
+if (![3, 5, 10, 0].includes(settings.frames)) settings.frames = 5;
 if (!['full', 'short', 'off'].includes(settings.guide)) settings.guide = 'full';
 if (!Array.isArray(settings.chars) || settings.chars.length !== 4 || settings.chars.some(k => !Number.isInteger(k) || k < 0 || k >= CHARS.length)) {
   const shared = Array.isArray(P0.chars) ? P0.chars.filter(k => Number.isInteger(k) && k >= 0 && k < CHARS.length) : [];
@@ -70,6 +71,7 @@ const game = {
   demo: true,          // 메뉴 뒤에서 도는 CPU 시범 경기
   paused: false,
   players: [], F: 10,  // 선수들 · 프레임 수
+  party: false,        // 핀 잔치 (F = 판 수)
   cur: 0, frame: 0,    // 지금 치는 선수 · 프레임 (0부터)
   stateT: 0, step: 0, same: false,   // step: 조준에서 고치는 것 0 자리 · 1 방향 · 2 휘기 / same: 같은 선수의 다음 공
   pow: 0.5, powKnown: false, throwT: -9, releaseT: -9,
@@ -104,6 +106,7 @@ const sfx = {
   crash: n => { if (!quiet()) A.pinCrash(n); },
   bumper: p => { if (!quiet()) A.bumper(p); },
   gutter: () => { if (!quiet()) A.gutter(); },
+  gold: () => { if (!quiet()) A.itemGet(); }, grow: () => { if (!quiet()) A.trick(); },
   drop: () => { if (!quiet()) A.ballDrop(); },
   sweep: () => { if (!quiet()) A.sweep(); },
   strike: n => { if (!quiet()) { A.cheer(1.4 + 0.4 * Math.min(n, 3)); A.jingle(n >= 2); } },
@@ -121,12 +124,22 @@ const sfx = {
 //  - 공 14파운드(6.4kg, 지름 21.6cm), 핀 1.55kg 높이 38.1cm (가장 굵은 곳 지름 12.1cm), 핀 사이 30.48cm 정삼각형
 //  - 레인 앞쪽엔 기름이 발려 공이 미끄러지고(거의 똑바로), 뒤쪽 마른 곳에서 회전이 먹혀 휨
 // ============================================================
-const LANE = { half: 0.527, gutter: 0.235, len: 18.29, deck: 19.16, kick: 0.762, spacing: 1.7 };
+const LANE = { half: 0.527, gutter: 0.235, len: 18.29, deck: 19.16, kick: 0.762, spacing: 1.7 };   // 핀 잔치에서는 넓어지고 1번 핀(len)이 앞으로 나옴 (setLane)
 const BALL_R = 0.108, BALL_M = 6.4;
 const PIN = { h: 0.381, r: 0.06, rl: 0.05, m: 1.55, body: 0.33, com: 0.165, I: 1.55 * 0.381 * 0.381 / 12 };
 // 핀 번호 1~10 (배열은 0~9): 1번이 맨 앞, 7번이 왼쪽 뒤 구석, 10번이 오른쪽 뒤 구석
-const SPOTS = [[0, 0], [-1, 1], [1, 1], [-2, 2], [0, 2], [2, 2], [-3, 3], [-1, 3], [1, 3], [3, 3]].map(([c, r]) => ({ x: c * 0.1524, z: LANE.len + r * 0.2639 }));
-const NEAR = SPOTS.map((a, i) => SPOTS.map((b, j) => i !== j && Math.hypot(a.x - b.x, a.z - b.z) < 0.32));   // 바로 붙은 핀
+const TEN = [[0, 0], [-1, 1], [1, 1], [-2, 2], [0, 2], [2, 2], [-3, 3], [-1, 3], [1, 3], [3, 3]].map(([c, r]) => ({ x: c * 0.1524, z: LANE.len + r * 0.2639 }));
+const NEAR = TEN.map((a, i) => TEN.map((b, j) => i !== j && Math.hypot(a.x - b.x, a.z - b.z) < 0.32));   // 바로 붙은 핀
+// 핀 잔치: 가운데 레인 셋의 자리에 넓은 레인 하나. 뒤쪽 줄은 늘 같은 자리, 판마다 앞쪽으로 두 줄씩 늘고 레인도 그만큼 넓어짐
+const ROWS = [5, 7, 9, 11, 13], GROW = [0.15, 0.18, 0.21, 0.24, 0.27];   // 판마다 핀 줄 수(15 · 28 · 45 · 66 · 91개) · 굴러가며 커진 공의 반지름
+const NARROW = { half: LANE.half, gutter: LANE.gutter, len: LANE.len, kick: LANE.kick }, WIDEST = 12 * 0.1524 + 0.07;
+const wideOf = rows => { const half = (rows - 1) * 0.1524 + 0.07; return { half, kick: half + NARROW.gutter }; };   // 옆 벽이 핀 가까이 있어야 튕겨 나온 핀이 남은 핀을 넘김 (보통 레인과 같은 틈)
+const pinsIn = rows => rows * (rows + 1) / 2, lastRow = TEN[9].z, goldFor = round => 10 + 5 * round;   // goldFor: 그 판의 금핀을 맞히면 더 받는 점수
+const rackOf = rows => { const out = []; for (let r = 0; r < rows; r++) for (let c = 0; c <= r; c++) out.push({ x: (2 * c - r) * 0.1524, z: lastRow - (rows - 1 - r) * 0.2639 }); return out; };
+// 금핀: 핀 무리 3.5m 앞에 혼자, 가운데에서 살짝 비켜 섬(판마다 더 멀리). 가운데로 똑바로 굴리면 안 맞음 → 옆으로 굴리거나, 비스듬히·휘어서 둘 다 노림
+const goldSpot = (rows, i) => ({ x: (Math.random() < 0.5 ? -1 : 1) * (0.35 + 0.1 * i), z: lastRow - (rows - 1) * 0.2639 - 3.5 });
+const partyRack = round => rackOf(ROWS[round]).concat(game.gold ? [game.gold[round]] : []);   // 맨 끝이 금핀
+let SPOTS = TEN, bigR = BALL_R, gold = -1;   // 지금 세우는 핀 자리 · 공이 어디까지 커지나 (보통 볼링은 그대로) · 금핀 번호
 const DT = 1 / 240;
 // 조준에서 고치는 것: 자리(파울 라인에서 놓는 곳) · 방향(도) · 휘기 (- 왼쪽으로 휨 · + 오른쪽으로 휨)
 const AIM = [
@@ -137,19 +150,24 @@ const AIM = [
 const HOOK = 1.25;
 const speedOf = pow => 4.3 + 4.6 * clamp(pow, 0, 1);   // 휘두른 세기 0~1 → 공 빠르기 (시속 15~32km)
 const dryness = z => smooth((z - 8.5) / 7.5);           // 0 기름 · 1 마름
-const BUMP_X = LANE.half + 0.02 - BALL_R;               // 범퍼가 있으면 공 가운데가 여기까지만
+// 레인을 바꿈: round 0~4는 핀 잔치의 몇째 판, -1은 보통 볼링
+function setLane(round) {
+  const wide = round >= 0; SPOTS = wide ? partyRack(round) : TEN; bigR = wide ? GROW[round] : BALL_R; gold = wide && game.gold ? SPOTS.length - 1 : -1;
+  Object.assign(LANE, NARROW, wide ? wideOf(ROWS[round]) : null); LANE.len = SPOTS[0].z;
+  const hi = wide ? LANE.half - 0.15 : 0.4; Object.assign(AIM[0], { lo: -hi, hi, rate: 0.12 + hi * 0.45, nudge: 0.01 + hi * 0.0425 });
+}
 
 // 레인 위를 구르는 공 한 걸음 (핀·도랑은 따로): 마른 곳일수록 회전 쪽으로 휘고, 조금씩 느려짐
 function laneStep(b, dt) {
   const v = Math.hypot(b.vx, b.vz) || 1e-6, dry = dryness(b.z);
   b.vx += b.spin * HOOK * (0.12 + 0.88 * dry) * (v / 7) * dt;
-  const v2 = Math.max(0.6, v - (0.22 + 0.3 * dry) * dt), k = v2 / (Math.hypot(b.vx, b.vz) || 1e-6);
+  const v2 = Math.max(b.r > BALL_R ? 1.7 : 0.6, v - (0.22 + 0.3 * dry) * dt), k = v2 / (Math.hypot(b.vx, b.vz) || 1e-6);
   b.vx *= k; b.vz *= k;
   b.x += b.vx * dt; b.z += b.vz * dt;
 }
 function bumperBounce(b) {   // 범퍼(도랑 막이)에 "퉁". 튕겼으면 true
-  if (Math.abs(b.x) <= BUMP_X) return false;
-  const s = Math.sign(b.x); b.x = s * BUMP_X;
+  const lim = LANE.half + 0.02 - (b.r || BALL_R); if (Math.abs(b.x) <= lim) return false;   // 공 가운데가 여기까지만
+  const s = Math.sign(b.x); b.x = s * lim;
   if (b.vx * s <= 0) return false;
   b.vx = -b.vx * 0.45; b.spin *= 0.4;
   return true;
@@ -171,15 +189,15 @@ function predictPath(x0, angDeg, spin, v, opt = {}) {
   return { x: b.x, z: b.z, gutter };
 }
 
-const ball = { x: 0, z: 0, y: 0, vx: 0, vz: 0, spin: 0, st: 'hold', bumper: false, hitT: -1, gutT: -1, pitT: -1, v0: 0, bumps: 0 };
-const pins = [];
-const sim = { t: 0, acc: 0, settle: 0, sndT: -9 };
+const ball = { x: 0, z: 0, y: 0, r: BALL_R, m: BALL_M, vx: 0, vz: 0, spin: 0, st: 'hold', bumper: false, hitT: -1, gutT: -1, pitT: -1, v0: 0, bumps: 0 };
+const pins = [], line = [];   // line: 핀 잔치에서 핀을 앞뒤 순서로 늘어놓은 것 (manyPins)
+const sim = { t: 0, acc: 0, settle: 0, sndT: -9, fallT: 0 };   // fallT: 마지막으로 핀이 넘어지기 시작한 때
 // 핀 상태: up 서 있음 · fall 넘어지는 중 · down 누움 · gone 구덩이·도랑에 빠짐 (보이기만) · off 정리돼서 없음
 function makePin(i) {   // 핀 세우는 기계도 몇 mm씩은 어긋나게 세움
   const s = SPOTS[i];
   return { i, x: s.x + (Math.random() - 0.5) * 0.008, z: s.z + (Math.random() - 0.5) * 0.008, vx: 0, vz: 0, st: 'up', th: 0, om: 0, dx: 0, dz: 1, yv: 0, wob: 0, wx: 0, wz: 1, wobT: 0, fallAt: -1, y: 0, vy: 0, res: 1, gut: false, lift: 0 };
 }
-function resetRack() { pins.length = 0; for (let i = 0; i < 10; i++) pins.push(makePin(i)); }
+function resetRack() { pins.length = 0; for (let i = 0; i < SPOTS.length; i++) pins.push(makePin(i)); line.length = 0; if (pins.length > 10) line.push(...pins); }
 resetRack();
 
 // 핀 몸통을 위에서 본 선분 [바닥 x, z, 머리 쪽 x, z, 굵기]. 서 있으면 점, 넘어갈수록 길어짐
@@ -187,6 +205,7 @@ const SA = [0, 0, 0, 0, 0], SB = [0, 0, 0, 0, 0];
 function pinSeg(p, o) {
   o[0] = p.x; o[1] = p.z;
   if (p.st === 'up') { o[2] = p.x; o[3] = p.z; o[4] = PIN.r; return o; }
+  if (p.st === 'down') { o[2] = p.x + p.dx * PIN.body; o[3] = p.z + p.dz * PIN.body; o[4] = PIN.rl; return o; }
   const L = PIN.body * Math.sin(p.th);
   o[2] = p.x + p.dx * L; o[3] = p.z + p.dz * L;
   o[4] = PIN.rl + (PIN.r - PIN.rl) * Math.cos(p.th);
@@ -229,7 +248,8 @@ function invMassAt(p, s, nx, nz) {   // 누운 핀은 끝을 맞으면 빙글 �
 function startFall(p, dx, dz, om) {
   if (p.st !== 'up') return;
   const d = Math.hypot(dx, dz) || 1;
-  p.st = 'fall'; p.dx = dx / d; p.dz = dz / d; p.th = Math.max(p.th, 0.06); p.om = clamp(om, 1, 16); p.wob = 0; p.fallAt = -1;
+  sim.fallT = sim.t; if (p.i === gold) { sfx.gold(); glitter(p.x, p.z); }
+  p.st = 'fall'; p.dx = dx / d; p.dz = dz / d; p.th = Math.max(p.th, 0.06); p.om = clamp(om, 1, 16); p.wob = 0; p.fallAt = -1; p.fellT = sim.t;
 }
 // 서 있는 핀이 받은 속도 변화 → 세면 바로 넘어지고, 약하면 휘청 (많이 휘청이면 조금 뒤에 쓰러짐)
 function knock(p, dvx, dvz, t) {
@@ -243,7 +263,7 @@ function knock(p, dvx, dvz, t) {
 }
 function applyImpulse(p, jx, jz, s, t) {
   if (p.st === 'up') { knock(p, jx / PIN.m, jz / PIN.m, t); return; }
-  if (p.st === 'fall') { p.vx += jx / PIN.m * 0.4; p.vz += jz / PIN.m * 0.4; p.om *= 0.8; return; }   // 넘어지다 걸리면 조금 느려짐
+  if (p.st === 'fall') { p.vx += jx / PIN.m * 0.4; p.vz += jz / PIN.m * 0.4; if (!line.length || sim.t - p.fellT < 0.7) p.om *= 0.8; return; }   // 넘어지다 걸리면 조금 느려짐 (핀 잔치: 서로 기댄 채 버티지는 않게)
   p.vx += jx / PIN.m; p.vz += jz / PIN.m;
   const l = s * PIN.body - PIN.com;
   p.yv = clamp(p.yv + (p.dx * l * jz - p.dz * l * jx) / PIN.I, -22, 22);
@@ -256,14 +276,14 @@ function collideBall(p, t) {
   if (p.st === 'gone' || p.st === 'off') return;
   pinSeg(p, SA);
   closest(ball.x, ball.z, ball.x, ball.z, SA[0], SA[1], SA[2], SA[3]);
-  const R = BALL_R + SA[4];
+  const R = ball.r + SA[4];
   if (CP[2] >= R * R) return;
   const s = CP[1], qx = SA[0] + (SA[2] - SA[0]) * s, qz = SA[1] + (SA[3] - SA[1]) * s;
   let nx = qx - ball.x, nz = qz - ball.z; const d = Math.hypot(nx, nz);
   if (d < 1e-6) { nx = 0; nz = 1; } else { nx /= d; nz /= d; }
-  const wb = 1 / BALL_M, wp = invMassAt(p, s, nx, nz), sum = wb + wp, pen = R - d;
+  const wb = 1 / ball.m, wp = invMassAt(p, s, nx, nz), sum = wb + wp, pen = R - d;
   ball.x -= nx * pen * wb / sum; ball.z -= nz * pen * wb / sum;
-  p.x += nx * pen * wp / sum; p.z += nz * pen * wp / sum;
+  p.x += nx * pen * wp / sum; p.z += nz * pen * wp / sum; p.idle = false;
   pinPointVel(p, s, PV);
   const vn = (PV[0] - ball.vx) * nx + (PV[1] - ball.vz) * nz;
   if (vn >= 0) return;
@@ -272,7 +292,7 @@ function collideBall(p, t) {
   const jx = j * (nx * c - nz * sn), jz = j * (nx * sn + nz * c);
   ball.vx -= jx * wb; ball.vz -= jz * wb;
   applyImpulse(p, jx, jz, s, t);
-  if (ball.hitT < 0) { ball.hitT = t; sfx.crash(clamp(Math.hypot(ball.vx, ball.vz) / 8, 0.3, 1) * 10); }
+  if (ball.hitT < 0 && p.i !== gold) { ball.hitT = t; sfx.crash(clamp(Math.hypot(ball.vx, ball.vz) / 8, 0.3, 1) * 10); }
   else hitSound(j);
 }
 function collidePins(a, b, t) {
@@ -289,7 +309,7 @@ function collidePins(a, b, t) {
   if (d < 1e-6) { nx = b.x - a.x; nz = b.z - a.z; d = Math.hypot(nx, nz); if (d < 1e-6) { nx = 1; nz = 0; } else { nx /= d; nz /= d; } d = 0; }
   else { nx /= d; nz /= d; }
   const wa = invMassAt(a, s, nx, nz), wb = invMassAt(b, u, nx, nz), sum = wa + wb, pen = R - d;
-  a.x -= nx * pen * wa / sum; a.z -= nz * pen * wa / sum; b.x += nx * pen * wb / sum; b.z += nz * pen * wb / sum;
+  a.x -= nx * pen * wa / sum; a.z -= nz * pen * wa / sum; b.x += nx * pen * wb / sum; b.z += nz * pen * wb / sum; a.idle = b.idle = false;
   pinPointVel(a, s, PV); pinPointVel(b, u, PW);
   const vn = (PW[0] - PV[0]) * nx + (PW[1] - PV[1]) * nz;
   if (vn >= 0) return;
@@ -304,6 +324,7 @@ function ballStep(dt) {
   const b = ball;
   if (b.st === 'lane') {
     laneStep(b, dt);
+    if (bigR > BALL_R) { if (b.r === BALL_R && b.z > 1.5) sfx.grow(); b.r = lerp(BALL_R, bigR, smooth((b.z - 1.5) / 6)); b.m = BALL_M * Math.pow(b.r / BALL_R, 3); }   // 핀 잔치: 굴러가며 커짐
     if (b.bumper) { if (bumperBounce(b)) { b.bumps++; game.stats.bumps++; sfx.bumper(clamp(Math.abs(b.vx) / 1.5, 0.2, 1)); } }
     else if (Math.abs(b.x) > LANE.half) { b.st = 'gutter'; b.gutT = sim.t; if (b.hitT < 0) { game.stats.gutters++; sfx.gutter(); } }
     if (b.z > LANE.deck + 0.05) { b.st = 'pit'; b.pitT = sim.t; }
@@ -311,15 +332,16 @@ function ballStep(dt) {
     const gx = Math.sign(b.x) * (LANE.half + LANE.gutter / 2);
     b.x += (gx - b.x) * Math.min(1, dt * 10); b.vx = 0;
     b.vz = Math.max(1, b.vz - 0.3 * dt); b.z += b.vz * dt;
-    b.y = Math.max(-0.075, b.y - dt * 0.8);
+    b.y = Math.max(-0.075, b.y - dt * 0.8); b.r = Math.max(BALL_R, b.r - dt * 0.5);   // 커졌던 공은 도로 작아짐
     if (b.z > LANE.deck + 0.05) { b.st = 'pit'; b.pitT = sim.t; }
   } else if (b.st === 'pit') {
     b.z = Math.min(b.z + b.vz * dt * 0.4, LANE.deck + 0.5); b.y = Math.max(-0.45, b.y - dt * 2.5);
   }
 }
 function pinStep(p, dt, t) {
-  if (p.st === 'off') return;
+  if (p.st === 'off' || p.idle) return;
   if (p.st === 'gone') {   // 구덩이로 떨어지거나 도랑에 누움 (보이기만 함)
+    if (p.y <= -0.7) p.idle = true;   // 구덩이 바닥
     if (p.th < Math.PI / 2) p.th = Math.min(Math.PI / 2, p.th + dt * 7);
     if (p.gut) {
       p.y = Math.max(-0.07, p.y - dt * 0.6);
@@ -331,9 +353,9 @@ function pinStep(p, dt, t) {
     }
     return;
   }
-  let sp = Math.hypot(p.vx, p.vz);
+  let sp = Math.hypot(p.vx, p.vz); const drag = line.length && ball.hitT >= 0 ? Math.max(0, t - ball.hitT - 2.5) * 4 : 0;   // 핀 잔치: 조금 뒤부터는 누운 핀이 빨리 멎게 (오래 기다리지 않게)
   if (sp > 1e-6) {   // 미끄러짐 마찰: 서 있는 핀은 금방 멈추고, 누운 핀은 좀 미끄러짐
-    const dec = (p.st === 'up' ? 9 : p.st === 'fall' ? (p.th < 0.5 ? 3 : 1.2) : 2.6) * dt;
+    const dec = (p.st === 'up' ? 9 : p.st === 'fall' ? (p.th < 0.5 ? 3 : 1.2) : 2.6 + drag) * dt;
     const k = Math.max(0, sp - dec) / sp; p.vx *= k; p.vz *= k; sp *= k;
     if (sp < 1e-4) { p.vx = 0; p.vz = 0; sp = 0; }
   }
@@ -348,7 +370,7 @@ function pinStep(p, dt, t) {
     const a = p.yv * dt, c = Math.cos(a), s = Math.sin(a), cx = p.x + p.dx * PIN.com, cz = p.z + p.dz * PIN.com;
     const ndx = p.dx * c - p.dz * s, ndz = p.dx * s + p.dz * c;
     p.dx = ndx; p.dz = ndz; p.x = cx - ndx * PIN.com; p.z = cz - ndz * PIN.com;
-    p.yv *= Math.max(0, 1 - 2.2 * dt); if (Math.abs(p.yv) < 0.05) p.yv = 0;
+    p.yv *= Math.max(0, 1 - (2.2 + drag) * dt); if (Math.abs(p.yv) < 0.05) p.yv = 0;
   }
   if (p.z > LANE.len - 1.3) {   // 옆 벽(킥백)에 튕겨서 다시 핀 쪽으로
     pinSeg(p, SA);
@@ -362,13 +384,30 @@ function pinStep(p, dt, t) {
   const lean = p.st === 'up' ? 0 : PIN.com * Math.sin(p.th), cx = p.x + p.dx * lean, cz = p.z + p.dz * lean;
   if (cz > LANE.deck + 0.03) { p.st = 'gone'; p.gut = false; p.vy = 0; }                                         // 뒤 구덩이로
   else if (Math.abs(cx) > LANE.half + 0.04 && sp < 1.5) { p.st = 'gone'; p.gut = true; if (!p.dx && !p.dz) p.dz = 1; }   // 옆 도랑으로 (빨리 날아가는 핀은 벽까지)
+  else if (!p.vx && !p.vz && !p.yv && p.st !== 'fall' && !p.wob && p.fallAt < 0) p.idle = true;   // 가만히 있는 핀은 누가 건드릴 때까지 쉼
+}
+function manyPins(t) {   // 핀이 아주 많을 때: 핀마다 차지하는 네모가 겹치는 것끼리만, 그것도 둘 중 하나는 움직일 때만
+  const n = line.length;
+  for (let i = 0; i < n; i++) {
+    const p = line[i];
+    if (!p.idle || !p.still) {
+      const l = p.st === 'up' ? 0 : p.st === 'down' ? PIN.body / 2 : PIN.body / 2 * Math.sin(p.th), hz = Math.abs(p.dz) * l + PIN.r + 0.004, cz = p.z + p.dz * l;
+      p.still = p.st !== 'fall' && !p.vx && !p.vz && !p.yv; p.cx = p.x + p.dx * l; p.hx = Math.abs(p.dx) * l + PIN.r + 0.004; p.lo = cz - hz; p.hi = cz + hz;
+    }
+    let j = i - 1; while (j >= 0 && line[j].lo > p.lo) { line[j + 1] = line[j]; j--; } line[j + 1] = p;   // 앞쪽부터 늘어놓기: 거의 그대로라 한두 칸만 옮기면 됨
+  }
+  for (let i = 0; i < n; i++) {
+    const a = line[i]; if (a.st === 'gone' || a.st === 'off') continue;
+    for (let j = i + 1; j < n; j++) { const b = line[j]; if (b.lo > a.hi) break; if ((!a.still || !b.still) && Math.abs(a.cx - b.cx) < a.hx + b.hx) collidePins(a, b, t); }
+  }
 }
 function physicsStep(dt) {
   sim.t += dt;
   const t = sim.t;
   ballStep(dt);
   for (const p of pins) pinStep(p, dt, t);
-  if (ball.st === 'lane' && ball.z > LANE.len - 0.4) for (const p of pins) collideBall(p, t);
+  if (ball.st === 'lane' && ball.z > LANE.len - (gold < 0 ? 0.4 : 4)) for (const p of pins) collideBall(p, t);
+  if (line.length) { manyPins(t); return; }
   for (let i = 0; i < 10; i++) {
     const a = pins[i];
     if (a.st === 'gone' || a.st === 'off') continue;
@@ -381,8 +420,10 @@ function simulate(dt) {
   while (sim.acc >= DT && n++ < 60) { sim.acc -= DT; physicsStep(DT); }
 }
 function pinsSettled() {
+  const calm = game.party && sim.t - sim.fallT > 1.3;   // 핀 잔치: 한동안 넘어진 핀이 없으면 누운 핀은 미끄러지고 있어도 됨
   for (const p of pins) {
     if (p.st === 'fall') return false;
+    if (calm && p.st === 'down') continue;
     if (p.st === 'gone' || p.st === 'off') continue;
     if (Math.hypot(p.vx, p.vz) > 0.04) return false;
     if (p.st === 'up' && (p.wob > 0.05 || p.fallAt > 0)) return false;
@@ -423,7 +464,9 @@ function frameTotals(frames, F) {
   return out;
 }
 // 지금까지 확정된 점수 (보너스를 기다리는 프레임은 지금까지 쓰러뜨린 만큼만 더함)
+const partyScore = (round, [n, g]) => (n >= pinsIn(ROWS[round]) ? 2 * n : n) + (g ? goldFor(round) : 0);   // 핀 잔치: 몽땅이면 두 배 · 금핀은 따로 더함
 function totalOf(p, F = game.F) {
+  if (game.party) return p.frames.reduce((a, fr, i) => a + partyScore(i, fr), 0);
   const t = frameTotals(p.frames, F);
   let sure = 0, k = 0;
   for (; k < t.length && t[k] !== null; k++) sure = t[k];
@@ -469,10 +512,11 @@ function makePlayer(slot, ch, cpu = -1, bumper = false, dev = null) {
     color: cpu >= 0 ? COLORS[4] : COLORS[slot % 4], hand: Math.random() < 0.75 ? 1 : -1 };   // hand: CPU가 거는 휘기 (1 = 왼쪽으로 휘어 1·3번 사이로)
 }
 const THROW = { release: 0.36, dur: 0.95 };   // 휘두르기 시작 → 공을 놓는 순간 · 팔로스루 끝
-const SWEEP_DUR = 1.75;
+const SWEEP_DUR = 1.75, RAIN = { at: 1.15, step: 0.05, fall: 0.42, dur: 2.5 };   // 핀 정리에 걸리는 시간 · 핀 잔치: 새 핀이 앞줄부터 우수수 떨어져 섬
+const sweepDur = () => (game.party ? RAIN.dur : SWEEP_DUR);
 
 function newGame(t) {
-  resetRack(); ball.st = 'hold'; ball.y = 0;
+  game.gold = game.party ? ROWS.map(goldSpot) : null; setLane(game.party ? 0 : -1); resetRack(); ball.st = 'hold'; ball.y = 0;
   game.cur = 0; game.frame = 0; game.winner = -1; game.tie = false; game.msg = null; game.resultShown = false; game.newRack = true; game.sweep = null;
   for (const p of game.players) { p.frames = []; p.streak = 0; p.strikes = 0; p.spares = 0; }
   enterTurn(t, false);
@@ -503,10 +547,10 @@ function release(t, mo = null) {
   // 사람도 매번 똑같진 않게 조금 흔들림: 세게 굴릴수록 더 (빠른 공은 핀을 잘 쓰러뜨리지만 덜 정확). CPU는 계획에 이미 넣음
   const a = (p.ang + (mo ? mo.dAng : 0) + (human ? gauss() * (0.04 + 0.12 * game.pow * game.pow) : 0)) * Math.PI / 180;
   const spin = mo ? clamp(p.spin + mo.spin, -1, 1) : p.spin;
-  Object.assign(ball, { x: p.x, z: 0.05, y: 0, vx: v * Math.sin(a), vz: v * Math.cos(a), spin, st: 'lane', bumper: !!p.bumper, hitT: -1, gutT: -1, pitT: -1, v0: v, bumps: 0 });
+  Object.assign(ball, { x: p.x, z: 0.05, y: 0, r: BALL_R, m: BALL_M, vx: v * Math.sin(a), vz: v * Math.cos(a), spin, st: 'lane', bumper: !!p.bumper, hitT: -1, gutT: -1, pitT: -1, v0: v, bumps: 0 });
   game.standing = pins.filter(q => q.st === 'up').map(q => q.i);
   for (const q of pins) q.res = 0.75 + Math.random() * 0.5;   // 핀마다 버티는 힘이 조금씩 다름
-  sim.t = 0; sim.acc = 0; sim.settle = 0; sim.sndT = -9;
+  sim.t = 0; sim.acc = 0; sim.settle = 0; sim.sndT = -9; sim.fallT = 0;
   game.stats.throws++; game.speedKmh = Math.round(v * 3.6);
   game.state = 'roll'; game.stateT = t; game.releaseT = t;
   sfx.drop(); rumbleHuman(0.35, 70);
@@ -519,6 +563,7 @@ function updateRoll(dt, t) {
 }
 const stick = (id, p) => { if (p.cpu < 0 && !game.demo && N.stickers) N.stickers.give(id, game.players.filter(q => q.cpu < 0).length > 1 ? p.slot : -1); };   // 스티커북 (shared/stickers.js): 처음 해낸 것만 한 번 알림
 function finishBall(t) {
+  if (game.party) { finishParty(t); return; }
   const p = cur(), last = game.frame === game.F - 1;
   const fr = p.frames[game.frame] || (p.frames[game.frame] = []);
   const fresh = game.standing.length === 10 && (fr.length === 0 || needRack(fr, last));
@@ -531,7 +576,7 @@ function finishBall(t) {
     p.streak++; p.strikes++; game.stats.strikes++; big = true; color = '#ffd84d';
     text = p.streak >= 4 ? `${p.streak}연속 스트라이크!` : ['스트라이크!', '더블!', '터키!'][p.streak - 1];
     if (p.streak >= 2) sub = `스트라이크 ${p.streak}번 연속`;
-    sfx.strike(p.streak); rumbleHuman(0.8, 320); stick('b-strike', p); if (p.streak >= 3) stick('b-turkey', p);
+    sfx.strike(p.streak); confetti(p.streak > 1); rumbleHuman(0.8, 320); stick('b-strike', p); if (p.streak >= 3) stick('b-turkey', p);
   } else if (!fresh && knocked === game.standing.length && knocked > 0) {
     p.spares++; game.stats.spares++; big = true; color = '#7ee0ff'; text = '스페어!';
     sfx.spare(); rumbleHuman(0.5, 180); stick('b-spare', p); if (isSplit(game.standing)) stick('b-split', p);
@@ -548,13 +593,34 @@ function finishBall(t) {
   game.newRack = game.frameOver || needRack(fr, last);
   game.state = 'result'; game.stateT = t;
 }
+function finishParty(t) {   // 핀 잔치: 한 번 굴려 몇 개나
+  const p = cur(), all = pinsIn(ROWS[game.frame]), n = pins.filter(q => q.st !== 'up' && q.i < all).length, gutterBall = ball.gutT >= 0 && ball.hitT < 0, got = pins[gold].st !== 'up', plus = got ? ` · 금핀 +${goldFor(game.frame)}점` : '';
+  for (const q of pins) if (q.st === 'up') q.res = 99;   // 다 센 뒤에는 더 안 넘어지게
+  p.frames[game.frame] = [n, got ? 1 : 0]; game.lastKnock = n; game.frameOver = game.newRack = true;
+  if (n === all) {
+    p.streak++; p.strikes++; game.stats.strikes++; sfx.strike(p.streak + 1); confetti(true); rumbleHuman(0.9, 500);
+    showMsg('몽땅!', '#ffd84d', `${n}개 모두 쓰러뜨려서 두 배 · ${2 * n}점${plus}`, true);
+  } else {
+    p.streak = 0; const big = n >= all * 0.8;
+    if (!n) sfx.groan(); else if (big) { sfx.applause(0.6); sfx.ooh(); } else if (n >= all * 0.5) sfx.ooh();
+    showMsg(n ? `${big ? '와르르 ' : ''}${n}개!` : got ? '금핀!' : gutterBall ? '도랑에 빠졌어요' : '아깝다!', big ? '#7ee0ff' : n ? '#ffffff' : '#d9d3ee', n ? `${all}개 중에 ${all - n}개 남았어요${plus}` : got ? `그래도 금핀으로 ${goldFor(game.frame)}점` : '', big);
+  }
+  game.state = 'result'; game.stateT = t;
+}
 function startSweep(t) {
+  const round = game.frame + (game.cur + 1 < game.players.length ? 0 : 1);   // 핀 잔치: 다음에 세울 핀이 몇째 판 것인가
   game.state = 'sweep'; game.stateT = t;
-  game.sweep = { t0: t, keep: game.newRack ? [] : pins.filter(q => q.st === 'up').map(q => q.i) };
+  game.sweep = { t0: t, keep: game.newRack ? [] : pins.filter(q => q.st === 'up').map(q => q.i), round, fresh: false, row: 0 };
   sfx.sweep();
 }
+function rain(t) {   // 핀 잔치: 다 쓸었으면 다음 판의 레인으로 바꾸고 새 핀을 떨어뜨림. 한 줄씩 바닥에 닿는 소리
+  const sw = game.sweep; if (!sw.fresh) { if (t - sw.t0 > RAIN.at - 0.1 && sw.round < game.F) { sw.fresh = true; setLane(sw.round); resetRack(); } return; }
+  if (sw.row >= ROWS[sw.round]) return;
+  if (t - sw.t0 > RAIN.at + RAIN.fall + sw.row * RAIN.step) { sw.row++; sfx.pin(0.1 + 0.02 * sw.row); }
+}
 function afterSweep(t) {
-  if (game.newRack) resetRack();
+  if (game.party) ball.st = 'hold';   // 새 핀은 이미 서 있음 (rain)
+  else if (game.newRack) resetRack();
   else for (const q of pins) {
     if (q.st !== 'up') q.st = 'off';
     else Object.assign(q, { vx: 0, vz: 0, wob: 0, fallAt: -1, th: 0, lift: 0 });
@@ -577,9 +643,9 @@ function endGame(t) {
 }
 function saveRecord(p, score) {   // 프레임 수마다 최고 기록 (사람만). 새 기록이면 예전 기록을, 아니면 -1
   if (p.cpu >= 0 || score <= 0) return -1;
-  const rec = S.get('bowling.best', {}) || {}, prev = rec[game.F] && rec[game.F].score || 0;
+  const rec = S.get('bowling.best', {}) || {}, key = game.party ? 0 : game.F, prev = rec[key] && rec[key].score || 0;   // 0은 핀 잔치
   if (score <= prev) return -1;
-  rec[game.F] = { score, ch: p.ch }; S.set('bowling.best', rec);
+  rec[key] = { score, ch: p.ch }; S.set('bowling.best', rec);
   return prev;
 }
 function showResult() {
@@ -599,12 +665,12 @@ function showResult() {
   }
   if (game.F === 10) for (const { p, score } of rows) { if (score >= 100) stick('b-hundred', p); if (score >= 150) stick('b-150', p); if (score >= 200) stick('b-200', p); if (p.clean) stick('b-clean', p); }
   const duel = humans.length === 2 ? totalOf(humans[0]) - totalOf(humans[1]) : 0;   // 사람 둘이서 친 판 (CPU가 같이 쳐도)
-  $('resEyebrow').textContent = `${game.F}프레임 끝!`;
+  $('resEyebrow').textContent = game.party ? '핀 잔치 끝!' : `${game.F}프레임 끝!`;
   $('resTitle').textContent = title;
   $('resHint').textContent = `${PADS.goText()} = 다시 하기`;
   $('resRecord').textContent = record;
   $('resRecord').classList.toggle('hidden', !record);
-  $('resBody').innerHTML = `<ol class="bw-rank${rows.length > 2 ? ' pair' : ''}">${rows.map((r, k) => `<li${k === 0 && !game.tie ? ' class="win"' : ''}><span class="badge" style="background:${r.p.color}">${labelOf(r.p)}</span><b>${nameOf(r.p)}</b><strong>${r.score}점</strong><span>스트라이크 ${r.p.strikes} · 스페어 ${r.p.spares}</span></li>`).join('')}</ol>${humans.length === 2 ? N.versus('bowling', duel > 0 ? 0 : duel < 0 ? 1 : -1) : ''}`;
+  $('resBody').innerHTML = `<ol class="bw-rank${rows.length > 2 ? ' pair' : ''}">${rows.map((r, k) => `<li${k === 0 && !game.tie ? ' class="win"' : ''}><span class="badge" style="background:${r.p.color}">${labelOf(r.p)}</span><b>${nameOf(r.p)}</b><strong>${r.score}점</strong><span>${game.party ? `몽땅 ${r.p.strikes}번 · 금핀 ${r.p.frames.filter(f => f[1]).length}개` : `스트라이크 ${r.p.strikes} · 스페어 ${r.p.spares}`}</span></li>`).join('')}</ol>${humans.length === 2 ? N.versus('bowling', duel > 0 ? 0 : duel < 0 ? 1 : -1) : ''}`;
   $('result').classList.remove('hidden'); if (TOUR) TOUR.dress(PADS.goText());
 }
 function showMsg(text, color = '#fff', sub = '', big = false) { game.msg = { text, color, sub, big, t: T() }; }
@@ -621,13 +687,22 @@ function solveAngle(x0, spin, v, tx) {   // 핀 줄(18.29m)에서 tx에 오도�
 // 쉬움은 사람보다 앞서면 더 빗나가서 기다려 줌 (0 = 지고 있음 ~ 1 = 10점 넘게 앞섬)
 function cpuAhead(p) {
   const people = game.players.filter(q => q.cpu < 0);
-  return people.length ? clamp((totalOf(p) + 10 - Math.max(...people.map(q => totalOf(q)))) / 20, 0, 1) : 0;
+  const near = game.party ? 30 : 10;
+  return people.length ? clamp((totalOf(p) + near - Math.max(...people.map(q => totalOf(q)))) / (2 * near), 0, 1) : 0;
 }
 function planCPU(p, t) {
   const lv = p.cpu >= 0 ? p.cpu : 2;
   const up = pins.filter(q => q.st === 'up'), fresh = up.length === 10;
   let spin, tx, pow, x0;
-  if (fresh) {
+  if (game.party) {   // 핀 잔치: 1번 핀 옆을 똑바로 세게
+    const g = Math.random() < [0.2, 0.4, 0.75][lv] ? SPOTS[gold].x : 0, s = Math.sign(g);   // 가끔은 금핀 쪽으로
+    spin = 0; tx = g ? g - Math.sign(g) * bigR * rand(0.3, 0.8) : p.hand * [rand(0, 0.5), rand(0.03, 0.25), rand(0, 0.1)][lv]; x0 = clamp(tx + (g ? 0 : rand(-0.3, 0.3)), AIM[0].lo, AIM[0].hi);
+    pow = [rand(0.2, 0.5), rand(0.45, 0.75), rand(0.7, 0.95)][lv];
+    if (g && lv === 2) {   // 어려움은 휘어서 금핀과 가운데를 둘 다
+      const v = speedOf(pow), xs = clamp(g * 0.95, AIM[0].lo, AIM[0].hi), q = predictPath(xs, solveAngle(xs, -0.9 * s, v, s * 0.06), -0.9 * s, v, { free: true, toZ: SPOTS[gold].z });
+      if (Math.abs(g - q.x) < bigR * 0.9) { spin = -0.9 * s; x0 = xs; tx = s * 0.06; }
+    }
+  } else if (fresh) {
     spin = -p.hand * [0.1, 0.45, 0.62][lv] * rand(0.85, 1.15);
     tx = p.hand * 0.065 + (lv === 0 ? rand(-0.1, 0.1) : 0);   // 쉬움은 포켓을 대충 노림
     pow = [rand(0.2, 0.55), rand(0.45, 0.8), rand(0.7, 0.9)][lv];
@@ -819,7 +894,7 @@ function startMatch() {
   sfx.init(); saveSettings();
   game.demo = false; game.paused = false; sel.startAt = 0;
   game.players = sel.cards.map(c => makePlayer(c.slot, c.ch, c.cpu, c.bumper, c.dev));
-  game.F = settings.frames;
+  game.party = !settings.frames; game.F = settings.frames || ROWS.length;
   game.stats = { throws: 0, strikes: 0, spares: 0, gutters: 0, splits: 0, bumps: 0, timeouts: 0 };
   hideOverlays('menu', 'result', 'pause', 'select');
   assignJoyCons(); rebuildMonsters();
@@ -829,7 +904,7 @@ function startDemo() {
   game.demo = true; game.paused = false;
   const a = Math.floor(Math.random() * CHARS.length); let b = Math.floor(Math.random() * (CHARS.length - 1)); if (b >= a) b++;
   game.players = [makePlayer(0, a, 2), makePlayer(1, b, 1)];
-  game.F = 10;
+  game.party = !settings.frames; game.F = game.party ? ROWS.length : 10;   // 메뉴에서 고른 놀이를 보여 줌
   rebuildMonsters(); newGame(T());
 }
 const again = () => { if (TOUR) TOUR.next(); else startMatch(); };   // 결과 화면 첫 단추 · Enter: 다시 하기 / 놀자컵의 다음 종목
@@ -1364,6 +1439,7 @@ function updateSlotMeters() {
 function showWarn(text) { const w = $('hidWarn'); w.textContent = text; w.classList.toggle('hidden', !text); }
 function bestText() {
   const rec = S.get('bowling.best', {}) || {}, r = rec[settings.frames];
+  if (!settings.frames) return r && r.score ? `핀 잔치 최고 기록 ${r.score}점 · ${CHARS[r.ch] ? CHARS[r.ch].name : ''}` : `한 번씩 다섯 판! 핀이 15개에서 ${pinsIn(ROWS[ROWS.length - 1])}개까지 늘어나요`;
   return r && r.score ? `${settings.frames}프레임 최고 기록 ${r.score}점 · ${CHARS[r.ch] ? CHARS[r.ch].name : ''}` : `${settings.frames}프레임 최고 기록은 아직 없어요 — 첫 기록에 도전!`;
 }
 function syncMenu() {
@@ -1492,7 +1568,7 @@ function autoStep(fps) {
 // 3D — three.js. 볼링장: 가운데가 우리 레인, 양옆에 레인 둘씩 (핀만 세워 둠)
 // ============================================================
 const G3 = { available: typeof THREE !== 'undefined', built: false, renderer: null, aa: null, lost: false, cssW: 1, cssH: 1,
-  scene: null, camera: null, mons: [], pinMeshes: [], ballMats: {}, camSnap: true, rise: 0, lastT: 0, holdPos: null, relPos: null, info: { calls: 0, tris: 0 } };
+  scene: null, camera: null, mons: [], mids: [], pins: null, many: null, wide: null, ballMats: {}, camSnap: true, rise: 0, lastT: 0, holdPos: null, relPos: null, info: { calls: 0, tris: 0 } };
 let K3 = null;   // three.js 임시 객체 (THREE가 있을 때만 생성)
 function k3() {
   if (K3) return K3;
@@ -1551,6 +1627,41 @@ function laneTexture() {   // 레인 한 줄: 아래가 파울 라인, 위가 �
     g.strokeStyle = 'rgba(90,50,20,0.5)'; g.lineWidth = 2;
     for (const s of SPOTS) { g.beginPath(); g.arc(X(s.x), Z(s.z), 5, 0, Math.PI * 2); g.stroke(); }   // 핀 자리
     g.fillStyle = '#231a28'; g.fillRect(0, h - 5, w, 5);   // 파울 라인
+  });
+}
+function wideTexture() {   // 핀 잔치의 넓은 레인: 판자 · 무지개 화살표 · 별
+  return canvasTex(1024, 1024, (g, w, h) => {
+    const Z = z => h - z / LANE.deck * h, X = x => (x / (WIDEST * 2) + 0.5) * w, rng = mulberry32(23), n = 128, bw = w / n, hue = ['#ff5fb0', '#ff8a3d', '#ffd23d', '#4fd68a', '#35b8e8', '#8b6cf0'];
+    for (let i = 0; i < n; i++) { g.fillStyle = `hsl(${31 + rng() * 6}, ${50 + rng() * 10}%, ${71 + rng() * 6}%)`; g.fillRect(i * bw, 0, bw + 1, h); }
+    g.globalAlpha = 0.07; g.fillStyle = '#7a4a1c'; for (let k = 0; k < 900; k++) g.fillRect(rng() * w, rng() * h, 1, 12 + rng() * 60);
+    g.globalAlpha = 1; g.fillStyle = 'rgba(120,70,30,0.3)'; for (let i = 1; i < n; i++) g.fillRect(Math.round(i * bw), 0, 1, h);
+    const star = (x, y, r, sy) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.45 : r; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q * sy); } g.closePath(); g.fill(); }, sy = (h / LANE.deck) / (w / (WIDEST * 2));   // sy: 길이 방향으로 눌린 만큼
+    for (let k = -6; k <= 6; k++) { const x = X(k * 0.29), y = Z(4.7 - Math.abs(k) * 0.12); g.fillStyle = hue[(k + 6) % 6]; g.beginPath(); g.moveTo(x, y - 0.3 * h / LANE.deck); g.lineTo(x - 15, y + 5); g.lineTo(x, y - 2); g.lineTo(x + 15, y + 5); g.closePath(); g.fill(); }
+    for (let k = 0; k < 11; k++) { g.fillStyle = hue[k % 6]; g.globalAlpha = 0.5; star(X((k % 2 ? 1 : -1) * (0.4 + (k * 0.37) % 1.2)), Z(6.4 + k * 0.62), 20 + (k * 7) % 12, sy); } g.globalAlpha = 1;
+    g.fillStyle = 'rgba(60,30,90,0.28)'; g.fillRect(0, 0, w, Z(LANE.deck - 3.6)); g.fillStyle = '#231a28'; g.fillRect(0, h - 4, w, 4);   // 핀이 서는 쪽은 짙게 · 파울 라인
+  });
+}
+function carpetTexture() {   // 옛날 볼링장 카펫: 짙은 보라에 색색 도형
+  return canvasTex(256, 256, (g, w, h) => {
+    const rng = mulberry32(41); g.fillStyle = '#2b1a52'; g.fillRect(0, 0, w, h); g.lineWidth = 5; g.lineCap = 'round';
+    for (let i = 0; i < 13; i++) {   // 가장자리에 걸치면 반대쪽에도 그려서 이어지게
+      const x = rng() * w, y = rng() * h, a = rng() * 6.28, r = 10 + rng() * 9, c = HUES[i % 6];
+      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) {
+        g.save(); g.translate(x + ox, y + oy); g.rotate(a); g.fillStyle = g.strokeStyle = c; g.beginPath();
+        if (i % 4 === 0) { g.moveTo(-r, r * 0.8); g.lineTo(r, r * 0.8); g.lineTo(0, -r); g.closePath(); g.fill(); }
+        else if (i % 4 === 1) { g.arc(0, 0, r * 0.75, 0, Math.PI * 2); g.stroke(); }
+        else if (i % 4 === 2) { g.moveTo(-r * 1.5, 0); g.quadraticCurveTo(-r * 0.75, -r * 1.3, 0, 0); g.quadraticCurveTo(r * 0.75, r * 1.3, r * 1.5, 0); g.stroke(); }
+        else { g.arc(0, 0, r * 0.4, 0, Math.PI * 2); g.fill(); }
+        g.restore();
+      }
+    }
+  });
+}
+function wideApproach() {
+  return canvasTex(512, 512, (g, w, h) => {
+    const rng = mulberry32(6), n = 150, bw = w / n; for (let i = 0; i < n; i++) { g.fillStyle = `hsl(${33 + rng() * 5}, ${40 + rng() * 10}%, ${74 + rng() * 6}%)`; g.fillRect(i * bw, 0, bw + 1, h); }
+    g.fillStyle = 'rgba(120,70,30,0.25)'; for (let i = 1; i < n; i++) g.fillRect(Math.round(i * bw), 0, 1, h);
+    g.fillStyle = '#5a3a1e'; for (const d of [0.3, 3.66, 4.57]) for (let k = -6; k <= 6; k++) circ(g, w / 2 + k * w / 14, d / 6 * h, 3); g.fillStyle = '#231a28'; g.fillRect(0, 0, w, 6);
   });
 }
 function approachTexture() {   // 레인 하나 폭(1.7m) × 6m 어프로치. 위가 파울 라인
@@ -1667,6 +1778,7 @@ function chevronTexture() {   // 반투명 띠 + 진한 화살 무늬 (흰색 �
 function ensureScene3D() {
   if (G3.built || !G3.available) return;
   G3.built = true;
+  const now = { ...LANE }; Object.assign(LANE, NARROW);   // 볼링장은 보통 레인으로 지음 (핀 잔치의 넓은 레인은 buildWide)
   const K = k3();
   const Sc = G3.scene = new THREE.Scene();
   Sc.background = new THREE.Color(0x171330);
@@ -1692,12 +1804,13 @@ function ensureScene3D() {
     m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; Sc.add(m);
     return m;
   };
-  const L5 = [-2, -1, 0, 1, 2].map(k => k * LANE.spacing), both = f => L5.flatMap(ox => [-1, 1].map(s => f(ox, s)));
-  inst(laneGeo, laneMat, L5.map(ox => [ox, 0, -LANE.deck / 2, -Math.PI / 2]));
-  inst(gutGeo, gutMat, both((ox, s) => [ox + s * (LANE.half + LANE.gutter / 2), 0, -gutLen / 2 + 0.2, -Math.PI / 2]));
-  inst(kickGeo, kickMat, both((ox, s) => [ox + s * (LANE.kick + 0.02), 0.21, -(LANE.len + 0.3)]));
+  const L5 = [-2, 2, -1, 0, 1].map(k => k * LANE.spacing), mid = (m, n) => { G3.mids.push([m, m.count, n]); return m; }, both = f => L5.flatMap(ox => [-1, 1].map(s => f(ox, s)));
+  // 바깥 레인 둘을 앞에 둠: 핀 잔치면 가운데 셋은 안 그리고(mid의 둘째 수만큼만) 그 자리에 넓은 레인을 놓음
+  mid(inst(laneGeo, laneMat, L5.map(ox => [ox, 0, -LANE.deck / 2, -Math.PI / 2])), 2);
+  mid(inst(gutGeo, gutMat, both((ox, s) => [ox + s * (LANE.half + LANE.gutter / 2), 0, -gutLen / 2 + 0.2, -Math.PI / 2])), 4);
+  mid(inst(kickGeo, kickMat, both((ox, s) => [ox + s * (LANE.kick + 0.02), 0.21, -(LANE.len + 0.3)])), 4);
   G3.rails = inst(new THREE.BoxGeometry(0.06, 0.16, LANE.len - 0.3), lam(0x3fd6a0), [-1, 1].map(s => [s * (LANE.half + 0.05), 0.08, -(LANE.len - 0.3) / 2]));
-  inst(capGeo, capMat, L5.slice(0, 4).map(ox => [ox + LANE.spacing / 2, 0.02, -LANE.deck / 2]));
+  mid(inst(capGeo, capMat, [-1.5, 1.5, -0.5, 0.5].map(k => [k * LANE.spacing, 0.02, -LANE.deck / 2])), 2);
   // 어프로치 (파울 라인 뒤 6m) · 뒤쪽 카펫 · 옆 벽 · 천장
   G3.apprTex = approachTexture(); G3.apprTex.wrapS = THREE.RepeatWrapping; G3.apprTex.repeat.set(5, 1);
   const W = LANE.spacing * 5;
@@ -1731,19 +1844,20 @@ function ensureScene3D() {
     g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#d42a2a'; for (const [a, b] of [[0.229, 0.243], [0.25, 0.264]]) g.fillRect(0, (1 - b / PIN.h) * h, w, (b - a) / PIN.h * h);
   });
-  G3.pinMat = new THREE.MeshPhongMaterial({ map: pinTex, shininess: 70, specular: 0x555555 });
-  for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(G3.pinGeo, G3.pinMat); Sc.add(m); G3.pinMeshes.push(m); }
+  const pinMat = () => new THREE.MeshPhongMaterial({ map: pinTex, shininess: 70, specular: 0x555555 });
+  G3.pinMat = pinMat(); G3.setMat = pinMat();   // 색을 따로 칠하는 쪽(우리 핀: 금핀)과 아닌 쪽(옆 레인)은 셰이더가 달라서 재질도 따로
+  G3.pins = pinSet(G3.pinGeo, 10); G3.gutGeo = gutGeo; G3.gutMat = gutMat; G3.kickMat = kickMat;
   const others = new THREE.InstancedMesh(pinGeometry(10, 16), G3.pinMat, 40);   // 옆 레인 핀은 면을 줄여서
   let n = 0; const rng = mulberry32(17);
-  for (const k of [-2, -1, 1, 2]) for (const s of SPOTS) {
+  for (const k of [-2, 2, -1, 1]) for (const s of TEN) {
     const up = rng() > 0.12;   // 옆 레인 몇 개는 쓰러진 채로
     K.q.identity(); if (!up) K.q.setFromAxisAngle(K.axis.set(rng() - 0.5, 0, rng() - 0.5).normalize(), Math.PI / 2);
     K.m.compose(K.v.set(k * LANE.spacing + s.x, up ? 0 : PIN.rl, -s.z), K.q, K.s.set(1, 1, 1));
     others.setMatrixAt(n++, K.m);
   }
-  others.instanceMatrix.needsUpdate = true; Sc.add(others);
+  others.instanceMatrix.needsUpdate = true; Sc.add(others); mid(others, 20);
   const blobMat = basic(0x000000, { transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  G3.pinBlobs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.075, 16), blobMat, 10);
+  G3.pinBlobs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.075, 16), blobMat, pinsIn(ROWS[ROWS.length - 1]) + 1);
   G3.pinBlobs.frustumCulled = false; Sc.add(G3.pinBlobs);
   // 핀 정리 기계: 위에서 내려오는 판 · 쓸어 가는 막대
   G3.table = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 1.05), lam(0x3b3550)); G3.table.position.set(0, 1.05, -(LANE.len + 0.4)); Sc.add(G3.table);
@@ -1762,7 +1876,69 @@ function ensureScene3D() {
   G3.marker = new THREE.Mesh(new THREE.RingGeometry(0.075, 0.105, 28), basic(0xffffff, { transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
   G3.marker.rotation.x = -Math.PI / 2; G3.marker.visible = false; Sc.add(G3.marker);
   G3.camPos = new THREE.Vector3(0, 1.45, 3); G3.camLook = new THREE.Vector3(0, 0.1, -10);
-  rebuildMonsters();
+  buildPaper(); rebuildMonsters(); Object.assign(LANE, now);
+}
+function pinSet(geo, n) {   // 핀 n개를 한 번에 그림. 색은 하나씩 (금핀)
+  const m = new THREE.InstancedMesh(geo, G3.setMat, n), K = k3(); m.frustumCulled = false; for (let i = 0; i < n; i++) m.setColorAt(i, K.col.set(0xffffff)); G3.scene.add(m); return m;
+}
+// 핀 잔치의 넓은 레인: 가운데 레인 셋 자리에. 폭은 판마다 다르므로 fitLane3D가 맞춤
+const HUES = ['#ff5fb0', '#ff8a3d', '#ffe14d', '#5dff9a', '#3fe0ff', '#a78bff'];
+function buildWide() {
+  const g = G3.wide = new THREE.Group(), put = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; }, flat = -Math.PI / 2, box = (x, y, z) => new THREE.BoxGeometry(x, y, z), D = LANE.deck, U = g.userData;
+  U.lane = put(new THREE.PlaneGeometry(2, D), new THREE.MeshPhongMaterial({ map: wideTexture(), color: 0xe6e0ee, shininess: 90, specular: 0x1e1a17 }), 0, 0, -D / 2, flat);
+  put(new THREE.PlaneGeometry(LANE.spacing * 3, 6), new THREE.MeshPhongMaterial({ map: wideApproach(), shininess: 50, specular: 0x333333 }), 0, 0.002, 3, flat);
+  const carpet = U.carpet = carpetTexture(), side = lam(0xffffff, { map: carpet }); carpet.wrapS = carpet.wrapT = THREE.RepeatWrapping; carpet.repeat.set(1, D / 0.8);
+  U.sides = [-1, 1].map(s => ({ s, gut: put(G3.gutGeo, G3.gutMat, 0, 0, -D / 2, flat), kick: put(box(0.04, 0.42, 3.9), G3.kickMat, 0, 0.21, -(D - 1.75)), floor: put(new THREE.PlaneGeometry(1, D), side, 0, 0.04, -D / 2, flat), glow: put(box(0.045, 0.03, D - 0.2), basic(0xff5fb0), 0, 0.05, -D / 2) }));
+  // 핀 위에 걸린 깃발 줄
+  const F = 26, tri = new THREE.BufferGeometry(), K = k3(), fl = new THREE.InstancedMesh(tri, basic(0xffffff, { side: THREE.DoubleSide }), F); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.085, 0, 0, 0.085, 0, 0, 0, -0.2, 0]), 3)); tri.setIndex([0, 2, 1]);
+  for (let i = 0; i < F; i++) { const u = (i + 0.5) / F, k = (u * 4) % 1 - 0.5; K.m.compose(K.v.set((u - 0.5) * 5, 1.2 - 0.14 * (1 - 4 * k * k), -(NARROW.len - 0.98)), K.q.setFromEuler(K.e.set(0, 0, k * 0.24)), K.s.set(1, 1, 1)); fl.setMatrixAt(i, K.m); fl.setColorAt(i, K.col.set(HUES[i % 6])); }
+  fl.frustumCulled = false; g.add(fl);
+  G3.many = pinSet(pinGeometry(12, 18), pinsIn(ROWS[ROWS.length - 1]) + 1); G3.scene.add(g);
+}
+function fitLane3D(t, dt) {   // 레인이 바뀌었으면 장면도. 핀 잔치에서 판이 넘어가면 레인이 옆으로 쭈욱 넓어짐
+  const wide = LANE.half > 0.6, key = wide ? LANE.len : 0, K = k3();
+  if (G3.laneKey !== key) {
+    G3.laneKey = key; if (wide && !G3.wide) buildWide(); if (G3.wide) G3.wide.visible = G3.many.visible = wide;
+    G3.pins.visible = G3.table.visible = !wide; for (const [m, all, side] of G3.mids) m.count = wide ? side : all; G3.goldAt = undefined; if (!wide) G3.laneW = 0;
+    const long = (LANE.len - 0.3) / (NARROW.len - 0.3); [-1, 1].forEach((s, i) => G3.rails.setMatrixAt(i, K.m.compose(K.v.set(s * (LANE.half + 0.05), 0.08, -(LANE.len - 0.3) / 2), K.q.identity(), K.s.set(1, 1, long)))); G3.rails.instanceMatrix.needsUpdate = true;
+  }
+  if (!wide) { G3.bar.scale.x = 1; return; }
+  const U = G3.wide.userData; for (const q of U.sides) q.glow.material.color.setHSL((t * 0.09 + (q.s > 0 ? 0.5 : 0)) % 1, 1, 0.62);   // 레인 가장자리 빛줄은 천천히 색이 바뀜
+  if (G3.laneW === LANE.half) return;
+  const w = G3.laneW = !G3.laneW || G3.laneW > LANE.half || LANE.half - G3.laneW < 0.003 ? LANE.half : lerp(G3.laneW, LANE.half, 1 - Math.exp(-dt * 9)), out = LANE.spacing * 1.5, kick = w + LANE.gutter, from = kick + 0.04;
+  U.lane.scale.x = w; G3.bar.scale.x = w / NARROW.half; U.carpet.repeat.x = (out - from) / 0.8;
+  for (const q of U.sides) { q.gut.position.x = q.s * (w + LANE.gutter / 2); q.kick.position.x = q.s * (kick + 0.02); q.floor.scale.x = out - from; q.floor.position.x = q.s * (out + from) / 2; q.glow.position.x = q.s * (from + 0.03); }
+}
+
+// ---------- 꽃가루 ----------
+const PAPER = { n: 150, at: 0, on: false, list: [] };
+function buildPaper() {
+  const m = G3.paper = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.05, 0.034), basic(0xffffff, { side: THREE.DoubleSide }), PAPER.n), K = k3(); m.frustumCulled = false; m.visible = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  for (let i = 0; i < PAPER.n; i++) { m.setColorAt(i, K.col.set(HUES[i % 6])); PAPER.list.push({ life: 0, wait: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, a: 0, b: 0, w: 0, s: 1, heavy: 0 }); }
+  G3.scene.add(m);
+}
+function toss(n, make, colors) {   // 조각 n개를 날림. make(i)는 { x, y, z, vx, vy, vz, wait, life, s, heavy }
+  if (!G3.built || !G3.paper) return; const K = k3(), m = G3.paper;
+  for (let i = 0; i < n; i++) { const k = PAPER.at = (PAPER.at + 1) % PAPER.n; Object.assign(PAPER.list[k], { wait: 0, life: 3, s: 1, heavy: 0, a: rand(0, 6), b: rand(0, 6), w: rand(4, 9) * (i % 2 ? 1 : -1) }, make(i)); m.setColorAt(k, K.col.set(colors[i % colors.length])); }
+  m.instanceColor.needsUpdate = true; PAPER.on = true;
+}
+const confetti = big => toss(big ? 130 : 80, i => { const s = i % 2 ? 1 : -1; return { x: s * (LANE.kick - 0.05), y: rand(0.2, 0.6), z: (LANE.len + lastRow) / 2 - rand(0.2, 1.4), vx: -s * rand(0.4, big ? 3.4 : 2.2), vy: rand(1.6, 3.6), vz: rand(-0.6, 0.6), wait: rand(0, big ? 0.7 : 0.35), life: rand(2.2, 3.4) }; }, HUES);   // 스트라이크 · 몽땅: 양옆에서 꽃가루
+const glitter = (x, z) => toss(36, () => { const a = rand(0, Math.PI * 2), v = rand(0.5, 2); return { x, y: rand(0.1, 0.4), z, vx: Math.cos(a) * v, vy: rand(1, 3), vz: Math.sin(a) * v, life: rand(0.5, 1.1), s: rand(0.5, 0.9), heavy: 1 }; }, ['#ffd23d', '#fff3b0', '#ffb81f']);   // 금핀: 금빛 조각
+function syncPaper(dt) {
+  if (!PAPER.on) return; const K = k3(), m = G3.paper; let alive = false;
+  PAPER.list.forEach((p, i) => {
+    let s = 0;
+    if (p.life > 0) {
+      alive = true; if (p.wait > 0) p.wait -= dt;
+      else {
+        p.life -= dt; const drag = Math.exp(-dt * (p.heavy ? 0.8 : 1.9)); p.vx *= drag; p.vz *= drag; p.vy = p.vy * drag - (p.heavy ? 7 : 2.6) * dt; p.a += p.w * dt; p.b += p.w * 0.6 * dt;
+        p.x += (p.vx + (p.heavy ? 0 : Math.sin(p.a) * 0.25)) * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < 0.012) { p.y = 0.012; p.vx = p.vz = p.vy = p.w = 0; p.a = Math.PI / 2; p.b = 0; }
+        s = p.s * Math.min(1, p.life * 3);
+      }
+    }
+    m.setMatrixAt(i, K.m.compose(K.v.set(p.x, p.y, -p.z), K.q.setFromEuler(K.e.set(p.a, p.b, 0)), K.s.setScalar(Math.max(0, s))));
+  });
+  m.visible = PAPER.on = alive; m.instanceMatrix.needsUpdate = true;
 }
 
 // ---------- 몬스터 (공용 모델) ----------
@@ -1885,37 +2061,41 @@ function sweepVis(t) {   // 핀 정리: 판이 내려와 선 핀을 들고 → �
   const lift = u > 0.4 && u < 1.4 ? table - 0.45 : 0;
   return { u, table, barY, barZ, lift, newPhase: game.newRack && u >= 1.05 };
 }
-function placePin(mesh, x, y, z, ang, ax, az) {
-  const K = K3;
-  mesh.position.set(x, y, -z);
-  if (ang < 1e-4) mesh.quaternion.identity();
-  else { K.axis.set(-az, 0, -ax); const l = K.axis.length(); if (l < 1e-6) K.axis.set(1, 0, 0); else K.axis.multiplyScalar(1 / l); mesh.quaternion.setFromAxisAngle(K.axis, ang); }
+function pinAt(set, i, x, y, z, ang, ax, az, k) {   // i번째 핀을 (x, z)에, (ax, az) 쪽으로 ang만큼 기울여서 (k 0이면 안 보이게)
+  const K = K3; if (ang < 1e-4) K.q.identity(); else { K.axis.set(-az, 0, -ax); const l = K.axis.length(); if (l < 1e-6) K.axis.set(1, 0, 0); else K.axis.multiplyScalar(1 / l); K.q.setFromAxisAngle(K.axis, ang); }
+  set.setMatrixAt(i, K.m.compose(K.v.set(x, y, -z), K.q, K.s.setScalar(k)));
 }
-function syncPins(t) {
-  const K = k3(), sweeping = game.state === 'sweep' && game.sweep, sw = sweeping ? sweepVis(t) : null;
-  const hideAll = game.state === 'select' || game.state === 'end';
-  for (let i = 0; i < 10; i++) {
-    const p = pins[i], mesh = G3.pinMeshes[i];
-    let vis = !hideAll && p.st !== 'off', x = p.x, y = p.y, z = p.z, ang = 0, ax = p.dx, az = p.dz, blob = vis && p.st === 'up';
-    if (sw && sw.newPhase) { const s = SPOTS[i]; x = s.x; z = s.z; y = sw.u < 1.4 ? sw.table - 0.45 : 0; vis = true; blob = y < 0.05; }   // 내려놓으면 판만 올라감
-    else if (sw && vis) {
-      if (game.newRack || p.st !== 'up') {   // 쓸려 감
-        if (sw.u > 0.45) { z = Math.max(z, sw.barZ + 0.07); if (z > LANE.deck + 0.05) vis = false; }
-        blob = false;
-      } else { y += sw.lift; blob = sw.lift < 0.02; }
+function rainY(u, z) {   // 핀 잔치: 앞줄부터 떨어져 통 튀고 섬. 떨어지기 전에는 -1
+  const w = u - RAIN.at - Math.max(0, Math.round((z - LANE.len) / 0.2639)) * RAIN.step; if (w < 0) return -1;
+  const k = w / RAIN.fall; return k < 1 ? 1.7 * (1 - k * k) : 0.09 * Math.max(0, Math.sin((w - RAIN.fall) * 20)) * (w - RAIN.fall < 0.157 ? 1 : 0);
+}
+function syncPins(t, dt) {
+  fitLane3D(t, dt);
+  const K = k3(), sweeping = game.state === 'sweep' && game.sweep, sw = sweeping ? sweepVis(t) : null, wide = LANE.half > 0.6, set = wide ? G3.many : G3.pins;
+  const hideAll = game.state === 'select' || game.state === 'end', next = sw && sw.newPhase && (!wide || game.sweep.fresh), n = pins.length, mark = wide ? gold : -1;
+  if (G3.goldAt !== mark) { G3.goldAt = mark; for (let i = 0; i < set.instanceMatrix.count; i++) set.setColorAt(i, K.col.set(i === mark ? 0xffb81f : 0xffffff)); set.instanceColor.needsUpdate = true; }
+  for (let i = 0; i < n; i++) {
+    let x, y, z, ang = 0, ax = 0, az = 1, vis, blob;
+    if (next) { const s = SPOTS[i]; x = s.x; z = s.z; y = wide ? rainY(sw.u, z) : sw.u < 1.4 ? sw.table - 0.45 : 0; vis = y >= 0; blob = vis && y < 0.05; }   // 새 핀 (보통은 판이 내려놓고 올라감)
+    else {
+      const p = pins[i]; x = p.x; y = p.y; z = p.z; ax = p.dx; az = p.dz; vis = !hideAll && p.st !== 'off'; blob = vis && p.st === 'up';
+      if (sw && vis) {
+        if (game.newRack || p.st !== 'up') {   // 쓸려 감
+          if (sw.u > 0.45) { z = Math.max(z, sw.barZ + 0.07 + (p.st === 'up' ? 0 : Math.max(0, -p.dz) * PIN.body)); if (z > LANE.deck + 0.05) vis = false; }   // 막대 쪽으로 누운 핀은 머리까지 막대 뒤로
+          blob = false;
+        } else { y += sw.lift; blob = sw.lift < 0.02; }
+      }
+      if (vis) {
+        if (p.st === 'up') { if (p.wob > 0.001) { ang = p.wob * Math.sin((sim.t - p.wobT) * 13); ax = p.wx; az = p.wz; if (ang < 0) { ang = -ang; ax = -ax; az = -az; } } }
+        else { ang = p.th; y += PIN.rl * Math.sin(p.th) * (p.st === 'gone' ? 0.6 : 1); }
+      }
     }
-    if (vis && !(sw && sw.newPhase)) {
-      if (p.st === 'up') { if (p.wob > 0.001) { ang = p.wob * Math.sin((sim.t - p.wobT) * 13); ax = p.wx; az = p.wz; if (ang < 0) { ang = -ang; ax = -ax; az = -az; } } }
-      else { ang = p.th; y += PIN.rl * Math.sin(p.th) * (p.st === 'gone' ? 0.6 : 1); }
-    }
-    mesh.visible = vis;
-    if (vis) placePin(mesh, x, y, z, ang, ax, az);
-    K.m.compose(K.v.set(x, 0.002, -z), K.q.identity(), K.s.setScalar(blob ? 1 : 0));
-    G3.pinBlobs.setMatrixAt(i, K.m);
+    pinAt(set, i, x, y, z, ang, ax, az, vis ? 1 : 0);
+    G3.pinBlobs.setMatrixAt(i, K.m.compose(K.v.set(x, 0.002, -z), K.q.identity(), K.s.setScalar(blob ? 1 : 0)));
   }
-  G3.pinBlobs.instanceMatrix.needsUpdate = true;
+  set.count = G3.pinBlobs.count = n; set.instanceMatrix.needsUpdate = G3.pinBlobs.instanceMatrix.needsUpdate = true;
   const tb = sw ? sw.table : 1.05, by = sw ? sw.barY : 1.15, bz = sw ? sw.barZ : LANE.len - 0.35;
-  G3.table.position.y = tb; G3.bar.position.set(0, by, -bz);
+  G3.table.position.y = tb; G3.bar.position.set(0, by, -bz); G3.bar.visible = !wide || !!sw;
 }
 function syncBall(t, dt) {
   const K = k3(), m = G3.ball, p = cur();
@@ -1930,16 +2110,17 @@ function syncBall(t, dt) {
     vis = true;
   } else {
     vis = ball.st !== 'pit' || ball.y > -0.4;
-    m.position.set(ball.x, BALL_R + ball.y, -ball.z);
+    m.position.set(ball.x, ball.r + ball.y, -ball.z);
     const since = t - game.releaseT;
     if (G3.relPos && since < 0.14 && since >= 0) m.position.lerpVectors(G3.relPos, m.position, smooth(since / 0.14));   // 손에서 레인으로 부드럽게
     const v = Math.hypot(ball.vx, ball.vz);
     if (v > 0.05 && ball.st !== 'pit') {   // 굴러감: 바닥에 닿은 점이 멈춰 있게 돌림 + 휘는 공은 옆으로도 돎
       K.axis.set(ball.vz / v, 0, ball.vx / v);
-      K.q.setFromAxisAngle(K.axis, -v * dt / BALL_R); m.quaternion.premultiply(K.q);
+      K.q.setFromAxisAngle(K.axis, -v * dt / ball.r); m.quaternion.premultiply(K.q);
       if (ball.spin) { K.axis.set(ball.vx / v, 0, -ball.vz / v); K.q.setFromAxisAngle(K.axis, ball.spin * 5 * dt); m.quaternion.premultiply(K.q); }
     }
   }
+  m.scale.setScalar(ball.st === 'hold' || ball.st === 'drop' ? 1 : ball.r / BALL_R); G3.ballBlob.scale.setScalar(m.scale.x);   // 핀 잔치: 굴러가며 커짐
   m.visible = vis && game.state !== 'select' && game.state !== 'end';
   G3.ballBlob.visible = m.visible && ball.st === 'lane';
   G3.ballBlob.position.set(m.position.x, 0.003, m.position.z);
@@ -1971,7 +2152,7 @@ function syncGuide(t) {
 }
 // 카메라: 조준은 선수 뒤에서 레인 끝까지 · 굴러가면 공을 따라가다 핀 앞에서 멈춤 · 고르기·끝은 앞에서
 function camGoal(t) {
-  const K = K3, st = game.state, p = cur();
+  const K = K3, st = game.state, p = cur(), wide = LANE.half > 0.6;
   let fov = 40; K.rise = 0;
   if (st === 'select' || st === 'end') {   // 줄 선 몬스터들(키 약 1.45m)을 앞에서. 메뉴 사이 빈 곳이 있으면 그 가운데로
     fov = 42;
@@ -1982,6 +2163,11 @@ function camGoal(t) {
     K.rise = fr ? 0.5 - fr.center : 0;   // 빈 곳이 화면 위쪽이면 그림만 올림. 카메라를 내리면 레인 밑으로 들어가서 도랑이 몬스터를 가림
   }
   else if (st === 'roll' && ball.st === 'lane' && ball.z <= 3.2) aimCam(p);   // 처음 3m는 선수 뒤에서 그대로 (팔로스루가 보이게)
+  else if (wide && st === 'roll' && ball.st !== 'pit' && ball.z < LANE.len - 2.8) {   // 핀 잔치: 조금씩 높아지며 따라가다가 위에서 내려다봄
+    const bz = Math.max(ball.z, 0); K.goalPos.set(ball.x * 0.7, 0.95 + 0.9 * smooth(bz / 11), -(bz - 3)); K.goalLook.set(ball.x * 0.5, 0.12, -Math.min(bz + 5.5, 18));
+  } else if (wide && (st === 'roll' || st === 'result' || st === 'sweep')) {   // 핀 무리가 화면에 가득 차게 비스듬히 위에서
+    const mid = (LANE.len + lastRow) / 2, d = Math.max(2.3, (LANE.kick + 0.35) / (0.364 * Math.min(1.8, G3.cssW / G3.cssH))); K.goalPos.set(0, d * 0.515, -(mid - d * 0.857)); K.goalLook.set(0, 0.16, -mid);
+  }
   else if (st === 'roll' && ball.st !== 'pit' && ball.z < 15.6) {
     const bz = Math.max(ball.z, 0);
     K.goalPos.set(ball.x * 0.7, 0.95 - 0.2 * smooth(bz / 15), -(bz - 2.7)); K.goalLook.set(ball.x * 0.5, 0.12, -Math.min(bz + 5.5, 18.75));
@@ -2003,7 +2189,7 @@ function sync3D() {
   if (!G3.built) return;
   const t = T(), dt = clamp(t - (G3.lastT || t), 0, 0.1); G3.lastT = t;
   G3.rails.visible = PLAYING.includes(game.state) && !game.demo && !!(cur() && cur().bumper);
-  syncMonsters(t); syncPins(t); syncBall(t, dt); syncGuide(t); syncCamera(t, dt);
+  syncMonsters(t); syncPins(t, dt); syncPaper(dt); syncBall(t, dt); syncGuide(t); syncCamera(t, dt);
 }
 
 // ============================================================
@@ -2015,13 +2201,13 @@ const BOARD_ROW = 58, boardH = n => 40 + BOARD_ROW * n;   // 점수판: 한 사�
 function drawBoard(g) {
   const F = game.F, ps = game.players, n = ps.length;
   if (!n || G3.hideBoard && resultOpen()) return;
-  const cellW = F === 10 ? 80 : F === 5 ? 116 : 146, nameW = 262, totW = 112, rowH = BOARD_ROW, W = nameW + F * cellW + totW, X = (VW - W) / 2, Y = 14;
+  const cellW = F === 10 ? 80 : game.party ? 146 : F === 5 ? 116 : 146, nameW = 262, totW = 112, rowH = BOARD_ROW, W = nameW + F * cellW + totW, X = (VW - W) / 2, Y = 14;
   g.save();
   g.globalAlpha = game.state === 'roll' ? 0.6 : 0.96;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = 'rgba(24,18,52,0.82)'; rr(g, X - 10, Y - 4, W + 20, boardH(n), 18); g.fill();
   g.font = `700 21px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.78)';
-  for (let f = 0; f < F; f++) g.fillText(String(f + 1), X + nameW + f * cellW + cellW / 2, Y + 13);
+  for (let f = 0; f < F; f++) g.fillText(game.party ? `핀 ${pinsIn(ROWS[f])}` : String(f + 1), X + nameW + f * cellW + cellW / 2, Y + 13);
   g.fillText('합계', X + nameW + F * cellW + totW / 2, Y + 13);
   ps.forEach((p, i) => {
     const y = Y + 30 + i * rowH, now = i === game.cur && PLAYING.includes(game.state);
@@ -2033,11 +2219,19 @@ function drawBoard(g) {
     g.fillText(nameOf(p), X + 80, y + 27);
     if (p.bumper) { const w = g.measureText(nameOf(p)).width; g.fillStyle = '#1f9d6e'; rr(g, X + 87 + w, y + 13, 52, 27, 8); g.fill(); g.fillStyle = '#fff'; g.font = `800 19px ${FONT}`; g.fillText('범퍼', X + 94 + w, y + 27); }
     g.textAlign = 'center';
-    const tots = frameTotals(p.frames, F);
+    const tots = game.party ? [] : frameTotals(p.frames, F);
     for (let f = 0; f < F; f++) {
       const cx = X + nameW + f * cellW, last = f === F - 1, fr = p.frames[f] || [];
       g.strokeStyle = 'rgba(60,49,86,0.22)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx, y + 4); g.lineTo(cx, y + rowH - 10); g.stroke();
       if (now && f === game.frame) { g.fillStyle = 'rgba(255,216,77,0.38)'; g.fillRect(cx + 2, y + 2, cellW - 4, rowH - 10); }
+      if (game.party) {   // 핀 잔치: 그 판의 점수와, 두 배나 금핀이면 그 표시
+        if (fr.length) {
+          const all = fr[0] === pinsIn(ROWS[f]), mx = cx + cellW / 2, two = all && fr[1], sub = (text, x, c) => { g.font = `900 20px ${FONT}`; g.fillStyle = c; g.fillText(text, x, y + 40); };
+          g.fillStyle = all ? '#d8326c' : '#3c3156'; g.font = `900 ${all || fr[1] ? 27 : 30}px ${FONT}`; g.fillText(String(partyScore(f, fr)), mx, y + (all || fr[1] ? 16 : 27));
+          if (all) sub('×2', mx - (two ? 38 : 0), '#d8326c'); if (fr[1]) sub(`★+${goldFor(f)}`, mx + (two ? 22 : 0), '#a86d00');
+        }
+        continue;
+      }
       const marks = frameMarks(fr, last), boxes = last ? 3 : 2, bw = Math.min(30, (cellW - 8) / boxes);
       for (let k = 0; k < boxes; k++) {
         const bx = cx + cellW - (boxes - k) * bw - 3;
@@ -2055,10 +2249,13 @@ function drawBoard(g) {
 const underBoard = () => (view.oy + (boardH(game.players.length) + 24) * view.k) * window.innerHeight / hud.height;   // 점수판 바로 아래 (화면 위에서 몇 px): 경기 중 알림 자리
 function drawPinMap(g) {   // 오른쪽 위: 서 있는 핀 (1번 핀이 아래)
   if (!PLAYING.includes(game.state)) return;
-  const cx = 1796, cy = 180 + game.players.length * 50, upN = pins.filter(q => q.st === 'up').length;
+  const cx = 1796, cy = 180 + game.players.length * 50, upN = pins.filter(q => q.st === 'up' && q.i !== gold).length;
   g.save();
   g.fillStyle = 'rgba(24,18,52,0.78)'; rr(g, cx - 98, cy - 100, 196, 210, 18); g.fill();
-  for (let i = 0; i < 10; i++) {
+  if (game.party) {   // 핀 잔치: 작은 점으로. 금핀은 금색
+    const rows = Math.round((Math.sqrt(8 * SPOTS.length - 7) - 1) / 2), d = Math.min(24, 164 / rows);
+    SPOTS.forEach((s, i) => { const up = pins[i] && pins[i].st === 'up', x = cx + s.x / 0.3048 * d, y = i === gold ? cy + 54 : cy + 38 - (s.z - LANE.len) / 0.2639 * d * 0.87; g.globalAlpha = up ? 1 : 0.3; g.fillStyle = i === gold ? '#ffc62e' : up ? '#fffdf6' : 'rgba(255,255,255,0.35)'; circ(g, x, y, i === gold ? 9 : d * (up ? 0.42 : 0.3)); });
+  } else for (let i = 0; i < 10; i++) {
     const s = SPOTS[i], x = cx + s.x / 0.1524 * 24, y = cy + 40 - (s.z - LANE.len) / 0.2639 * 38, up = pins[i].st === 'up';
     g.globalAlpha = up ? 1 : 0.35;
     g.fillStyle = up ? '#fffdf6' : 'rgba(255,255,255,0.15)'; circ(g, x, y, 18);
@@ -2123,8 +2320,9 @@ function drawTurn(g, t) {
   const a = clamp(age / 0.15, 0, 1) * clamp((dur - age) / 0.25, 0, 1);
   if (a <= 0) return;
   const fr = p.frames[game.frame] || [], last = game.frame === game.F - 1, up = pins.filter(q => q.st === 'up').length;
+  const party = game.party ? `${game.frame + 1}판 · 핀 ${pinsIn(ROWS[game.frame] || 0)}개 · 금핀 +${goldFor(game.frame)}점` : '';
   const text = game.same ? (game.newRack ? '보너스 공!' : `${fr.length + 1}번째 공`) : `${labelOf(p)} ${nameOf(p)} 차례!`;
-  const sub = game.same ? (game.newRack ? '핀을 새로 세웠어요' : `남은 핀 ${up}개 — 다 쓰러뜨리면 스페어!`) : `${game.frame + 1}프레임${last ? ' · 마지막 프레임' : ''}${devName(p) ? ` · ${devName(p)}` : ''}`;
+  const sub = game.same ? (game.newRack ? '핀을 새로 세웠어요' : `남은 핀 ${up}개 — 다 쓰러뜨리면 스페어!`) : `${party || `${game.frame + 1}프레임${last ? ' · 마지막 프레임' : ''}`}${devName(p) ? ` · ${devName(p)}` : ''}`;
   g.save(); g.globalAlpha = a; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.font = `900 64px ${FONT}`; const w = Math.max(520, g.measureText(text).width + 120);
   g.fillStyle = 'rgba(24,18,52,0.82)'; rr(g, VW / 2 - w / 2, 404, w, 150, 30); g.fill();
@@ -2165,13 +2363,19 @@ function drawToast(g) {
   g.fillStyle = '#ffffff'; g.fillText(tt.text, VW / 2, 358);
   g.restore();
 }
+function drawGoldTag(g, t) {   // 핀 잔치: 금핀 바깥쪽 옆에 받을 점수
+  const q = pins[gold]; if (!q || q.st !== 'up' || !G3.built || !['turn', 'aim', 'throw'].includes(game.state)) return;
+  const v = k3().v.set(q.x, 0.2, -q.z).project(G3.camera); if (v.z > 1) return;   // 카메라 뒤
+  const x = ((v.x + 1) / 2 * hud.width - view.ox) / view.k, y = ((1 - v.y) / 2 * hud.height - view.oy) / view.k;
+  g.save(); g.textAlign = q.x > 0 ? 'left' : 'right'; g.textBaseline = 'middle'; g.font = `900 34px ${FONT}`; outlined(g, `+${goldFor(game.frame)}`, x + Math.sign(q.x) * (22 + 3 * Math.sin(t * 5)), y, '#ffd84d', 7); g.restore();
+}
 function drawHUD() {
   const g = hctx, t = T();
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, hud.width, hud.height);
   if (game.state === 'select') return;
   g.setTransform(view.k, 0, 0, view.k, view.ox, view.oy);
-  if (!game.demo) { drawBoard(g); drawPinMap(g); drawAimPanel(g, t); drawSpeed(g, t); drawTurn(g, t); }
+  if (!game.demo) { drawBoard(g); drawPinMap(g); drawGoldTag(g, t); drawAimPanel(g, t); drawSpeed(g, t); drawTurn(g, t); }
   drawMsg(g, t); drawToast(g);
 }
 
@@ -2207,7 +2411,7 @@ function update() {
   else if (st === 'oops') { if (t - game.stateT > 1.3) { ball.st = 'hold'; game.state = 'aim'; game.stateT = t; } }
   else if (st === 'roll') updateRoll(dt, t);
   else if (st === 'result') { simulate(dt); if (t - game.stateT > 1.7) startSweep(t); }
-  else if (st === 'sweep') { if (t - game.stateT > SWEEP_DUR) afterSweep(t); }
+  else if (st === 'sweep') { if (game.party) rain(t); if (t - game.stateT > sweepDur()) afterSweep(t); }
   else if (st === 'end') {
     if (game.demo) { if (t - game.stateT > 4) startDemo(); }
     else if (!game.resultShown && t - game.stateT > 2.2) showResult();
@@ -2257,7 +2461,7 @@ function bindMenu() {
   each('#modeRow button', b => { settings.mode = b.dataset.mode; });
   each('#countRow button', b => { settings.count = +b.dataset.count; });
   each('#cpuRow button', b => { settings.cpu = +b.dataset.cpu; });
-  each('#frameRow button', b => { settings.frames = +b.dataset.frames; });
+  each('#frameRow button', b => { const was = !settings.frames; settings.frames = +b.dataset.frames; if (game.demo && was !== !settings.frames) { setDemoPaused(false); startDemo(); G3.camSnap = true; } });   // 고른 놀이를 시범 경기로 보여 줌
   each('#guideRow button', b => { settings.guide = b.dataset.guide; });
   document.querySelectorAll('#qRow button').forEach(b => {
     b.onclick = () => {
@@ -2324,7 +2528,7 @@ if (TOUR) { openSelect(); TOUR.hello(); }
 requestAnimationFrame(frame);
 
 // 테스트용 훅
-window.__BW = { hintText, game, settings, pins, ball, sim, sel, LANE, PIN, SPOTS, BALL_R, AIM, CHARS, T, update, render: renderFrame,
+window.__BW = { hintText, game, settings, pins, ball, sim, sel, LANE, PIN, SPOTS: TEN, ROWS, GROW, rackOf, setLane, partyScore, get spots() { return SPOTS; }, BALL_R, AIM, CHARS, T, update, render: renderFrame,
   startMatch, toMenu, openSelect, renderSelect, startDemo, selMove, selReady, selUnready, selBumper, selPick, startThrow, release, finishBall,
   physicsStep, simulate, resetRack, predictPath, solveAngle, planCPU, speedOf, laneStep, frameTotals, frameMarks, totalOf, frameDone, needRack, isSplit,
   pinsSettled, onSwing, onSwingStart, onJoyButtons, nudge, stepBy, chargeStart, chargeEnd, chargePow, toggleBumperNow, pause, resume, resultWait, pauseWait, isCPU, cur, devLost, underBoard,
