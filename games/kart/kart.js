@@ -2052,8 +2052,8 @@ function rubberBand() {
   const best = Math.max(...hum.map(k => k.prog)), worst = Math.min(...hum.map(k => k.prog));
   for (const k of karts) {
     if (k.human >= 0) {
-      const mate = k.finished ? null : karts.find(o => o.human >= 0 && o !== k), want = mate ? 1 + clamp((mate.prog - k.prog - TOW[0]) / TOW[1], 0, TOW[2]) : 1;
-      k.speedMul += (want - k.speedMul) * 0.03; if (k.speedMul > 1.01) k.towed = true;
+      const mate = karts.find(o => o.human >= 0 && o !== k); if (!mate) continue;   // 혼자면 아무것도 안 건드림
+      const want = k.finished ? 1 : 1 + clamp((mate.prog - k.prog - TOW[0]) / TOW[1], 0, TOW[2]); k.speedMul += (want - k.speedMul) * 0.03; if (k.speedMul > 1.01) k.towed = true;
       continue;
     }
     let rb = 1;
