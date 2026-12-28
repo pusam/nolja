@@ -17,9 +17,9 @@
 .cup-score .b1 { color: var(--p1); } .cup-score .b2 { color: var(--p2); } .cup-score i { margin-top: -10px; color: #a79fbd; font-size: 60px; font-style: normal; } .over .cup-score { font-size: 60px; } .over .cup-score i { font-size: 44px; }
 .cup-score .trophy { width: 96px; height: auto; }
 .cup-say { margin: 4px 0 0; color: #565163; font-size: 19px; line-height: 1.55; word-break: keep-all; } .cup-say b { color: var(--ink); } .cup-say small { font-size: 16px; color: var(--muted); }
-.cup-events { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
-.ev { --bg: #ede8f9; --fg: #4b3f70; position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 16px 10px 16px; border: 2px solid transparent; border-radius: 22px; background: var(--bg); color: var(--fg); text-align: center; transition: transform .16s ease; }
-.ev.kart { --bg: #f5e9d8; --fg: #704421; } .ev.bowling { --bg: #e3efe9; --fg: #2b5a48; } .ev.neon { --bg: #241a54; --fg: #fff; } .ev.baseball { --bg: #1f3a68; --fg: #fff; }
+.cup-events { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.ev { --bg: #ede8f9; --fg: #4b3f70; position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 16px 6px 16px; border: 2px solid transparent; border-radius: 22px; background: var(--bg); color: var(--fg); text-align: center; transition: transform .16s ease; }
+.ev.kart { --bg: #f5e9d8; --fg: #704421; } .ev.bowling { --bg: #e3efe9; --fg: #2b5a48; } .ev.neon { --bg: #241a54; --fg: #fff; } .ev.baseball { --bg: #1f3a68; --fg: #fff; } .ev.field { --bg: #d6ecff; --fg: #1c3f73; }
 .ev-art { display: block; width: 104px; } .ev-art .stk { display: block; width: 100%; height: auto; }
 .ev h2 { margin: 8px 0 2px; font-size: 21px; font-weight: 800; letter-spacing: -.7px; white-space: nowrap; }
 .ev p { margin: 0 0 12px; font-size: 16px; line-height: 1.4; opacity: .88; word-break: keep-all; }
@@ -38,7 +38,7 @@ a.ev:hover { transform: translateY(-4px); }
 @keyframes cup-fall { from { transform: translate3d(0, -20px, 0) rotate(0); } to { transform: translate3d(26px, 460px, 0) rotate(560deg); } }
 @media (max-height: 850px) and (min-width: 901px) {   /* 노트북에서도 한 화면에 */
   .cup .site-header { min-height: 62px; } .cup-hall { margin-top: 12px; padding: 10px 28px; } .cup-pic { width: 172px; } .cup-score { margin: 2px 0; font-size: 72px; } .cup-score .trophy { width: 74px; } .cup-mid .eyebrow { display: none; } .cup-hall.over h1 { font-size: 44px; }
-  .cup-events { margin-top: 12px; } .ev { padding: 10px 10px 12px; } .ev-art { width: 98px; } .ev h2 { margin-top: 4px; font-size: 19px; } .ev p { margin-bottom: 8px; font-size: 15px; } .cup-foot { gap: 8px 20px; margin-top: 14px; } .cup-go { min-height: 52px; }
+  .cup-events { margin-top: 12px; } .ev { padding: 10px 5px 12px; } .ev-art { width: 98px; } .ev h2 { margin-top: 4px; font-size: 19px; } .ev p { margin-bottom: 8px; font-size: 15px; } .cup-foot { gap: 8px 20px; margin-top: 14px; } .cup-go { min-height: 52px; }
 }
 @media (max-width: 900px) {
   .cup-hall { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr); gap: 4px; padding: 14px 12px; } .cup-pic { width: 100px; } .cup-side > b { padding: 5px 14px; font-size: 16px; } .cup-mid h1, .cup-hall.over h1 { font-size: 28px; } .cup-score { gap: 10px; font-size: 52px; } .cup-score i { font-size: 36px; } .cup-score .trophy { width: 64px; } .cup-say { font-size: 14px; } .cup-say br { display: none; } .cup-say small { display: block; font-size: 13px; }
@@ -49,5 +49,5 @@ a.ev:hover { transform: translateY(-4px); }
 @media (prefers-reduced-motion: reduce) { .cup-pic, .ev { transition: none; } .over .cup-side.win .cup-pic { animation: none; } }
 .far .cup-hall { margin-top: 12px; padding: 10px 34px; } .far .cup-pic { width: 212px; } .far .cup-side > b { font-size: 26px; } .far .cup-side small { font-size: 18px; } .far .cup-mid .eyebrow { display: none; }
 .far .cup-mid h1 { font-size: 46px; } .far .cup-hall.on:not(.over) h1 { font-size: 34px; } .far .cup-hall.over h1 { font-size: 58px; } .far .cup-score { font-size: 92px; } .far .over .cup-score { font-size: 66px; } .far .cup-score .trophy { width: 96px; } .far .cup-say { font-size: 24px; line-height: 1.45; } .far .cup-say small { font-size: 20px; }
-.far .cup-events { margin-top: 12px; } .far .ev { padding: 10px 8px 14px; } .far .ev-art { width: 116px; } .far .ev h2 { font-size: 26px; } .far .ev p { font-size: 20px; } .far .ev em { font-size: 20px; }
+.far .cup-events { margin-top: 12px; } .far .ev { padding: 10px 5px 14px; } .far .ev-art { width: 112px; } .far .ev h2 { font-size: 25px; } .far .ev p { font-size: 18px; letter-spacing: -.5px; } .far .ev em { font-size: 20px; }
 .far .cup-foot { gap: 8px 24px; margin-top: 16px; } .far .cup-go { min-height: 62px; font-size: 25px; } .far .cup-reset { min-height: 56px; font-size: 21px; } .far .cup-hint { font-size: 18px; }

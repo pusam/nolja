@@ -218,15 +218,15 @@
   // ============================================================
   const PLAYS = { dash: Dash, tug: Tug, gourd: Gourd, rope: Rope, spoon: Spoon, relay: Relay };
   class Day {
-    constructor(o = {}) {   // only: 하나만 할 종목
+    constructor(o = {}) {   // only: 하나만 할 종목 · short: 세 종목만 1점씩 (놀자컵)
       const r = o.rnd || Math.random, list = ['dash', 'gourd', 'rope', 'spoon', 'tug']; for (let i = list.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [list[i], list[k]] = [list[k], list[i]]; }
-      this.list = o.only ? [o.only] : [...list, 'relay']; this.i = 0; this.score = [0, 0]; this.log = [];
+      this.list = o.only ? [o.only] : o.short ? list.slice(0, 3) : [...list, 'relay']; this.i = 0; this.score = [0, 0]; this.log = [];
     }
     get id() { return this.list[this.i]; } get last() { return this.i === this.list.length - 1; } worth(i = this.i) { return this.list.length > 1 && this.list[i] === 'relay' ? 2 : 1; }
     add(win, info) { this.score[win] += this.worth(); this.log.push(Object.assign({ id: this.id, win, worth: this.worth() }, info)); }
     next() { if (this.last) return false; this.i++; return true; }
     get win() { return this.score[0] === this.score[1] ? -1 : this.score[0] > this.score[1] ? 0 : 1; }
-    // 남은 종목으로 아직 뒤집을 수 있나 (모두 7점이라 딱 비기는 일은 없음)
+    // 남은 종목으로 아직 뒤집을 수 있나 (모두 7점이나 3점이라 딱 비기는 일은 없음)
     get open() { let rest = 0; for (let k = this.log.length; k < this.list.length; k++) rest += this.worth(k); return Math.abs(this.score[0] - this.score[1]) < rest; }
   }
 

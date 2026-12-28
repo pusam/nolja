@@ -38,6 +38,7 @@ if (!['2p', '1p'].includes(settings.mode)) settings.mode = '2p';
 if (settings.play !== 'day' && !IDS.includes(settings.play)) settings.play = 'day';
 if (!whole(settings.level, 0, 2)) settings.level = 1;
 settings.kids = pair(settings.kids, v => whole(v, 0, KIDS.length - 1), [0, 1]); settings.help = pair(settings.help, () => true, [false, false]).map(v => !!v);
+const TOUR = N.cup && N.cup.enter('field', settings, k => 'field.' + k);   // 놀자컵으로 들어온 판이면 세 종목만 (평소 설정은 그대로), 아니면 null (shared/cup.js)
 const saveSettings = () => { for (const k in settings) STORE.set(SHARED.includes(k) ? k : 'field.' + k, settings[k]); };
 
 // ---------- 지금 상태 ----------
@@ -58,7 +59,7 @@ function makeDemo() {   // 메뉴 뒤: 컴퓨터끼리 종목을 돌아가며
 function drawBoard(big, sub) { if (!SC || !SC.ready) return; if (big) SC.board({ big, sub }); else SC.board({ title: day ? INFO[day.id].name : '동물 운동회', score: shown.slice(), sub: solo() ? '한 종목 승부' : `${day.i + 1}번째 종목 · 이기면 ${day.worth()}점` }); }
 function open() {   // 다음 종목 소개
   const id = day.id; G = new PLAYS[id]({ human: [0, 1].map(human), level: [1, settings.level], help: settings.help.map((h, p) => h && human(p)), ready: 3 }); G.id = id; Object.assign(game, { step: 'intro', at: clock, goAt: 0, overAt: 0, thaw: 0, quiet: 0 }); ok = [0, 1].map(p => !human(p)); if (SC && SC.ready) SC.stage(id); drawBoard();
-  HUD.start({ id, title: INFO[id].name, no: solo() ? '한 종목 승부' : day.last ? '마지막 종목 · 2점!' : `${day.i + 1}번째 종목`, sides: [0, 1].map(p => ({ name: TEAM[p], tag: tagOf(p) })), score: shown }); HUD.show(true); renderCard(); sfx('whistle', true); taps[0] = taps[1] = 0;
+  HUD.start({ id, title: INFO[id].name, no: solo() ? '한 종목 승부' : day.last ? `마지막 종목${day.worth() > 1 ? ' · 2점!' : ''}` : `${day.i + 1}번째 종목`, sides: [0, 1].map(p => ({ name: TEAM[p], tag: tagOf(p) })), score: shown }); HUD.show(true); renderCard(); sfx('whistle', true); taps[0] = taps[1] = 0;
 }
 function setOk(p) { if (game.step !== 'intro' || clock - game.at < 0.45 || !human(p) || ok[p]) return; ok[p] = true; sfx('ready'); rumble(p, 0.25, 70); if (ok[0] && ok[1]) game.goAt = clock + 0.6; renderCard(); }
 function begin() { Object.assign(game, { step: 'go', at: clock, goAt: 0 }); HUD.card(null); keysT = -9; }
@@ -106,7 +107,7 @@ function react(e) {
 function finish(w) {   // 종목이 끝난 순간: 점수와 스티커 (글씨는 조금 뒤에 won에서)
   game.overAt = clock; const id = day.id, note = [0, 1].map(p => noteOf(id, p)); day.add(w, { note, best: [0, 1].map(p => valueOf(id, p)) }); keepBest(id); sfx('whistle', true); stick('f-win', w);
   for (const p of [0, 1]) { if (!human(p)) continue; if (id === 'dash' && G.r[p].done && !G.r[p].hits) stick('f-hurdle', p); if (id === 'tug' && w === p) stick('f-tug', p); if (id === 'gourd' && w === p && G.over.why === 'burst') stick('f-gourd', p); if (id === 'rope') { if (G.best >= 10) stick('f-rope', p); if (G.best >= 25) stick('f-long', p); } if (id === 'spoon' && G.s[p].done && !G.s[p].drops) stick('f-spoon', p); if (id === 'relay' && G.r[p].neat >= 2) stick('f-baton', p); }
-  if (day.last && !solo()) { stick('f-day', day.win); if (!day.score[1 - day.win]) stick('f-sweep', day.win); }
+  if (day.last && day.list.length > 3) { stick('f-day', day.win); if (!day.score[1 - day.win]) stick('f-sweep', day.win); }
 }
 function missed(p, n = 1) {   // 자꾸 어긋나면 '아이 도움'이 있다고 한 번 알려 줌
   game.miss[p] += n; if (game.miss[p] < 7 || game.told || settings.help[p]) return; game.told = true; (COUCH ? COUCH.toast : HUD.toast)(two() ? `${p ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요` : '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요', 7000);
@@ -197,7 +198,7 @@ const hideOverlays = (...ids) => { for (const id of ids) $(id).classList.add('hi
 const sel = [{ ready: false, at: -9 }, { ready: false, at: -9 }], selCPU = i => !two() && i === 1; let selStartAt = 0;
 function openSelect() {
   setDemoPaused(false); sfxInit(); saveSettings(); Object.assign(game, { demo: false, paused: false, state: 'select', told: false }); selStartAt = 0; hideOverlays('menu', 'result', 'pause'); $('select').classList.remove('hidden'); HUD.show(false); assignJoyCons();
-  for (const i of [0, 1]) Object.assign(sel[i], { ready: selCPU(i), at: SC ? SC.t : 0 }); if (SC && SC.ready) { SC.stage(null); SC.board({ big: '누가 나갈까요?', sub: settings.play === 'day' ? '운동회 한 판' : INFO[settings.play].name }); } renderSelect();
+  for (const i of [0, 1]) Object.assign(sel[i], { ready: selCPU(i), at: SC ? SC.t : 0 }); if (SC && SC.ready) { SC.stage(null); SC.board({ big: '누가 나갈까요?', sub: TOUR ? '놀자컵 · 세 종목' : settings.play === 'day' ? '운동회 한 판' : INFO[settings.play].name }); } renderSelect();
 }
 function selBack(i) { if (game.state !== 'select') return; if (sel[i].ready && !selCPU(i)) selReady(i, false); else if (!sel[1 - i].ready || selCPU(1 - i)) toMenu(); }
 function selMove(i, d, force) { if (game.state !== 'select' || selCPU(i) || (sel[i].ready && !force)) return; settings.kids[i] = mod(settings.kids[i] + d, KIDS.length); sel[i].ready = false; sel[i].at = SC ? SC.t : 0; selStartAt = 0; saveSettings(); sfx('tick'); renderSelect(); }
@@ -218,16 +219,17 @@ function updateSelectHints() { if (!selectOpen() || realNow() - hintT < 0.2) ret
 const aidUsed = [false, false];   // 이번 판에 아이 도움을 쓴 사람 (기록에는 안 셈)
 function startGame() {
   setDemoPaused(false); sfxInit(); saveSettings(); Object.assign(game, { demo: false, paused: false, state: 'play', told: false, miss: [0, 0] }); selStartAt = 0; hideOverlays('menu', 'result', 'pause', 'select'); assignJoyCons(); swung[0] = swung[1] = null; for (const i of [0, 1]) aidUsed[i] = settings.help[i];
-  order = teams(settings.kids[0], two() ? settings.kids[1] : pickKid(settings.kids[0])); day = new Day({ only: settings.play === 'day' ? null : settings.play }); shown = [0, 0]; done = null; fresh.length = 0; if (SC && SC.ready) SC.cast(order); open();
+  order = teams(settings.kids[0], two() ? settings.kids[1] : pickKid(settings.kids[0])); day = new Day({ only: settings.play === 'day' ? null : settings.play, short: !!TOUR }); shown = [0, 0]; done = null; fresh.length = 0; if (SC && SC.ready) SC.cast(order); open();
 }
-function toMenu() { setDemoPaused(false); Object.assign(game, { demo: true, paused: false, state: 'play', step: 'go' }); selStartAt = 0; hideOverlays('pause', 'result', 'select'); $('menu').classList.remove('hidden'); HUD.show(false); makeDemo(); syncMenu(); }
+const again = () => { if (TOUR) TOUR.next(); else startGame(); };   // 결과 화면 첫 단추 · Enter: 한 판 더 / 놀자컵의 다음 종목
+function toMenu() { if (TOUR) { TOUR.leave(); return; } setDemoPaused(false); Object.assign(game, { demo: true, paused: false, state: 'play', step: 'go' }); selStartAt = 0; hideOverlays('pause', 'result', 'select'); $('menu').classList.remove('hidden'); HUD.show(false); makeDemo(); syncMenu(); }
 function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
   if (game.paused || !playing()) return; pausedAt = realNow(); pauseHold = why === 'lost' ? 2 : 1; game.paused = true; $('pause').classList.remove('hidden'); renderPauseKeys(); $('pauseInfo').textContent = gfxInfoText(); renderHelp();
 }
 function resume() { if (!game.paused) return; game.paused = false; $('pause').classList.add('hidden'); keys.clear(); swung[0] = swung[1] = null; if (game.step === 'go' && G && !G.over) { game.thaw = G.ph === 'play' ? 1.5 : 0; if (game.thaw) HUD.count('3', clock); } }   // 바로 이어지면 놀라니까 짧게 셋을 셈
 const resultWait = () => realNow() - (game.resultReal || 0) <= 1.5, pauseWait = () => game.paused && realNow() - pausedAt < pauseHold;   // 뜬 직후엔 연타하던 버튼을 안 받음
 function onConfirm() {
-  if (resultOpen()) { if (!resultWait()) startGame(); return; } if (game.paused) { resume(); return; } if (menuOpen()) { openSelect(); return; } if (!playing() || !G) return;
+  if (resultOpen()) { if (!resultWait()) again(); return; } if (game.paused) { resume(); return; } if (menuOpen()) { openSelect(); return; } if (!playing() || !G) return;
   if (game.step === 'intro') { setOk(0); setOk(1); } else if (game.step === 'won' && clock - game.at > 1.3) next(); else if (game.step === 'final' && clock - game.at > 2) showResult();
 }
 
@@ -259,7 +261,7 @@ let REC = STORE.get('field.records', {}); if (!REC || typeof REC !== 'object' ||
 const fresh = [], best = id => { const v = REC.best && typeof REC.best === 'object' ? REC.best[id] : 0; return Number.isFinite(v) && v > 0 ? v : 0; }, beaten = lv => Array.isArray(REC.beat) && !!REC.beat[lv], showBest = (id, v) => (id === 'rope' ? `이어서 ${v}번` : sec(v));
 const valueOf = (id, p) => (id === 'rope' ? G.best : G.result(p));   // 줄넘기만 클수록 좋고 나머지는 짧을수록
 function noteOf(id, p) {   // 결과표에 적을 한 줄
-  if (id === 'dash') { const r = G.r[p]; return r.done ? `${sec(r.done)}${r.hits ? '' : ' · 허들 모두 통과'}` : '달리는 중'; } if (id === 'relay') { const r = G.r[p]; return r.done ? `${sec(r.done)}${r.neat ? ` · 바통 딱 ${r.neat}번` : ''}` : '달리는 중'; } if (id === 'spoon') { const s = G.s[p]; return `${s.done ? sec(s.done) : '걷는 중'} · ${s.drops ? `${s.drops}번 떨어뜨림` : '한 번도 안 떨어뜨림'}`; }
+  if (id === 'dash') { const r = G.r[p]; return r.done ? `${sec(r.done)}${r.hits ? '' : ' · 허들 모두 통과'}` : '달리는 중'; } if (id === 'relay') { const r = G.r[p]; return r.done ? `${sec(r.done)}${r.neat ? ` · 바통 딱 ${r.neat}번` : ''}` : '달리는 중'; } if (id === 'spoon') { const s = G.s[p]; return `${s.done ? sec(s.done) : '걷는 중'} · ${s.drops ? `${s.drops}번 떨어뜨림` : '안 떨어뜨림'}`; }
   if (id === 'tug') return `이어서 딱 ${G.best[p]}번`; if (id === 'gourd') { const g = G.g[p]; return g.hp <= 0 ? `${sec(G.t)}에 펑!` : `${g.hits}번 맞힘`; } return `${G.j[p].ok}번 넘음`;
 }
 function keepBest(id) {   // 종목이 끝날 때마다
@@ -272,7 +274,7 @@ function showResult() {
   $('resEyebrow').textContent = one ? 'WELL PLAYED!' : 'CLOSING CEREMONY'; $('resTitle').textContent = two() ? `${TEAM[w]} ${one ? '승리!' : '우승!'}` : w === 0 ? (one ? '이겼어요!' : '청군 우승!') : '아쉽게 졌어요';
   $('resBody').innerHTML = `<table class="day-score"><thead><tr><th></th>${[0, 1].map(p => `<th class="s${p}"><i></i>${TEAM[p]} <em>${tagOf(p)}</em></th>`).join('')}</tr></thead><tbody>${day.log.map(l => `<tr><th>${INFO[l.id].name}</th>${[0, 1].map(p => `<td class="s${p}${l.win === p ? ' won' : ''}">${l.win === p && !one ? `<b>+${l.worth}</b>` : ''}<span>${l.note[p]}</span></td>`).join('')}</tr>`).join('')}</tbody>${one ? '' : `<tfoot><tr><th>모두</th><td class="${w ? '' : 'won'}">${a}점</td><td class="${w ? 'won' : ''}">${b}점</td></tr></tfoot>`}</table>${versus}`;
   const old = one ? (best(settings.play) ? `최고 기록 ${showBest(settings.play, best(settings.play))}` : '') : '', line = fresh.length ? `★ 새 기록! ${fresh.slice(-3).join(' · ')}` : old; $('resRecord').textContent = line; $('resRecord').classList.toggle('hidden', !line); $('resRecord').classList.toggle('new', fresh.length > 0);
-  $('resHint').textContent = `${PADS.goText()} = 한 판 더`; $('result').classList.remove('hidden'); HUD.show(false); if (fresh.length) sfx('jingle', true); if (N.stickers) N.stickers.look(true);
+  $('resHint').textContent = `${PADS.goText()} = 한 판 더`; $('result').classList.remove('hidden'); if (TOUR) TOUR.dress(PADS.goText()); HUD.show(false); if (fresh.length) sfx('jingle', true); if (N.stickers) N.stickers.look(true);
 }
 function syncMenu() {
   const on = (id, f) => document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('on', f(b))), put = (id, v) => { const el = $(id); if (el && el.textContent !== v) el.textContent = v; };
@@ -329,14 +331,14 @@ function hudFrame() { if (!playing() || !G || !day || game.step === 'final') ret
 // ============================================================
 if (N.screen) N.screen.keys = [...GAME_KEYS, 'Escape'];
 const toggleFull = () => { if (N.screen) N.screen.full(); };
-window.addEventListener('beforeunload', e => { if (playing() && day && !(game.step === 'final')) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (playing() && day && game.step !== 'final' && !(TOUR && TOUR.gone)) { e.preventDefault(); e.returnValue = ''; } });
 function bindMenu() {
   const each = (id, f) => document.querySelectorAll(`#${id} button`).forEach(b => { b.onclick = () => { f(b); syncMenu(); saveSettings(); }; });
   each('modeRow', b => { settings.mode = b.dataset.mode; assignJoyCons(); }); each('lvRow', b => { settings.level = +b.dataset.lv; }); each('playRow', b => { settings.play = b.dataset.play; });
   each('qRow', b => { settings.quality = b.dataset.q; gfx.locked = false; gfx.pending = null; gfx.note = ''; if (settings.quality === 'auto') gfx.autoLevel = PADS.tv ? 'low' : 'high'; applyQuality(levelFor(settings.quality)); });
   $('sens').oninput = e => { settings.sensitivity = +e.target.value; JC.sensitivity = settings.sensitivity; syncMenu(); saveSettings(); }; $('lat').oninput = e => { settings.latencyMs = +e.target.value; syncMenu(); saveSettings(); };
   for (const [id, k] of VOL) { $(id).oninput = e => { sfxInit(); A.setVolume(k, e.target.value / 100); $(id + 'V').textContent = e.target.value + '%'; }; $(id).onchange = () => { if (k === 'sfx') sfx('bagHit', true, 2); else if (k === 'crowd') A.applause(0.35); }; }
-  $('btnSwap').onclick = () => { JC.swapped = !JC.swapped; STORE.set('swapped', JC.swapped); assignJoyCons(); }; $('btnStart').onclick = openSelect; $('btnHome').onclick = () => { location.href = '../../index.html'; }; $('btnFull').onclick = toggleFull; $('btnResume').onclick = resume; $('btnQuit').onclick = toMenu; $('btnRestart').onclick = startGame; $('btnAgain').onclick = startGame; $('btnReselect').onclick = openSelect; $('btnMenu').onclick = toMenu; $('btnSelBack').onclick = toMenu;
+  $('btnSwap').onclick = () => { JC.swapped = !JC.swapped; STORE.set('swapped', JC.swapped); assignJoyCons(); }; $('btnStart').onclick = openSelect; $('btnHome').onclick = () => { location.href = '../../index.html'; }; $('btnFull').onclick = toggleFull; $('btnResume').onclick = resume; $('btnQuit').onclick = toMenu; $('btnRestart').onclick = startGame; $('btnAgain').onclick = again; $('btnReselect').onclick = openSelect; $('btnMenu').onclick = toMenu; $('btnSelBack').onclick = toMenu;
   document.querySelectorAll('#select button[data-d]').forEach(b => { b.onclick = () => selMove(+b.dataset.p, +b.dataset.d, true); }); document.querySelectorAll('[data-help]').forEach(b => { b.onclick = () => toggleHelp(+b.dataset.p); }); for (const i of [0, 1]) $('selr' + i).onclick = () => selReady(i, !sel[i].ready); $('btnConnect').onclick = () => JC.connect(); $('fieldStage').addEventListener('click', () => { if (playing() && !game.paused && game.step !== 'go') onConfirm(); });
   document.addEventListener('click', e => { const a = document.activeElement; if (e.detail > 0 && a && a.matches && a.matches('button, summary, input[type=checkbox], input[type=range]')) a.blur(); });   // 마우스로 누른 단추에 초점이 남아 게임 키가 막히지 않게
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !(COUCH && COUCH.byPad())) pause(); }); window.addEventListener('pointerdown', () => sfxInit()); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); window.addEventListener('resize', resize);
@@ -350,8 +352,8 @@ function frame(ts) {   // 화면이 바뀌는 때(ts)로 재야 움직임이 고
 bindMenu(); if (settings.quality !== 'auto' && !Q[settings.quality]) gfx.note = '테니스의 2D 설정이라 가장 가벼운 3D로 보여요';
 if (!JC.supported) showWarn(PADS.noHidText()); else if (location.protocol === 'file:') showWarn('파일로 열면 조이콘 연결이 막혀요. 키보드 테스트는 OK — 조이콘은 인터넷 주소나 start-game.bat으로 열어주세요.');
 assignJoyCons(); JC.start(); makeDemo(); syncMenu();
-function build() { applyQuality(levelFor(settings.quality)); if (SC && SC.ready) { demoN = 0; makeDemo(); } const load = $('stageLoading'); if (load) load.classList.remove('on'); syncMenu(); requestAnimationFrame(frame); }
-if (HEADLESS) { applyQuality('mid'); requestAnimationFrame(frame); } else { const load = $('stageLoading'); if (load) load.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(build)); }   // '세우는 중'부터 보여 준 뒤에 (느린 TV는 1초쯤)
+function build() { applyQuality(levelFor(settings.quality)); if (SC && SC.ready) { demoN = 0; makeDemo(); } const load = $('stageLoading'); if (load) load.classList.remove('on'); syncMenu(); if (TOUR) { openSelect(); TOUR.hello(); } requestAnimationFrame(frame); }
+if (HEADLESS) { applyQuality('mid'); if (TOUR) { openSelect(); TOUR.hello(); } requestAnimationFrame(frame); } else { const load = $('stageLoading'); if (load) load.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(build)); }   // '세우는 중'부터 보여 준 뒤에 (느린 TV는 1초쯤)
 
 // 시험용
 window.__FD = { game, settings, sel, keys, hands, gfx, GL, Q, V, SC, INFO, IDS, SAYS, LEVEL, update, render: renderFrame, hudFrame, startGame, toMenu, openSelect, pause, resume, selMove, selReady, selBack, toggleHelp, onConfirm, resultWait, pauseWait, setDemoPaused, showResult, readInputs, press, setOk, rows, joyOf, renderPauseKeys, renderCard, updateSelectHints, applyQuality, autoStep, levelFor, best, beaten, aidUsed, lag, syncMenu, teams, makeDemo,

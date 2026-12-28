@@ -171,7 +171,7 @@
   };
   // 놀자컵: 하다 만 대회가 있으면 지금 점수
   const arena = document.querySelector('.cup-link'), showCup = () => {
-    const c = cup.read(), going = !!c && c.list.length > 0 && !cup.over(c), p = cup.points(c).join(' : '); arena.querySelector('b').textContent = going ? p : ''; arena.setAttribute('aria-label', `놀자컵. 둘이서 다섯 게임을 겨루는 대회${going ? `, 지금 ${p}` : ''}`);
+    const c = cup.read(), going = !!c && c.list.length > 0 && !cup.over(c), p = cup.points(c).join(' : '); arena.querySelector('b').textContent = going ? p : ''; arena.setAttribute('aria-label', `놀자컵. 둘이서 여섯 게임을 겨루는 대회${going ? `, 지금 ${p}` : ''}`);
   };
   // 오늘의 도전: 그 게임 카드에 쪽지. 해냈으면 도장
   const names = tiles.map(tile => tile.getAttribute('aria-label')), showGoal = () => {
