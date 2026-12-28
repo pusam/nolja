@@ -110,7 +110,7 @@ function myTurn() {   // 타자가 바뀔 때마다 이번엔 누구 차례인�
   if (give && !G.bat) G.waitP = 3.2; HUD.big(`${N.who(p)} 차례!`, `${name}${end} ${G.bat ? '던져요' : '쳐요'}${give ? ' · 컨트롤러를 건네주세요' : ''}`, 's' + p, give ? 2.2 : 1.4, clock); sfx('ready'); rumble(p, 0.3, 90);
 }
 function missed(p) {   // 헛스윙이 여섯 번 이어지면 '아이 도움'이 있다고 한 번 알려 줌
-  if (++game.miss[p] < 6 || game.told || settings.help[p]) return; game.told = true; const say = COUCH ? COUCH.toast : HUD.toast; say(two() ? `${p ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요` : '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요', 7000);
+  if (++game.miss[p] < 6 || game.told || settings.help[p]) return; game.told = true; const say = COUCH ? COUCH.toast : HUD.toast; say(two() ? `${N.who(p, '이', '가')} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요` : '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요', 7000);
 }
 
 // ---------- 소리 ----------
@@ -272,7 +272,7 @@ function selReady(i, on) { if (game.state !== 'select' || selCPU(i) || sel[i].re
 function toggleHelp(i) { if ((game.state !== 'select' && !game.paused) || selCPU(i)) return; settings.help[i] = !settings.help[i]; if (settings.help[i] && game.paused) aidUsed[i] = true; saveSettings(); sfx('tick'); renderHelp(); }
 function renderHelp() { for (const i of [0, 1]) for (const id of ['selu', 'pauh']) { const b = $(id + i), on = settings.help[i]; b.textContent = `${id === 'pauh' ? `${N.who(i)} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'EO'[i]); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.classList.toggle('hidden', selCPU(i)); } }
 function selHint(i) {
-  if (lend === 1 - i && !sel[lend].ready) return `${lend ? 'P2가' : 'P1이'} 준비하면 컨트롤러를 건네받아 골라요`; const { hold, pad } = PADS.grip(from(i)), derby = settings.play === 'derby'; if (hold === 'joy') return sel[i].ready ? (derby ? '조이콘을 방망이처럼 두 손으로 잡아요' : '칠 때는 방망이처럼, 던질 때는 공처럼 휘둘러요') : '스틱으로 고르기 · 위 버튼 준비 · 아래 버튼 뒤로';
+  if (lend === 1 - i && !sel[lend].ready) return `${N.who(lend, '이', '가')} 준비하면 컨트롤러를 건네받아 골라요`; const { hold, pad } = PADS.grip(from(i)), derby = settings.play === 'derby'; if (hold === 'joy') return sel[i].ready ? (derby ? '조이콘을 방망이처럼 두 손으로 잡아요' : '칠 때는 방망이처럼, 던질 때는 공처럼 휘둘러요') : '스틱으로 고르기 · 위 버튼 준비 · 아래 버튼 뒤로';
   if (sel[i].ready) { const b = batRows(i), t = pitRows(i); return `치기 ${b[0][0]}${derby ? '' : ` · 던지기 ${t.slice(0, 2).map(r => `${r[0]} ${r[1]}`).join(' · ')}`}`; } if (pad) return PADS.padHint(pad); return PADS.keyHint(i === 0 ? '키보드 A·D로 고르고 W 준비' : '키보드 ←·→로 고르고 ↑ 준비');
 }
 function renderSelect() {
@@ -281,7 +281,7 @@ function renderSelect() {
     const n = settings.kids[i], K = KIDS[n]; $('seln' + i).textContent = nameOf(n, mateSide(i)); $('selk' + i).textContent = K.kind; $('seld' + i).textContent = K.desc; $('sels' + i).textContent = sel[i].ready ? '준비 완료!' : `${n + 1} / ${KIDS.length}`; $('selc' + i).classList.toggle('rd', sel[i].ready); $('selr' + i).textContent = sel[i].ready ? '준비 취소' : '준비';
     $('selp' + i).innerHTML = KIDS.map((k, q) => `<i class="${q === n ? 'on' : ''}" style="--a:${k.fur[mateSide(i)][0]};--b:${k.fur[mateSide(i)][1]}">${k.kind}</i>`).join(''); $('selh' + i).textContent = selHint(i);
   }
-  renderHelp(); $('selMsg').textContent = selStartAt ? '플레이 볼!' : two() ? (team() ? '둘 다 준비되면 한\u00a0팀으로 시작!' : '둘 다 준비되면 시작!') : '준비되면 시작!'; $('selSub').textContent = `${team() ? 'P1과 P2가 한 타자씩 번갈아 치고 던져요.' : '주장은 첫 타자이자 투수예요.'} 고르고 버튼을 누르면 준비 완료!`;
+  renderHelp(); $('selMsg').textContent = selStartAt ? '플레이 볼!' : two() ? (team() ? '둘 다 준비되면 한\u00a0팀으로 시작!' : '둘 다 준비되면 시작!') : '준비되면 시작!'; $('selSub').textContent = `${team() ? `${N.who(0, '과', '와')} ${N.who(1, '이', '가')} 한 타자씩 번갈아 치고 던져요.` : '주장은 첫 타자이자 투수예요.'} 고르고 버튼을 누르면 준비 완료!`;
 }
 let hintT = 0;
 function updateSelectHints() { if (!selectOpen() || realNow() - hintT < 0.2) return; hintT = realNow(); for (const i of [0, 1]) { const el = $('selh' + i), txt = selHint(i), b = $('selu' + i), key = PADS.helpKey(i, 'EO'[i]); if (el.textContent !== txt) el.textContent = txt; if (b.dataset.key !== key) b.dataset.key = key; } }

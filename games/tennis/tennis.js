@@ -363,7 +363,7 @@ function endBall(lost, text, color) {   // 공 하나가 끝남. lost: 놓친 �
   game.log.push({ winner: 1 - lost, text, rally: n, kind: game.shot ? game.shot.kind : '' });
   if (p) { p.flash = text; p.flashT = T(); }
   if (p && n < 8 && (text === '빠름!' || text === '늦음!') && !isCPU(lost) && !helped(lost) && ++game.slip[lost] >= 2 && !game.told) {
-    game.told = true; showToast(settings.mode === 'cpu' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${lost ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`);
+    game.told = true; showToast(settings.mode === 'cpu' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${N.who(lost ? 1 : 0, '이', '가')} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`);
   }
   showMsg(n ? `${n}번!` : text, lost < 0 ? '#facc15' : n ? '#fde68a' : color, [lost < 0 ? '만점이에요!' : n ? text.replace('!', '') : '', left ? `공 ${left}개 남았어요` : ''].filter(Boolean).join(' · '));
   sfx.point(); if (n >= 10 && lost >= 0) sfx.groan(); else sfx.applause(clamp(0.25 + n * 0.02, 0.25, 1));
@@ -679,7 +679,7 @@ function endPoint(winner, text, color, line = '') {
   // 박자를 못 맞춰 한 점도 못 따고 네 번(한 게임짜리 경기는 세 번) 잃으면 '아이 도움'이 있다고 알려 줌 (한 경기에 한 번)
   const lost = 1 - winner; game.slip[winner] = 0;
   if ((text === '빠름!' || text === '늦음!') && !isCPU(lost) && !helped(lost) && ++game.slip[lost] >= (settings.gamesToWin === 1 ? 3 : 4) && !game.told) {
-    game.told = true; showToast(settings.mode === 'cpu' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${lost ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`);
+    game.told = true; showToast(settings.mode === 'cpu' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${N.who(lost ? 1 : 0, '이', '가')} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`);
   }
   const pts = game.points; pts[winner]++;
   game.gameWon = -1;

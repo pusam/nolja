@@ -153,7 +153,6 @@ input[type=range], input[type=checkbox] { accent-color: #3c57cb; }
 /* 경기 중 단추: 마우스를 안 쓰는 동안엔(소파) 안 보임 */
 .ball-toolbar { opacity: .85; transition: opacity .3s; }
 .ball-toolbar:hover, .ball-toolbar:focus-within { opacity: 1; }
-.couch-nocursor .ball-toolbar { opacity: 0; }
 .ball-toolbar button { background: rgba(9, 16, 42, .8); border-color: #ffffff40; color: #e9eeff; }
 .ball-toolbar button:hover { background: #203070; }
 

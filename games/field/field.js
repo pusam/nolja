@@ -112,7 +112,7 @@ function finish(w) {   // 종목이 끝난 순간: 점수와 스티커 (글씨�
   if (day.last && day.list.length > 3) { stick('f-day', day.win); if (!day.score[1 - day.win]) stick('f-sweep', day.win); }
 }
 function missed(p, n = 1) {   // 자꾸 어긋나면 '아이 도움'이 있다고 한 번 알려 줌
-  game.miss[p] += n; if (game.miss[p] < 7 || game.told || settings.help[p]) return; game.told = true; (COUCH ? COUCH.toast : HUD.toast)(two() ? `${p ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요` : '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요', 7000);
+  game.miss[p] += n; if (game.miss[p] < 7 || game.told || settings.help[p]) return; game.told = true; (COUCH ? COUCH.toast : HUD.toast)(two() ? `${N.who(p, '이', '가')} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요` : '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요', 7000);
 }
 
 // ---------- 소리 ----------

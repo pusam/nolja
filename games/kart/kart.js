@@ -1222,7 +1222,7 @@ function driveKart(k, c, h) {
   if (k.stuckT > 2.5 || (isAI(k) && k.wrongT > 1.5)) rescue(k);
   // 길 밖에서 헤매는 시간이 쌓이면(핸들을 돌릴 줄 알면 한 판에 10초도 안 됨) '아이 도움'이 있다고 한 번 알려 줌
   if (k.human >= 0 && racingNow() && !isAI(k) && !settings.help[k.human] && (k.offroad || k.wrongT > 0) && (k.lostT += h) > 12 && !game.told) {
-    game.told = true; showToast(settings.mode === '1p' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${k.human ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`, 7);
+    game.told = true; showToast(settings.mode === '1p' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${N.who(k.human, '이', '가')} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`, 7);
   }
 }
 function land(k, gy) {

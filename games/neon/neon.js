@@ -207,7 +207,7 @@ function watchLost(dt) {
   for (const p of [0, 1]) {
     const c = human(p); if (!c || c.done || c.auto || c.help) continue; const hit = clock - c.wallT < 0.6 || clock - (c.scrapeT || -9) < 0.2;
     if ((c.lostT = Math.max(0, (c.lostT || 0) + (hit ? dt : -dt * 0.1))) < 8) continue;
-    game.told = true; const say = COUCH ? COUCH.toast : HUD.toast; say(two() ? `${p ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요` : '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요', 7000); return;
+    game.told = true; const say = COUCH ? COUCH.toast : HUD.toast; say(two() ? `${N.who(p, '이', '가')} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요` : '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요', 7000); return;
   }
 }
 function update(dt) {

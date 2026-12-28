@@ -182,7 +182,6 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 /* 경주 중 단추: 마우스를 안 쓰는 동안엔(소파) 안 보임 */
 .neon-toolbar { left: 50%; right: auto; transform: translateX(-50%); opacity: .8; transition: opacity .3s; }
 .neon-toolbar:hover, .neon-toolbar:focus-within { opacity: 1; }
-.couch-nocursor .neon-toolbar { opacity: 0; }
 .neon-toolbar button { background: rgba(17, 10, 42, .8); border-color: #ffffff40; color: #efeaff; }
 .neon-toolbar button:hover { background: #2a1c5c; }
 

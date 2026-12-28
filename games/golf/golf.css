@@ -141,7 +141,6 @@ input[type=range], input[type=checkbox] { accent-color: #0f8584; }
 /* 치는 중 단추: 맨 위 가운데. 마우스를 안 쓰는 동안엔(소파) 안 보임 */
 .game-toolbar.golf-toolbar { right: auto; left: 50%; transform: translateX(-50%); opacity: .85; transition: opacity .3s; }
 .golf-toolbar:hover, .golf-toolbar:focus-within { opacity: 1; }
-.couch-nocursor .golf-toolbar { opacity: 0; }
 .golf-toolbar button { background: #fffffff0; border-color: #bcd6d8; color: var(--gf-navy); }
 
 /* ============================================================

@@ -143,7 +143,6 @@ input[type=range], input[type=checkbox] { accent-color: #1f74d1; }
 /* 겨루는 중 단추: 마우스를 안 쓰는 동안엔(소파) 안 보임. 점수판 옆에 세로로 */
 .field-toolbar { flex-direction: column; align-items: flex-end; opacity: .85; transition: opacity .3s; }
 .field-toolbar:hover, .field-toolbar:focus-within { opacity: 1; }
-.couch-nocursor .field-toolbar { opacity: 0; }
 .field-toolbar button { background: #fffffff0; border-color: #c3d3e6; color: var(--fd-navy); }
 
 /* ============================================================
