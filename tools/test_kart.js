@@ -338,6 +338,18 @@ assert(me.lap === 1, '거꾸로 지나면 다시 빼서 꼼수 방지');
 
 // ---------- 9. 로켓 스타트 · 일시정지 ----------
 console.log('\n[9] 로켓 스타트 · 일시정지');
+{   // 두 번 해낼 때까지 출발 숫자 밑에 언제 어느 버튼을 누르는지 (사람마다)
+  const said = [];
+  for (let r = 0; r < 3; r++) {   // P2만 '1'이 뜨면 누름
+    startRace('2p'); G.only = null; const tip = [[], []]; let down = false;
+    run(3.7, () => { for (const p of [0, 1]) { const m = G.msg[p], s = m && /^[123]$/.test(m.text) ? `${m.text} ${m.sub}`.trim() : ''; if (s && !tip[p].includes(s)) tip[p].push(s); } if (!down && G.cd === 1) { down = true; press('ArrowUp'); } });
+    release('ArrowUp'); said.push(tip.map(t => t.join(' / ')));
+  }
+  const up = '3 1이 뜨면 ↑ 꾹! / 2 1이 뜨면 ↑ 꾹! / 1 지금 ↑ 꾹!', w = up.replace(/↑/g, 'W');
+  assert(said[0][0] === w && said[0][1] === up && said[1][1] === up && said[2][0] === w && said[2][1] === '3 / 2 / 1', `출발 숫자 밑에 언제 어느 버튼을 누르는지, 두 번 해내면 안 나옴 (${said[0].join(' · ')} → ${said[2][1]})`);
+  const go = lead => { startRace('1p'); G.only = null; run(4, () => G.goT - KT.T() > lead); press('KeyW'); run(lead + 0.1); release('KeyW'); return G.state === 'race' && KT.humanKart(0).boostT > 0; }, got = [1.1, 0.2, 1.6, 0.05].map(go);
+  assert(got.join() === 'true,true,false,false', `'1'을 보고 눌러도 늦지 않음 (1.1초 · 0.2초 전) · 너무 일찍(1.6초)이나 출발 직전(0.05초)은 안 됨 (${got})`);
+}
 startRace('1p'); G.only = null;
 run(2.95);   // 출발 0.65초 전
 press('KeyW'); run(0.8); release('KeyW');

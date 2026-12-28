@@ -204,10 +204,10 @@ function update(dt) {
 function countdown() {
   const left = game.goT - clock, n = Math.ceil(left);
   for (const c of cars) if (c.human >= 0) { if (c.ctl.gasBtn) { if (!c.gasAt) c.gasAt = clock; } else c.gasAt = 0; }
-  if (n !== game.cd && n <= 3 && n >= 1) { game.cd = n; sfx('countdown', n); HUD.big(String(n), 'n' + n); }
+  if (n !== game.cd && n <= 3 && n >= 1) { game.cd = n; keysT = 0; sfx('countdown', n); HUD.big(String(n), 'n' + n); }
   if (left > 0) return; game.state = 'race'; game.stateT = clock; game.cd = 0; sfx('countdown', 0); HUD.big('출발!', 'go'); game.bigOff = clock + 1;
-  for (const c of cars) {   // 로켓 스타트: 출발 1.1초 전~0.25초 전에 가속을 밟기 시작해서 그대로
-    if (c.human >= 0 && c.gasAt && clock - c.gasAt >= 0.25 && clock - c.gasAt <= 1.1) { c.boostT = 1.1; c.boostP = 1; HUD.msg(c.human, '로켓 스타트!', '#ffd84d', '', 1.4, clock); sfx('nitro'); if (FX && !HEADLESS) FX.event({ k: 'nitro', i: c.i, p: 1 }, c); }
+  for (const c of cars) {   // 로켓 스타트: '1'이 떠 있는 동안 가속을 밟기 시작해서 그대로 (살짝 먼저 밟아도 됨. 출발 직전 0.12초는 늦은 것)
+    if (c.human >= 0 && c.gasAt && clock - c.gasAt >= 0.12 && clock - c.gasAt <= 1.2) { launched[c.human]++; c.boostT = 1.1; c.boostP = 1; HUD.msg(c.human, '로켓 스타트!', '#ffd84d', '', 1.4, clock); sfx('nitro'); if (FX && !HEADLESS) FX.event({ k: 'nitro', i: c.i, p: 1 }, c); }
     else if (c.human < 0 && Math.random() < 0.2 * settings.level) { c.boostT = 0.7; c.boostP = 0.8; }
   }
 }
@@ -492,14 +492,15 @@ function renderFrame(dt) {
   SC.prize(view.hero, game.state === 'result' ? view.prize : 0, sight);
   const vs = cameras(still ? 0 : dt); FX.tick(still ? 0 : dt, cars); SC.render(vs, G.w, G.h);
 }
-// 버튼 알려 주기: 출발 신호를 기다리는 동안 저마다 쥔 것에 맞는 이름으로. 니트로는 세 번 써 볼 때까지 칸 옆에도
-const known = [0, 0]; let keysT = 0;
+// 버튼 알려 주기: 출발 신호를 기다리는 동안 저마다 쥔 것에 맞는 이름으로. 니트로는 세 번 써 볼 때까지 칸 옆에도. 로켓 스타트는 두 번 해낼 때까지 언제 어느 버튼을 누르는지
+const known = [0, 0], launched = [0, 0]; let keysT = 0;
 function showKeys() {
   if (realNow() - keysT < 0.2) return; keysT = realNow(); const wait = game.state === 'countdown';
   for (const p of [0, 1]) {
     const c = human(p); if (!c) continue; const n = howKeys(p);
     if (tilt[p].joy && tilt[p].upright && !c.done && !c.auto) HUD.keys(p, [['조이콘', '가로로 눕혀서 핸들처럼 잡아 주세요']], !wait);
-    else HUD.keys(p, wait && n ? [[n.steer, '핸들'], ...(settings.autoGas || c.help ? [] : [[n.gas, '가속']]), [n.drift, '드리프트'], [n.nitro, '니트로'], [n.brake, '브레이크']] : null);
+    else if (wait && n && launched[p] < 2 && game.cd === 1) HUD.keys(p, [[n.gas, '지금 꾹! 로켓 스타트']]);
+    else HUD.keys(p, wait && n ? [[n.steer, '핸들'], ...(settings.autoGas || c.help ? [] : [[n.gas, '가속']]), [n.drift, '드리프트'], [n.nitro, '니트로'], [n.brake, '브레이크'], ...(launched[p] < 2 ? [[n.gas, '1이 뜨면 꾹!']] : [])] : null);
     HUD.nitroKey(p, n && !wait && !c.done && !c.auto && known[p] < 3 && c.nitro >= 1 && c.boostT <= 0 ? n.nitro : '');
   }
 }

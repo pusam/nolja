@@ -2132,16 +2132,18 @@ function update() {
   emitKartFx(dt);
   updateParticles(dt);
 }
+const launched = [0, 0];   // P1·P2가 로켓 스타트를 해낸 횟수: 두 번 해낼 때까지 출발 숫자 밑에 언제 어느 버튼을 누르는지 알려 줌
+function launchTip(p, n) { if (launched[p] > 1 || !humanKart(p)) return ''; const h = howKeys(p), key = h ? h.gas : '가속 버튼'; return n > 1 ? `1이 뜨면 ${key} 꾹!` : `지금 ${key} 꾹!`; }
 function countdown(t) {
   const left = game.goT - t, n = Math.ceil(left);
   for (const k of karts) if (k.human >= 0) { if (k.ctl.gasBtn) { if (k.gasSince == null) k.gasSince = t; } else k.gasSince = null; }
-  if (n !== game.cd && n <= 3 && n >= 1) { game.cd = n; sfx('countdown', n); for (const p of [0, 1]) showMsg(p, String(n), '#ffffff'); }
+  if (n !== game.cd && n <= 3 && n >= 1) { game.cd = n; sfx('countdown', n); for (const p of [0, 1]) showMsg(p, String(n), '#ffffff', launchTip(p, n)); }
   if (left > 0) return;
   game.state = 'race'; game.cd = 0; sfx('countdown', 0);
   for (const p of [0, 1]) showMsg(p, '출발!', '#facc15');
   for (const k of karts) {
-    // 로켓 스타트: 출발 1초 전 ~ 0.25초 전 사이에 가속을 누르기 시작해 그대로 누르고 있으면
-    if (k.human >= 0 && k.gasSince != null && t - k.gasSince >= 0.25 && t - k.gasSince <= 1.1) { giveBoost(k, 1.0); showMsg(k.human, '로켓 스타트!', '#facc15'); stick('k-start', k); }
+    // 로켓 스타트: '1'이 떠 있는 동안 가속을 누르기 시작해 그대로 누르고 있으면 (살짝 먼저 눌러도 됨. 출발 직전 0.12초는 늦은 것)
+    if (k.human >= 0 && k.gasSince != null && t - k.gasSince >= 0.12 && t - k.gasSince <= 1.2) { giveBoost(k, 1.0); showMsg(k.human, '로켓 스타트!', '#facc15'); launched[k.human]++; stick('k-start', k); }
     else if (k.human < 0 && Math.random() < 0.25 * settings.cpuLevel) giveBoost(k, 0.8);
     k.gasSince = null;
   }
