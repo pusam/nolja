@@ -118,7 +118,7 @@ void main() { vec2 z = vec2(${ZONE.x.toFixed(2)}, ${((ZONE.hi - ZONE.lo) / 2).to
     else if (k === 'lamp') { const o = [e.x, e.h, -e.y]; P.burst(o, '#ffb347', 0.8, 0); burst(e.x, e.y, e.h, 26, 7, [GOLD, HOT, WHITE], { size: 2.2, ttl: 1.6, grav: 4 }); P.flash(0.6, '#ff9a3d'); }
     else if (k === 'score') { P.cheer(e.side, 1, 2.6); if (!G.derby && S.t - M.hrAt > 3) show(2, 0.3); }
     else if (k === 'over') { show(12, 0.35); P.cheer(e.win < 0 ? -1 : e.win, 1, 9); }
-    else if (k === 'call' && e.cls === 'strike') P.cheer(G.fld, 0.4, 0.7);
+    else if (k === 'call' && e.cls === 'strike') P.cheer(G.fld, 0.4, 0.7); else if (k === 'call' && e.cls === 'hr' && M.who && !G.derby) M.star = { side: M.who.side, id: M.who.id };
   }
   // 불꽃놀이 k발: 전광판 양옆 하늘에 차례로
   function show(k, gap, x = 0, y = 80) { const C = BB.park.NC; for (let i = 0; i < k; i++) M.fire.push({ t: S.t + 0.15 + i * gap * rnd(0.7, 1.3), x: clamp(x * 0.8, -40, 40) + rnd(-30, 30), y: 78 + rnd(0, 26), h: rnd(24, 44), c: C[Math.floor(Math.random() * C.length)], s: rnd(1.1, 1.8), k: Math.floor(Math.random() * 3) }); }
@@ -155,7 +155,7 @@ void main() { vec2 z = vec2(${ZONE.x.toFixed(2)}, ${((ZONE.hi - ZONE.lo) / 2).to
   function batter(G, dt, V) {
     const a = bat, P = G.play, W = M.who; if (!W || G.ph === 'swap' || G.ph === 'over' || M.gone) { a.hide(); return; } const hand = G.side, hr = G.ph === 'call' && G.said && G.said.cls === 'hr';
     if (P && P.t > 0.3) { runner(a, P.legs[0], P, dt, clamp((P.t - 0.3) / 0.5, 0, 1), hand); return; }
-    if (hr && !G.derby) { a.hide(); return; } const box = -BOX * hand; if (G.ph === 'call' && G.fresh && !G.derby && G.last && G.lastAt === G.at[W.side]) { a.hide(); return; }
+    if (hr && !G.derby) { a.hide(); return; } const box = -BOX * hand; if (G.ph === 'call' && G.fresh && !G.derby && G.last && M.left === W.side + ':' + G.at[W.side]) { a.hide(); return; }
     a.who(W.id, W.side, { bat: true }); const walk = G.ph === 'call' && G.said && G.said.cls === 'good' && !G.derby && G.fresh ? a.walk(BASES[1][0], BASES[1][1], 4.5, dt) : a.walk(box, 0.05, 7.5, dt); a.h = 0; if (walk > 0.02) { const p = POSE.run(a.ph, walk); p[AT.bat] = 0.3; p[AT.bat + 1] = 0.8; p[AT.bat + 2] = -0.5; a.act(p, dt); a.show(); return; }
     a.turn(hand * Math.PI / 2, dt, 14); const s = swingPose(G, hand); let p, rate = 14; if (s) { p = s.p; rate = 60; if (M.sw && M.sw.live && V.bat) { const k = clamp((S.t - M.sw.tc) / 0.3, 0, 1); p = mix(p, POSE.live(V.bat), k); } } else if (hr) p = POSE.cheer(S.t); else if (V.bat) { p = POSE.live(V.bat); rate = 34; } else if (G.ph === 'call' && G.said && (G.said.cls === 'out' || (G.derby && G.said.cls === 'small'))) { p = POSE.sad(S.t); p[AT.bat] = 0.4; p[AT.bat + 1] = -0.8; p[AT.bat + 2] = 0.4; rate = 7; } else { const load = G.ph === 'fly' || (G.ph === 'wind' && G.wind.out); p = load ? POSE.load() : POSE.hold(S.t); rate = load ? 8 : 9; }
     if (hand < 0) p = mirror(p); a.act(p, dt, rate); a.show(); if (s && s.w > 0.16 && s.w < 0.9) { const q = a.b.tip(0.98); M.tips.push({ q, t: S.t }); }
@@ -221,7 +221,8 @@ void main() { vec2 z = vec2(${ZONE.x.toFixed(2)}, ${((ZONE.hi - ZONE.lo) / 2).to
     if (!S.ready) return; S.t += dt; U.uTime.value = S.t; const dusk = V.dusk === undefined ? 0.5 : V.dusk; if (Math.abs(dusk - S.skyK) > 0.002) { S.skyK = S.skyK < 0 ? dusk : S.skyK + clamp(dusk - S.skyK, -dt * 0.4, dt * 0.4); S.park.sky(S.skyK); }
     let move = false; if (V.mode === 'select') selectStage(V, dt); else if (V.mode === 'result') resultStage(V, dt);
     else if (G) {
-      G.hand = S.release; const hr = G.ph === 'call' && G.said && G.said.cls === 'hr' && !G.derby && M.star; for (let i = 0; i < 9; i++) { if (G.derby && i > 1 && i < 6) { men[i].hide(); continue; } if (i === 0 && !G.play) pitcher(G, dt, V); else fielder(i, G, dt); } if (hr) party(G, dt); else { batter(G, dt, V); runners(G, dt); } if (G.play && G.play.t < 0.05) G.lastAt = -1; if (G.ph === 'call' && G.last && G.pt < 0.05 && G.last !== M.last) { M.last = G.last; G.lastAt = G.at[G.bat]; } move = ball(G, dt);
+      if (G.ph === 'call' && G.last && G.last !== M.last) { M.last = G.last; M.left = G.bat + ':' + G.at[G.bat]; }   // 친 선수는 뛰어나갔으니 이 판정이 떠 있는 동안 타석은 비어 있음
+      G.hand = S.release; const hr = G.ph === 'call' && G.said && G.said.cls === 'hr' && !G.derby && M.star; for (let i = 0; i < 9; i++) { if (G.derby && i > 1 && i < 6) { men[i].hide(); continue; } if (i === 0 && !G.play) pitcher(G, dt, V); else fielder(i, G, dt); } if (hr) party(G, dt); else { batter(G, dt, V); runners(G, dt); } move = ball(G, dt);
     }
     { const want = (C.mode === 'bat' || (C.mode === 'intro' && !V.lone)) && V.mode !== 'demo' ? 1 : 0; S.ghost = C.cut && want ? 1 : clamp((S.ghost || 0) + (want ? 5 : -9) * dt, 0, 1); men[1].b.ghost(S.ghost); }   // 타자 뒤에서 볼 때는 포수가 공을 가리지 않게 비쳐 보임
     fire(); bits(dt); trail(dt, move); swoosh(); add.end(); smoke.end(); shadows(); S.park.lamps(V.mode === 'play' && G && G.derby ? G.lamps : null); S.park.tick(dt);

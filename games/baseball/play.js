@@ -100,7 +100,8 @@
       if (pick) { if (pick.self) { const p = at(pick.b); m.tx = p[0]; m.ty = p[1]; this.step1 = pick; } else this.toss(m, pick.b); return; }
       if (m.i > 5 && !this.back) { this.back = true; const run = this.legs.filter(r => !r.out && !r.home).sort((a, b) => b.to - a.to)[0]; this.toss(m, run && run.to < 3 ? run.to + 1 : 2); }   // 외야에서는 앞 베이스로 돌려보냄
     }
-    toss(m, b) { const p = at(b), B = this.ball, d = dist(m.x, m.y, p[0], p[1]); Object.assign(B, { st: 'thrown', by: -1, to: b % 4, x0: m.x, y0: m.y, start: this.t, end: this.t + d / this.K.arm + 0.03, arc: d * d * 0.0035 }); m.act = 'throw'; m.actT = this.t; m.dir = Math.atan2(p[0] - m.x, p[1] - m.y); this.say('throw', { by: m.i, base: b % 4 }); }
+    toss(m, b) {   // 베이스를 맡은 수비가 아직 뛰어가는 중이면 그 사람이 닿을 때에 맞춰 높이 띄움
+      const p = at(b), B = this.ball, d = dist(m.x, m.y, p[0], p[1]), c = this.men[this.cover[b % 4]], fly = Math.max(d / this.K.arm + 0.03, Math.max(0, c.wait - this.t) + Math.max(0, dist(c.x, c.y, c.tx, c.ty) - 0.4) / c.speed); Object.assign(B, { st: 'thrown', by: -1, to: b % 4, x0: m.x, y0: m.y, start: this.t, end: this.t + fly, arc: Math.max(d * d * 0.0035, fly > d / this.K.arm + 0.1 ? fly * fly * 1.2 : 0) }); m.act = 'throw'; m.actT = this.t; m.dir = Math.atan2(p[0] - m.x, p[1] - m.y); this.say('throw', { by: m.i, base: b % 4 }); }
     judge(b) {   // 공이 베이스에 닿음: 그리로 오던 주자는 아웃
       let any = false; for (const r of this.legs) if (!r.out && !r.home && r.to % 4 === b && r.to > r.base && r.s < r.to * L - 0.01) { this.wasForced = this.forced(r) ? r : null; this.putOut(r, this.wasForced ? 'force' : 'tag', r.to); this.wasForced = null; any = true; } return any;
     }
@@ -128,7 +129,7 @@
       }
       this.fielders(dt); this.runners(dt);
       if (H.hr >= 0) { if (!this.endAt && this.over && (this.legs.every(r => r.home) || this.t > this.over + 4.6)) this.endAt = this.t + 0.4; }
-      else if (!this.endAt && (B.st === 'held' && !this.step1 && this.t > this.readyAt + 0.25 && this.legs.every(r => r.out || r.home || r.s >= r.to * L - 0.01)) || this.t > 20) this.endAt = this.t + 0.45;
+      else if (!this.endAt && (this.t > 20 || B.st === 'held' && !this.step1 && this.t > this.readyAt + 0.25 && this.legs.every(r => r.out || r.home || r.s >= r.to * L - 0.01))) this.endAt = this.t + 0.45;
       if (this.endAt && this.t >= this.endAt) this.finish();
     }
     finish() {   // 결과 셈: 셋째 아웃이 포스나 뜬공이면 그 사이 들어온 점수는 없음
@@ -142,7 +143,8 @@
       else if (n === 1) { kind = bat.out ? 'tagged' : 'choice'; text = bat.out ? '욕심내다 아웃!' : '앞 주자 아웃!'; }
       else if (this.missed) { kind = 'slip'; text = '놓쳤다! 세이프!'; }
       else { kind = ['', 'single', 'double', 'triple', 'inside'][hitBase] || 'single'; text = ['', '안타!', '2루타!', '3루타!', '그라운드 홈런!!'][hitBase] || '안타!'; }
-      this.result = { kind, text, outs: n, runs, bases, dist: H.dist, hit: ['single', 'double', 'triple', 'inside', 'hr'].includes(kind), t: this.t };
+      const clean = !over && this.best.m.i > 5 && !this.air && this.missed !== 'fly' && (bat.home || bat.base >= 1) && !all.some(q => q.force);   // 외야로 빠진 공으로 1루를 밟음: 앞 주자가 욕심내다 잡히거나 외야수가 더듬었어도 안타
+      this.result = { kind, text, outs: n, runs, bases, dist: H.dist, hit: clean || ['single', 'double', 'triple', 'inside', 'hr'].includes(kind), t: this.t };
     }
   }
   BB.Play = Play; BB.play = { POST, SKILL, RUN, spot };

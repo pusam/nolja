@@ -35,6 +35,7 @@ function hand(X, p, press, release, kinds, r, o = {}) {   // 누르고 떼는 �
 const keyMan = (X, p, r, o) => hand(X, p, k => X.down(KEYS[p][k]), k => X.up(KEYS[p][k]), ['fast', 'slow', 'curve', 'drop'], r, o);
 const padMan = (X, p, gp, buttons, r, o) => hand(X, p, i => gp.set(i, 1), i => gp.set(i, 0), buttons, r, o);
 // 조이콘: 몸짓을 이어 붙여서 15ms마다 신호를 넣음. 쉬는 동안에도 손은 조금씩 흔들림
+let sharedBat = false;   // 조이콘 하나를 둘이 쓰는 시험
 const newJc = (kind, player) => ({ player, seat: player, gyro: 0, armed: true, swinging: false, swingStart: 0, peak: 0, peakT: 0, cool: 0, prevBtn: 0, simple: 0, lastReport: 0, lastPow: 0, lastSwingT: -9, ok: true, device: { opened: false }, kind });
 function joyMan(X, p, kind, r, o = {}) {
   const jc = newJc(kind, p), hd = o.hand || 1, sm = u => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); }, mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u), unit = v => { const n = Math.hypot(...v) || 1; return v.map(q => q / n); }; X.JC.list.push(jc);
@@ -43,9 +44,9 @@ function joyMan(X, p, kind, r, o = {}) {
   const turnTo = (to, dur) => { const s = pose, up = [0, 0, 1]; put(q => { const u = sm(q / dur), top = unit(mix(s.top, to.top, u).map((v, i) => v + 0.25 * up[i] * Math.sin(Math.PI * u))), f = mix(s.face, to.face, u), d = f[0] * top[0] + f[1] * top[1] + f[2] * top[2]; return { top, face: unit(f.map((v, i) => v - d * top[i])), p: mix(s.p, to.p, u) }; }, dur); };
   const b = { jc, swings: 0, pitches: 0, err: o.err === undefined ? 0.03 : o.err, tick() {
     const G = X.N.G; if (X.N.game.state === 'play' && !X.N.game.demo) {
-      const want = G.pitHuman === p ? 'pit' : 'bat'; if (want !== role) { role = want; queue.length = 0; turnTo(stand[want], 1.3); }
+      const want = G.pitHuman === p ? 'pit' : 'bat', mine = G.batHuman === p || sharedBat; if (want !== role) { role = want; queue.length = 0; turnTo(stand[want], 1.3); }
       if (role === 'pit' && want === 'pit' && G.canPitch && G.pt > 0.9 && queue.length < 8 && !X.N.arm.on) { queue.length = 0; const m = SIM.pitch(0.95, { v: 1000 + r() * 800 }); pose = stand.pit; put(m, m.end); b.pitches++; }
-      if (role === 'bat' && want === 'bat' && G.ph === 'fly' && G.pit !== last) { last = G.pit; if (r() < (G.pit.strike ? 0.92 : 0.25)) { queue.length = 0; const m = SIM.bat(hd, G.pit.T - G.ft + X.BB.ball.gauss(r) * b.err + X.N.lag(), { v: 1000 + r() * 700, load: 20 + r() * 25, rise: 10 + r() * 30 }); if (m.from > 0) { put(m, m.end); pose = stand.bat; b.swings++; } } }
+      if (role === 'bat' && want === 'bat' && mine && G.ph === 'fly' && G.pit !== last) { last = G.pit; if (r() < (G.pit.strike ? 0.92 : 0.25)) { queue.length = 0; const m = SIM.bat(hd, G.pit.T - G.ft + X.BB.ball.gauss(r) * b.err + X.N.lag(), { v: 1000 + r() * 700, load: 20 + r() * 25, rise: 10 + r() * 30 }); if (m.from > 0) { put(m, m.end); pose = stand.bat; b.swings++; } } }
     }
     if (queue.length < 4) wait(0.24);
   }, feed(t0, t1) { while (t + 0.015 <= t1) { t = Math.max(t + 0.015, t0); CLOCK.now = t; X.JC.report(jc, { reportId: 0x30, data: queue.length ? queue.shift() : SIM.reports(() => pose, 0.015, { kind })[0] }); } }, start() { t = CLOCK.now; } };
@@ -129,6 +130,21 @@ if (on('a')) {
     G = newGame(); for (let i = 0; i < 60 * 44 && G.ph !== 'fly'; i++) G.update(1 / 60); const slow = G.t; G = newGame({ help: [false, true] }); for (let i = 0; i < 60 * 44 && G.ph !== 'fly'; i++) G.update(1 / 60); assert(slow > 40 && slow < 46 && G.t > 6 && G.t < 12, `오래 안 던지면 저절로 던져짐 (${slow.toFixed(0)}초, 아이 도움은 ${G.t.toFixed(0)}초)`);
     G = newGame(); G.update(0.1); const s0 = G.skip(); for (let i = 0; i < 50; i++) G.update(1 / 60); const s1 = G.skip(); G.update(1 / 60); one(G, 'strike'); const s2 = G.skip(); for (let i = 0; i < 30; i++) G.update(1 / 60); const s3 = G.skip(); G.update(1 / 60); assert(!s0 && s1 && !s2 && s3 && G.ph === 'set' && !G.skip(), '소개와 판정 글씨는 단추로 넘길 수 있고, 뜨자마자나 공이 오갈 때는 안 넘어감');
   }
+  {   // 수비가 순간 이동하지 않음 · 외야로 빠진 공은 안타 · 아무리 길어도 끝남
+    let far = 0, n = 0, clean = 0, lost = 0, force = 0; while (n < 900) { const c = BL.contact({ dt: BL.gauss(R) * 0.05, win: 0.1, pow: 0.5 + R() * 0.5, loft: (R() - 0.4) * 1.2, x: (R() - 0.5) * 0.7, h: 0.5 + R() * 0.6, rnd: R, side: R() < 0.8 ? 1 : -1 }); if (c.miss || c.foul) continue; n++; const p = new BB.Play({ hit: BL.flight(c), runners: [[], [1], [2], [1, 2], [2, 3], [1, 2, 3]][n % 6].map(b => ({ id: b, base: b })), batter: 7, outs: n % 3, skill: n % 3, rnd: R });
+      for (let i = 0; !p.done && i < 1500; i++) { const was = p.men.map(m => [m.x, m.y]); p.step(1 / 60); p.men.forEach((m, k) => { far = Math.max(far, Math.hypot(m.x - was[k][0], m.y - was[k][1])); }); } const b = p.legs[0]; if (p.best && p.best.m.i > 5 && !p.air && p.missed !== 'fly' && (b.home || b.base >= 1)) { if (p.madeOuts.some(m => m.force)) force++; else { clean++; if (!p.result.hit) lost++; } } }
+    assert(far < 0.6, `베이스를 맡은 수비가 순간 이동하지 않음 (한 장면에 가장 많이 움직인 거리 ${far.toFixed(2)}m)`); assert(clean > 200 && !lost, `외야로 빠진 공으로 1루를 밟으면 늘 안타 (${clean}번, 앞 주자가 밀려서 잡힌 ${force}번은 빼고)`);
+    const p = new BB.Play({ hit: BL.flight({ ev: 34, la: 3, sa: 0.3 }), runners: [], batter: 7, outs: 0, skill: 1, rnd: rng(3) }); p.decide = () => { p.asked = false; }; p.can = () => false; p.legs[0].wait = 99; for (let i = 0; !p.done && i < 1800; i++) p.step(1 / 60); assert(p.done && p.t < 21, `주자도 수비도 멈춰 버려도 20초면 끝남 (${p.t.toFixed(1)}초)`);
+  }
+  {
+    let G = newGame(); each(G, times(12, ['ball'])); one(G, 'ball'); each(G, times(3, ['ball'])); const k = G.stat[0].kid[3]; assert(k && k.rbi === 1 && k.hit === 0, '밀어내기 볼넷도 타점');
+    const fly = (G, o = {}) => { for (let i = 0; i < 600 && !(G.ph === 'set' && G.canPitch); i++) G.update(1 / 60); G.release({ kind: 'fast', pow: 0.3, x: 0, h: 0.77, delay: 0.1 }); for (let i = 0; i < 300 && G.ph !== 'fly'; i++) G.update(1 / 60); Object.assign(G, o); };
+    G = newGame(); fly(G, { tried: true }); for (let i = 0; i < 200 && G.ph === 'fly'; i++) G.update(1 / 60); const early = `${G.said.text} / ${G.said.sub}`; one(G, 'strike'); fly(G, { tried: true }); for (let i = 0; i < 200 && G.ph === 'fly'; i++) G.update(1 / 60); const third = `${G.said.text} / ${G.said.sub}`; assert(early === '스트라이크! / 조금 빨랐어요' && third === '삼진 아웃! / 조금 빨랐어요', `너무 일러서 안 센 스윙도 휘두른 것으로 말해 줌 (${early} · ${third})`);
+    // 화면이 0.2초 늦는 TV: 그만큼 늦게 휘두른 것도 기다렸다 셈 · 맞을 수 있는 동안은 공이 미트에 안 들어감
+    const lateHit = (lag, dt, help) => { const G = newGame({ help: [help, false], seed: 5 }); G.lag = lag; fly(G); let mitt = -1; const T = G.pit.T; for (let i = 0; i < 400 && G.ph === 'fly'; i++) { if (!G.sw && G.ft >= T + dt + lag) G.swing({ lead: T + dt - G.ft, pow: 0.8 }); G.update(1 / 60); if (mitt < 0 && take(G, 'mitt').length) mitt = G.ft; } return { hit: take(G, 'hit').length, mitt }; }, L = [[0, 0.09], [0.1, 0.05], [0.2, 0.05], [0.2, -0.05]].map(q => lateHit(...q, false)), LH = [[0, 0.16], [0, 0.24], [0.2, 0.1]].map(q => lateHit(...q, true)); assert([...L, ...LH].every(q => q.hit === 1), `화면이 늦는 만큼 늦게 온 스윙도 셈 (${[...L, ...LH].map(q => q.hit)})`); assert(L.concat(LH.slice(0, 1)).every(q => q.mitt < 0), '아직 칠 수 있는 동안은 공이 미트에 팡 들어가지 않음');
+    // 이어 하기: 하던 와인드업과 날아오던 공은 다시, 친 공과 판정은 그대로
+    G = newGame(); G.redo(); const r0 = G.ph; for (let i = 0; i < 300 && !G.canPitch; i++) G.update(1 / 60); G.windup('fast'); G.update(0.05); G.redo(); const r1 = G.ph; fly(G); G.redo(); const r2 = G.ph + G.ball.st; fly(G); G.swing({ lead: 0.1 }); G.redo(); const r3 = G.ph; one(G, 'strike'); G.redo(); const r4 = G.ph; G = newGame({ solo: true }); for (let i = 0; i < 400 && !G.cpuThrow; i++) G.update(1 / 60); G.redo(); const r5 = G.ph + G.cpuThrow; for (let i = 0; i < 400 && G.ph !== 'fly'; i++) G.update(1 / 60); assert([r0, r1, r2, r3, r4, r5, G.ph].join() === 'intro,set,sethand,fly,call,setnull,fly', `이어 할 때 와인드업과 날아오던 공은 처음부터, 나머지는 그대로 (${[r0, r1, r2, r3, r4, r5]})`);
+  }
   {   // 통째로: 어떤 순간에도 말이 되나
     const odd = [], seen = {}, ends = {}; for (let i = 0; i < 30; i++) {
       const hs = [[0, 1], [0, -1], [-1, -1]][i % 3], r = rng(100 + i), o = { mode: 'match', innings: [1, 3, 5][i % 5 % 3], level: i % 3, help: [i % 4 === 0, false], sides: hs.map((h, k) => ({ human: h, order: BB.lineup((i + k * 3) % 8) })) };
@@ -164,6 +180,11 @@ if (on('a')) {
     assert(el('resBody').innerHTML.includes('line-score') && !el('resBody').innerHTML.includes('undefined') && songs[songs.length - 1] === 'starlight', '이김 · 짐 · 비김 결과와 회마다 점수판, 뜬 직후엔 연타를 안 받음'); X.tap('Enter'); X.run(0.2); assert(N.game.state === 'play' && !X.open('result'), 'Enter로 한 판 더');
     N.G.finish(''); X.run(5.5); X.tap('Escape'); assert(X.open('menu') && N.game.demo, '결과에서 Esc면 메뉴로'); el('btnReselect').onclick(); assert(X.open('select'), '다시 고르기'); X.tap('Escape'); assert(X.open('menu'), '주장 고르기에서 Esc면 메뉴로'); assert(!X.errors.length && !sound.bad.length, `여기까지 오류도 망가진 소리 값도 없음${X.errors[0] || sound.bad[0] ? ' — ' + (X.errors[0] || sound.bad[0]).slice(0, 300) : ''}`);
   }
+  {   // 끝난 순간에 셈해 두니까 '경기 끝!'이 떠 있는 동안 나가도 남음 · 혼자 하다 졌으면 이긴 것처럼 굴지 않음
+    const wins = X => X.sb.Nolja.versus.wins('baseball').join(':'), last = (X, more, score, line, half) => { X.begin(more); const G = N0(X); Object.assign(G, { score, line, half, inn: 1, outs: 0 }); G.go('set'); G.newBatter(); return G; }, N0 = X => X.N.G, got = [];
+    for (const how of ['그대로', '그만하기', '처음부터', '이어 하기']) { const X = boot({ seed: 71 }), G = last(X, { innings: 1 }, [2, 1], [[2], [1]], 1); G.finish(''); X.run(0.5); if (how !== '그대로') { X.tap('Escape'); X.run(1.2); if (how === '그만하기') X.el('btnQuit').onclick(); else if (how === '처음부터') X.el('btnRestart').onclick(); else X.tap('Enter'); } X.run(4.5); got.push(wins(X)); } assert(got.every(w => w === '1:0'), `'경기 끝!'이 떠 있을 때 멈추고 나가도 오늘 둘의 대결에 한 번만 셈 (${got})`);
+    const X = boot({ seed: 5, audio: true }), { A } = X, heard = []; for (const k of ['jingle', 'cheer', 'groan', 'applause']) { const f = A[k]; A[k] = function (...a) { heard.push(k + (k === 'jingle' ? ':' + a[0] : '')); return f.apply(this, a); }; } X.down('KeyB'); X.up('KeyB'); const end = (how, score) => { const G = last(X, { mode: '1p', innings: 1 }, score, [[score[0]], [score[1]]], 1); X.run(0.2); heard.length = 0; G.finish(how); X.step(); return `${say(X, '.bh-big')} ${heard.join(' ')}`; }, lose = end('끝내기', [0, 1]), win = end('', [3, 1]); assert(lose === '경기 끝! groan applause' && /^경기 끝! jingle:true cheer/.test(win), `혼자 하다 컴퓨터가 끝내기로 이기면 '경기 끝!'과 아쉬운 소리만 (${lose} · 이기면 ${win})`);
+  }
   {   // 패드와 조이콘으로 메뉴 다니기
     const X = boot({ seed: 4 }), { N, el, JC } = X, S = N.settings, a = pad(0), b = pad(1, 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'); X.setPads([a, b]); X.run(0.3); const press = (p, i) => { p.set(i, 1); X.run(0.1); p.set(i, 0); X.run(0.1); }, stick = (p, x) => { p.axes[0] = x; X.run(0.1); p.axes[0] = 0; X.run(0.1); };
     press(a, 0); assert(X.open('select'), '패드 A로 주장 고르기'); const k = S.kids.slice(); press(a, 15); stick(a, 1); stick(b, -1); assert(S.kids[0] === (k[0] + 2) % 8 && S.kids[1] === (k[1] + 7) % 8, '패드 방향키와 스틱으로 저마다 고름');
@@ -185,6 +206,17 @@ if (on('a')) {
     X.begin({ mode: '2p', innings: 5, help: [true, true] }); const H = N.G, hs = []; for (let i = 0; i < 14 && H.ph !== 'over'; i++) { X.down(['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown'][i % 4]); hs.push(pitchBy('Slash', 0.9).strike); for (const q of ['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown']) X.up(q); if (H.half) break; } assert(hs.every(Boolean), `아이가 구석을 노리고 던져도 늘 스트라이크 (${hs.length}개)`);
     X.begin({ mode: '2p', innings: 1, help: [true, false] }); pitchBy('Slash', 0.3); X.tap('Space'); const free = !N.G.sw; X.until(() => N.G.ft > N.G.pit.T - 0.14, 3); X.tap('Space'); assert(free && !!N.G.sw && N.G.win > 0.15, '아이는 너무 일찍 휘둘러도 다시 휘두를 수 있고 때를 넉넉히 봐 줌');
     X.begin({ mode: '2p', innings: 1 }); pitchBy('Slash', 0.3); X.tap('Space'); assert(!!N.G.sw, '도움이 없으면 일찍 휘두른 것도 스윙'); assert(!X.errors.length, `오류 없음${X.errors[0] ? ' — ' + X.errors[0].slice(0, 300) : ''}`);
+  }
+  {   // 와인드업 중에 멈추면 이어 할 때 다시 · 판정 글씨를 넘긴 단추를 계속 누르고 있으면 바로 다음 공
+    const X = boot({ seed: 5 }), { N } = X; X.begin({ innings: 3 }); let G = N.G; const ready = () => { X.until(() => G.canPitch, 20); X.run(0.3); }; ready(); X.down('Slash'); X.run(0.2); const on = N.arm.on; X.tap('Escape'); X.run(3); X.up('Slash'); X.tap('Enter'); X.run(2); const waits = G.ph === 'set' && !N.arm.on; X.down('Slash'); X.run(0.3); X.up('Slash'); X.run(0.5); assert(on && waits && G.ph === 'fly', '와인드업 중에 멈췄다 이어 하면 공이 저절로 안 나가고 다시 누르면 던짐');
+    X.tap('Escape'); X.run(1); X.tap('Enter'); X.run(0.1); assert(G.ph === 'set' && G.strikes + G.balls === 0, '날아오던 공도 이어 할 때 다시 던짐');
+    const held = [0.1, 0.5, 0.7].map(at => { ready(); X.down('Slash'); X.run(0.2); X.up('Slash'); X.until(() => G.ph === 'call' && G.pt >= at, 5); X.down('Slash'); X.run(1.2); const w = G.ph; X.up('Slash'); X.run(0.45); const f = G.ph; X.until(() => G.ph === 'set', 8); return w + ' ' + f; }); ready(); X.down('Slash'); X.run(0.2); X.up('Slash'); X.until(() => G.ph === 'call' && G.pt >= 0.6, 5); X.tap('Slash'); X.run(1.5); assert(held.every(v => v === 'wind fly') && G.ph === 'set', `판정 글씨가 떠 있을 때 누르고 있던 단추로 바로 다음 공, 톡 누르면 넘기기만 (${held})`);
+  }
+  {   // 둘이 더비인데 컨트롤러가 하나: 건네며 함께 씀
+    const X = boot({ seed: 51 }), { N, el } = X, S = N.settings, a = pad(0), press = i => { a.set(i, 1); X.run(0.1); a.set(i, 0); X.run(0.1); }; X.setPads([a]); S.mode = '2p'; S.play = 'derby'; S.balls = 5; S.help = [false, false]; X.run(0.3); N.openSelect(); X.run(0.3); N.updateSelectHints(); const hint = el('selh1').textContent, k = S.kids.slice(); press(15); press(0); const p1 = [S.kids[0] - k[0], S.kids[1] - k[1], N.sel[0].ready, N.sel[1].ready].join(); press(15); press(15); const p2 = S.kids[1] - k[1]; press(1); const undo = !N.sel[0].ready && X.open('select'); press(0); press(0); X.run(1.5);
+    assert(/P1이 준비하면/.test(hint) && p1 === '1,0,true,false' && p2 === 2 && undo && N.game.state === 'play', `주장도 하나로 차례차례 고름 (${hint})`); const G = N.G, per = [0, 0], says = []; let last = null; for (let i = 0; i < 60 * 200 && N.game.state === 'play'; i++) { X.step(); if (G.ph === 'swap' && G.pt === 0) says.push(sub(X, '.bh-big')); if (G.ph === 'fly' && G.pit !== last && G.ft >= G.pit.T - 0.1 + N.lag()) { last = G.pit; a.set(5, 1); per[G.bat]++; } else if (G.ph !== 'fly') a.set(5, 0); }
+    assert(per.join() === '5,5' && G.stat[1].list.every(l => l.k !== 'look') && says.length === 1 && /^컨트롤러를 건네주세요/.test(says[0]), `패드 하나로 둘이 번갈아 침 (${G.score.join(':')} · ${says[0]})`);
+    const Y = boot({ seed: 52 }), b = pad(0); Y.setPads([b]); Y.run(0.3); Y.N.settings.mode = '2p'; Y.N.settings.play = 'derby'; Y.N.openSelect(); Y.run(0.2); Y.tap('ArrowRight'); Y.run(0.2); b.set(0, 1); Y.run(0.1); b.set(0, 0); Y.run(0.1); b.set(0, 1); Y.run(0.1); b.set(0, 0); Y.run(0.1); assert(Y.N.sel[0].ready && !Y.N.sel[1].ready, 'P2가 키보드를 쓰면 P1의 패드는 P1 것만');
   }
   {   // 안내 글: 쥔 것에 맞게
     const X = boot({ seed: 7 }), { N } = X, a = pad(0), b = pad(1, 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'); X.tap('Space'); X.tap('Slash'); X.run(0.2); const key = [N.batRows(0), N.batRows(1), N.pitRows(0)].map(l => l.map(r => r[0]).join()); X.setPads([a, b]); X.run(0.2); a.set(5, 1); b.set(5, 1); X.run(0.2); a.set(5, 0); b.set(5, 0); X.run(0.2); const pd = [N.pitRows(0), N.pitRows(1)].map(l => l.slice(0, 4).map(r => r[0]).join());
@@ -230,6 +262,13 @@ if (on('b')) {
     assert([0, 1].every(i => Math.abs(got[i] - men[i].swings) <= 1 + men[i].swings * 0.05), `휘두른 만큼 알아챔 (${men.map(m => m.swings)} → ${got})`);
     assert([0, 1].every(i => Math.abs(thrown[i] - men[i].pitches) <= 2), `던진 만큼 던져짐 (${men.map(m => m.pitches)} → ${thrown})`);
     assert(Math.abs(mean) < 0.03 && sd < 0.045, `휘두른 때가 공과 맞음 (평균 ${f2(mean)}초, 흩어짐 ${f2(sd)}초 — 사람 흉내가 0.03초씩 흔들림)`);
+  }
+  {   // 조이콘 하나를 건네며 둘이 더비
+    const X = boot({ seed: 53 }), r = rng(15), G = X.begin({ mode: '2p', play: 'derby', balls: 5 }), m = joyMan(X, 0, 'R', r, { hand: 1 }), per = [0, 0]; let last = null; Object.defineProperty(m, 'turnOf', { value: () => G.bat }); const tick = m.tick; m.tick = () => { const n = m.swings; sharedBat = true; tick(); sharedBat = false; if (m.swings > n) per[G.bat]++; }; play(X, [m], 8, G => { if (G.sw && G.sw !== last) last = G.sw; });
+    const did = G.stat.map(s => s.list.filter(l => l.k !== 'look').length); assert(X.N.game.state === 'result' && per.every(n => n >= 3) && did.every((n, i) => n >= per[i] - 1), `조이콘 하나로 둘이 번갈아 침 (휘두름 ${per} → 셈 ${did} · ${G.score.join(':')})`);
+  }
+  {   // 화면이 늦는 TV에서 보정을 올렸을 때 · 도끼처럼 곧장 내려치는 아이
+    const out = []; for (const ms of [100, 200]) { const X = boot({ seed: 21 }), r = rng(33), G = X.begin({ innings: 1, latencyMs: ms, help: [true, true] }), men = [joyMan(X, 0, 'R', r), joyMan(X, 1, 'L', r)]; let last = null, got = 0; play(X, men, 8, G => { if (G.sw && G.sw !== last) { last = G.sw; got++; } }); out.push([men[0].swings + men[1].swings, got]); } assert(out.every(([a, b]) => a > 5 && b >= a - 1), `보정 100 · 200ms: 화면에 맞춰 늦게 휘두른 것도 다 셈 (${out.map(o => o.join(' → '))})`);
   }
 }
 

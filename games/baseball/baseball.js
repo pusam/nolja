@@ -45,7 +45,7 @@ function makeGame() {
   const demo = game.demo, solo = !two(), derby = !demo && settings.play === 'derby', pick = not => { let k; do k = Math.floor(Math.random() * KIDS.length); while (k === not); return k; };
   const a = demo ? pick(-1) : settings.kids[0], b = demo || solo ? pick(a) : settings.kids[1];
   G = new Game({ mode: derby ? 'derby' : 'match', innings: demo ? 9 : settings.innings, balls: settings.balls, level: settings.level, help: settings.help, demo, sides: [{ human: demo ? -1 : 0, order: lineup(a) }, { human: demo || solo ? -1 : 1, order: lineup(b), off: derby && solo }] });
-  if (demo) G.introT = 0.1; game.flow = 1; game.slow = 0; game.miss = [0, 0]; if (SC && SC.ready) { SC.cast(G.sides.map(s => s.order)); drawBoard(); }
+  G.beforeCall = () => settleSwing(true); done = null; if (demo) G.introT = 0.1; game.flow = 1; game.slow = 0; game.miss = [0, 0]; if (SC && SC.ready) { SC.cast(G.sides.map(s => s.order)); drawBoard(); }
 }
 const teamOf = s => TEAMS[s].name, tagOf = s => (G.sides[s].human >= 0 ? 'P' + (G.sides[s].human + 1) : 'CPU');
 function drawBoard() {   // 외야의 전광판
@@ -62,7 +62,7 @@ function update(dt) {
     if (game.state === 'select') { if (selStartAt && clock >= selStartAt) startGame(); }
     else if (game.state === 'play' && G) {
       if (game.slow > 0) { game.slow -= dt; if (game.slow <= 0) game.flow = 1; }
-      if (live()) { runArm(); settleSwing(); } G.update(dt * game.flow); for (const e of G.ev.splice(0)) react(e);
+      G.lag = lag(); if (live()) { runArm(); settleSwing(); } G.update(dt * game.flow); for (const e of G.ev.splice(0)) react(e);
       if (G.ph === 'over' && G.pt > (game.demo ? 3 : 3.6)) { if (game.demo) makeGame(); else showResult(); }
     }
   }
@@ -71,7 +71,7 @@ function update(dt) {
 
 // ---------- 일어난 일 → 글씨 · 소리 · 떨림 ----------
 let shouted = false;   // 이번 공에서 심판이 벌써 "아웃!"을 외쳤나 (수비가 잡은 순간 외쳤으면 판정 글씨 때 또 외치지 않게)
-const rumble = (p, amp, ms) => { if (!game.demo && (p === 0 || p === 1)) { JC.rumble(p, amp, ms); PADS.rumble(p, amp, ms); } };
+const rumble = (p, amp, ms) => { if (!game.demo && (p === 0 || p === 1)) { JC.rumble(from(p), amp, ms); PADS.rumble(from(p), amp, ms); } };
 function react(e) {
   if (SC) SC.event(e, G); if (game.demo) return; const bp = G.batHuman, pp = G.pitHuman, k = e.k;
   if (k === 'pitch') { shouted = false; sfx('pitchOut', clamp((e.kph - 70) / 90, 0, 1)); HUD.pitch(e.name, e.kph, e.kind, clock); if (pp >= 0) { known.pit[pp]++; rumble(pp, 0.3, 70); } }
@@ -86,11 +86,15 @@ function react(e) {
   else if (k === 'p:safe') { sfx('slide'); sfx('umpire', 'safe'); sfx('applause', 0.5); } else if (k === 'p:out') { if (e.how !== 'fly') sfx('mitt', 0.45); sfx('umpire', 'out'); shouted = true; } else if (k === 'lamp') sfx('itemBox');
   else if (k === 'score') { sfx('point'); if (!G.derby) sfx('cheer', 1.6); drawBoard(); } else if (k === 'batter') drawBoard();
   else if (k === 'call') {
+    if (G.derby) drawBoard();
     HUD.call(e.text, e.sub, e.cls, Math.max(0.7, e.sec - 0.15), clock); if (e.cls === 'strike' || e.cls === 'ball' || e.cls === 'out' && !shouted) sfx('umpire', e.cls); if (e.cls === 'out') { if (bp >= 0 && pp < 0) sfx('groan'); } else if (e.cls === 'good') sfx('applause', 0.45);
   } else if (k === 'swap') {
-    drawBoard(); sfx('organ'); const s = e.side, now = `${G.inn}회 ${G.half ? '말' : '초'}`, sub = G.derby ? `남은 공 ${G.each - G.used[s]}개` : e.extra ? `연장 ${now} · 2루에 주자를 두고 시작해요` : e.mercy ? `${now} · 5점을 내서 공수 교대!` : `${now} · ${teamOf(s)} 공격`;
+    drawBoard(); sfx('organ'); const s = e.side, now = `${G.inn}회 ${G.half ? '말' : '초'}`, sub = G.derby ? `${lend >= 0 ? '컨트롤러를 건네주세요 · ' : ''}남은 공 ${G.each - G.used[s]}개` : e.extra ? `연장 ${now} · 2루에 주자를 두고 시작해요` : e.mercy ? `${now} · 5점을 내서 공수 교대!` : `${now} · ${teamOf(s)} 공격`;
     HUD.big(two() ? `P${s + 1}가 칠 차례!`.replace('P1가', 'P1이') : s === 0 ? '우리가 칠 차례!' : '우리가 던질 차례!', sub, 's' + s, 2.1, clock);
-  } else if (k === 'over') { drawBoard(); HUD.big(e.how === '끝내기' ? '끝내기 승리!' : '경기 끝!', G.sides[1].off ? `${G.score[0]}점` : `${G.score[0]} : ${G.score[1]}`, 'end', 3.6, clock); sfx('jingle', e.win >= 0); sfx('cheer', 3); }
+  } else if (k === 'over') {
+    tally(); drawBoard(); const lost = !two() && G.over.win === 1; HUD.big(e.how === '끝내기' && !lost ? '끝내기 승리!' : '경기 끝!', G.sides[1].off ? `${G.score[0]}점` : `${G.score[0]} : ${G.score[1]}`, 'end', 3.6, clock);
+    if (lost) { sfx('groan'); sfx('applause', 0.5); } else { sfx('jingle', e.win >= 0); sfx('cheer', 3); }
+  }
 }
 function missed(p) {   // 헛스윙이 여섯 번 이어지면 '아이 도움'이 있다고 한 번 알려 줌
   if (++game.miss[p] < 6 || game.told || settings.help[p]) return; game.told = true; const say = COUCH ? COUCH.toast : HUD.toast; say(two() ? `${p ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요` : '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요', 7000);
@@ -115,14 +119,19 @@ const KB = [
 const GAME_KEYS = new Set(KB.flatMap(m => Object.values(m).flat())), KEYOF = {}; KB.forEach((m, i) => Object.entries(m).forEach(([k, l]) => l.forEach(c => { KEYOF[c] = [i, k]; })));
 const PADKIND = ['fast', 'slow', 'curve', 'drop', 'slow', 'fast', 'drop', 'curve'];   // 0 A 빠른 공 · 1 B 느린 공 · 2 X 휘는 공 · 3 Y 떨어지는 공 · 4 L · 5 R · 6 ZL · 7 ZR
 const padPrev = {}, padSel = {}, known = { bat: [0, 0], pit: [0, 0] };
+// 둘이 더비인데 컨트롤러가 하나뿐이면 건네며 함께 씀: 주장을 고를 때는 먼저 고른 사람이 준비한 다음부터, 경기에서는 지금 치는 사람 것. 키보드를 쓰는 사람은 제 것이 있는 셈
+let lend = -1; const typed = [false, false], gear = p => !!PADS.mine(p) || JC.list.some(j => j.ok && !j.quiet && j.player === p);   // lend: 그 하나뿐인 컨트롤러의 자리 (아니면 -1)
+const findLend = () => { lend = -1; if (two() && settings.play === 'derby' && (selectOpen() || playing())) for (const p of [0, 1]) if (!typed[1 - p] && gear(p) && !gear(1 - p)) lend = p; };
+const from = p => (lend >= 0 ? lend : p), turn = p => (p === lend && (selectOpen() ? sel[p].ready && !sel[1 - p].ready : live() && G.batHuman === 1 - p) ? 1 - p : p);   // from: p가 지금 쓰는 컨트롤러의 자리 · turn: 자리 p의 컨트롤러가 지금 누구 것인가
+const backTo = (seat, p) => selBack(p !== seat && !sel[p].ready ? seat : p);   // 뒤로: 아직 안 고른 사람 차례면 먼저 고른 사람의 준비를 풂
 function readInputs() {
-  const any = l => l.some(c => keys.has(c)), now = realNow();
+  const any = l => l.some(c => keys.has(c)), now = realNow(); findLend();
   for (const p of [0, 1]) { const h = hands[p]; h.x = h.y = 0; h.hold.clear(); for (const m of two() ? [KB[p]] : p ? [] : KB) { if (any(m.left)) h.x -= 0.66; if (any(m.right)) h.x += 0.66; if (any(m.up)) h.y += 0.66; if (any(m.down)) h.y -= 0.66; for (const k of KINDS) if (any(m[k])) h.hold.add(k); } }
   for (const gp of PADS.frame()) {
-    const pi = gp.player, on = gp.buttons.map(b => b.pressed), prev = padPrev[gp.index] || [], [ax, ay] = gp.axes, rise = i => on[i] && !prev[i]; padPrev[gp.index] = on; if (COUCH && COUCH.pad(gp)) continue;
+    const pi = turn(gp.player), on = gp.buttons.map(b => b.pressed), prev = padPrev[gp.index] || [], [ax, ay] = gp.axes, rise = i => on[i] && !prev[i]; padPrev[gp.index] = on; if (COUCH && COUCH.pad(gp)) continue;
     if (selectOpen()) {
       const st = padSel[gp.index] || {}, dir = { l: on[14] || ax < -0.6, r: on[15] || ax > 0.6 }; if (dir.l && !st.l) selMove(pi, -1); if (dir.r && !st.r) selMove(pi, 1); padSel[gp.index] = dir;
-      if (rise(0) || rise(9) || rise(5) || rise(7)) selReady(pi, true); if (rise(1)) selBack(pi); if (rise(2) || rise(3)) toggleHelp(pi); continue;
+      if (rise(0) || rise(9) || rise(5) || rise(7)) selReady(pi, true); if (rise(1)) backTo(gp.player, pi); if (rise(2) || rise(3)) toggleHelp(pi); continue;
     }
     if (rise(9) && playing() && !game.paused) { pause(); continue; } if ((rise(0) || rise(9)) && (menuOpen() || resultOpen() || game.paused)) { onConfirm(); continue; } if (!playing() || game.paused) continue;
     const h = hands[pi], x = on[14] ? -1 : on[15] ? 1 : Math.abs(ax) > 0.2 ? ax : 0, y = on[12] ? 1 : on[13] ? -1 : Math.abs(ay) > 0.2 ? -ay : 0; if (Math.abs(x) > Math.abs(h.x)) h.x = x; if (Math.abs(y) > Math.abs(h.y)) h.y = y;
@@ -132,8 +141,8 @@ function readInputs() {
 }
 // 단추 하나 누름: 치는 사람이면 휘두르기, 던지는 사람이면 던질 준비, 기다리는 장면이면 넘기기
 function act(p, kind, at) {
-  if (!live()) { if (playing() && !game.paused) onConfirm(); return; } if (['call', 'swap', 'intro', 'play'].includes(G.ph) && G.skip()) return;
-  if (G.batHuman === p) swing(p, { at, pow: 0.86, loft: hands[p].y }); else if (G.pitHuman === p) { arm.want = kind; arm.wantAt = at; }
+  if (!live()) { if (playing() && !game.paused) onConfirm(); return; } const skipped = ['call', 'swap', 'intro', 'play'].includes(G.ph) && G.skip(); if (skipped && G.pitHuman !== p) return;
+  if (G.batHuman === p) swing(p, { at, pow: 0.86, loft: hands[p].y }); else if (G.pitHuman === p) Object.assign(arm, { want: kind, wantAt: at, by: p, keep: skipped });   // keep: 글씨를 넘긴 누름. 톡 눌렀으면 넘기기만, 계속 누르고 있으면 다음 공
 }
 const REACH = 0.1;   // 단추를 누르고 방망이가 공에 닿을 때까지
 let pend = null;   // 조이콘: 방망이를 내리기만 한 것 같아서 잠깐 두고 보는 스윙. 이어서 휘두르면 그걸로 바꾸고, 공이 올 때까지 아무것도 없으면 이걸로 셈
@@ -142,15 +151,18 @@ function swing(p, o) {
   if (G.ph !== 'fly' || G.sw) { if (joy) { if (o.pow > 0.6) sfx('swish', o.pow); } else G.swing({ pow: o.pow, loft }); return; }   // 연습 스윙. 조이콘은 방망이가 벌써 손을 따라가고 있어서 소리만
   const dt = G.ft + lead - G.pit.T, early = -G.win * BL.MISS;   // dt 공이 닿는 때보다 얼마나 늦었나 (초) · early 이보다 이르면 맞을 수 없음
   if (joy) {   // 치려고 뒤로 뺀 것 · 방망이를 까딱인 것은 안 셈. 어깨에서 내리기만 한 것은 두고 봄
-    const again = () => { o.jc.cool = 0; }; if (dt < -0.34 || dt < -0.12 && (o.what === 'back' || o.what === 'new') || dt < early && o.soft) { again(); return; } if (dt < -0.05 && o.what === 'drop') { again(); pend = { pit: G.pit, dt, pow: o.pow, loft }; return; } pend = null;
+    const again = () => { o.jc.cool = 0; }; if (dt < -0.34 || dt < -0.12 && (o.what === 'back' || o.what === 'new') || dt < early && o.soft) { again(); if (o.pow > 0.7 && o.what !== 'back') G.tried = true; return; } if (dt < -0.05 && o.what === 'drop') { again(); pend = { pit: G.pit, dt, pow: o.pow, loft, jc: o.jc }; return; } pend = null;
   }
-  if (G.aided && dt < early) { if (joy) o.jc.cool = 0; else G.say('swing', { free: true, pow: o.pow }); return; }   // 아이 도움: 너무 이른 건 안 세서 여러 번 휘둘러도 됨
+  if (G.aided && dt < early) { G.tried = true; if (joy) o.jc.cool = 0; else G.say('swing', { free: true, pow: o.pow }); return; }   // 아이 도움: 너무 이른 건 안 세서 여러 번 휘둘러도 됨
   G.swing({ lead, pow: o.pow, loft, live: joy });
 }
-function settleSwing() { if (!pend) return; if (G.ph !== 'fly' || G.sw || G.pit !== pend.pit) { pend = null; return; } if (G.ft >= G.pit.T + 0.15) { const q = pend; pend = null; if (q.pow > 0.62 && (!G.aided || q.dt > -G.win * BL.MISS)) G.swing({ lead: q.dt + G.pit.T - G.ft, pow: q.pow, loft: q.loft, live: true }); } }
+function settleSwing(now) {   // now: 곧 판정이라 더는 못 기다림. 그 전에라도 손이 멈췄으면(이어지는 스윙이 없으면) 내려친 그것이 스윙
+  if (!pend) return; if (G.ph !== 'fly' || G.sw || G.pit !== pend.pit) { pend = null; return; } const j = pend.jc, still = j && !j.swinging && j.motion && !j.motion.active; if (!now && !still) return;
+  const q = pend; pend = null; if (q.pow > 0.62 && (!G.aided || q.dt > -G.win * BL.MISS)) G.swing({ lead: q.dt + G.pit.T - G.ft, pow: q.pow, loft: q.loft, live: true });
+}
 
 // ---------- 던지기 ----------
-const arm = { on: false, kind: 'fast', want: null, wantAt: -9, t0: 0, joy: null, back: null };   // joy: 조이콘으로 던지는 중 · back: 팔을 뒤로 뺀 때와 세기
+const arm = { on: false, kind: 'fast', want: null, wantAt: -9, by: -1, keep: false, t0: 0, joy: null, back: null };   // joy: 조이콘으로 던지는 중 · back: 팔을 뒤로 뺀 때와 세기
 const holdPow = s => 0.45 + 0.55 * clamp((s - 0.08) / 0.8, 0, 1);
 function target(p) {   // 스틱 → 노리는 자리. 투수 뒤에서 보면 좌우가 뒤집힘. 아무 데도 안 노리면 가운데 언저리로
   const h = hands[p], side = lone() ? -1 : 1, far = Math.hypot(h.x, h.y) > 0.15; return { x: far ? h.x * 0.4 * side : gauss(Math.random) * 0.12, h: 0.77 + (far ? h.y * 0.46 : gauss(Math.random) * 0.13), far };
@@ -160,7 +172,7 @@ function letGo(p, kind, pow, delay) { const t = target(p); G.release({ kind: fla
 function runArm() {
   const p = G.pitHuman, now = realNow(); if (p < 0) { arm.on = false; arm.want = arm.joy = null; return; } const h = hands[p];
   if (!arm.on) {
-    if (arm.want && !h.hold.has(arm.want) && now - arm.wantAt > 0.5) arm.want = null; if (!arm.want || !G.canPitch) return;
+    if (arm.want && (arm.by !== p || !h.hold.has(arm.want) && (arm.keep || now - arm.wantAt > 0.5))) arm.want = null; if (!arm.want || !G.canPitch) return;
     Object.assign(arm, { on: true, kind: arm.want, want: null, t0: now, joy: null, back: null }); G.windup(arm.kind === 'curve' ? 'right' : arm.kind); return;
   }
   if (G.ph !== 'wind' || G.wind.out) { arm.on = false; arm.joy = arm.back = null; HUD.gauge(null); return; } const held = now - arm.t0;
@@ -172,13 +184,13 @@ function runArm() {
 //  jc.bbYaw: TV 쪽(투수 쪽)이 세상 어느 방향인가. 메뉴와 던질 때는 가만히 가리키는 쪽, 칠 때는 휘두른 순간 방망이가 뻗은 쪽(= 몸이 보는 쪽)에서 직각으로 알아냄
 const LV = { A: { x: 0, y: 0, z: 0 }, W: { x: 0, y: 0, z: 0 } }, B = JC.BTN, FACE = B.Y | B.X | B.B | B.A | B.DOWN | B.UP | B.RIGHT | B.LEFT, TURN = Math.PI / 2;
 const grip = [0, 1].map(() => ({ side: 0, sum: 0 }));   // 사람마다 치는 쪽: 1 오른손 · -1 왼손 (조이콘을 휘두른 방향으로 앎. 0은 아직 모름) · sum 요즘 휘두른 쪽 (세게 휘두른 것일수록 많이 침: 뒤로 뺄 때보다 칠 때가 세니까)
-const joyOf = p => { const mine = JC.list.filter(j => j.ok && j.q && j.player === p && !JC.laid(j, PADS.usedAt(p))); return mine.sort((a, b) => (b.lastSwingT || 0) - (a.lastSwingT || 0))[0] || null; };
+const joyOf = p => { const mine = JC.list.filter(j => j.ok && j.q && turn(j.player) === p && !JC.laid(j, PADS.usedAt(j.player))); return mine.sort((a, b) => (b.lastSwingT || 0) - (a.lastSwingT || 0))[0] || null; };
 const joyKind = jc => { const h = jc.hold || 0; return h & B.TRIGGER ? 'curve' : h & B.SHOULDER ? 'slow' : h & FACE ? 'drop' : 'fast'; };
 const sideOf = s => G.sides[s].human, batting = p => live() && G.batHuman === p;
 function body(v, yaw) { const c = Math.cos(yaw), s = Math.sin(yaw); return [-(v.x * s - v.y * c), v.z, v.x * c + v.y * s]; }   // 세상 → 몸 기준 (왼쪽, 위, 앞)
 function pollJoys(dt) {
   pollJoySelect(); for (const jc of JC.list) {
-    if (!jc.ok) continue; const p = jc.player, bat = batting(p); jc.soft = bat && ['wind', 'fly'].includes(G.ph) ? 0.6 : live() && G.pitHuman === p ? 0.75 : 1; if (!jc.q) continue;
+    if (!jc.ok) continue; const p = turn(jc.player), bat = batting(p); jc.soft = bat && ['wind', 'fly'].includes(G.ph) ? 0.6 : live() && G.pitHuman === p ? 0.75 : 1; if (!jc.q) continue;
     if (live() && G.pitHuman === p && jc.stick) { const { x, y } = JC.stickAxes(jc), h = hands[p]; if (Math.abs(x) > Math.max(0.25, Math.abs(h.x))) h.x = x; if (Math.abs(y) > Math.max(0.25, Math.abs(h.y))) h.y = y; }
     const tip = JC.tipWorld(jc, LV.A), flat = Math.hypot(tip.x, tip.y), yaw = Math.atan2(tip.y, tip.x), w = JC.rateWorld(jc, LV.W); if (jc.bbYaw === undefined) jc.bbYaw = flat > 0.2 ? yaw : 0; if (bat || live() && G.pitHuman !== p) { jc.bbQuiet = 0; continue; }   // 방망이를 메고 있으면 뒤를 가리키니까
     if (flat <= 0.35 || Math.hypot(w.x, w.y, w.z) >= 1.5) { jc.bbQuiet = 0; continue; } if (!jc.bbOk) { if ((jc.bbQuiet = (jc.bbQuiet || 0) + dt) > 0.4) { jc.bbOk = true; jc.bbYaw = yaw; } continue; }
@@ -203,22 +215,22 @@ function joySwing(p, pow, t, jc) {
   if (back && !arm.back) { jc.cool = 0; arm.back = { at: realNow(), pow }; return; } letGo(p, joyKind(jc), 0.4 + 0.6 * pow, 0.08);   // 팔을 뒤로 뺀 건 넘기고 앞으로 뿌린 것만 던지기로
 }
 function assignJoyCons() { JC.single = !two(); JC.sensitivity = settings.sensitivity; JC.assign(); }
-function onJoyButtons(pi, m, jc) {
-  if (selectOpen()) { if (m & B.MINUS || (jc && JC.faceOf(jc, m).back)) selBack(pi); else if (JC.isPrev(m)) selMove(pi, -1); else if (JC.isNext(m)) selMove(pi, 1); else selReady(pi, true); return; }
+function onJoyButtons(seat, m, jc) {
+  const pi = turn(seat); if (selectOpen()) { if (m & B.MINUS || (jc && JC.faceOf(jc, m).back)) backTo(seat, pi); else if (JC.isPrev(m)) selMove(pi, -1); else if (JC.isNext(m)) selMove(pi, 1); else selReady(pi, true); return; }
   if (playing() && !game.paused && m & (B.PLUS | B.MINUS)) { pause(); return; } onConfirm();
 }
 const jcSel = new Map();   // 주장 고르기: 조이콘 스틱 좌우로 고르고, 위아래로 밀면 아이 도움
 function pollJoySelect() {
   if (!selectOpen()) { jcSel.clear(); return; } for (const jc of JC.list) {
     if (!jc.ok || !jc.stick) continue; const { x, y } = JC.stickAxes(jc), sx = x > 0.6 ? 1 : x < -0.6 ? -1 : 0, sy = Math.abs(y) > 0.7 && Math.abs(x) < 0.4, was = jcSel.get(jc) || { sx, sy: true };
-    if (sx && sx !== was.sx) selMove(jc.player, sx); if (sy && !was.sy) toggleHelp(jc.player); jcSel.set(jc, { sx, sy: sy || (!!was.sy && Math.abs(y) > 0.4) });
+    if (sx && sx !== was.sx) selMove(turn(jc.player), sx); if (sy && !was.sy) toggleHelp(turn(jc.player)); jcSel.set(jc, { sx, sy: sy || (!!was.sy && Math.abs(y) > 0.4) });
   }
 }
-JC.on('swingstart', (pi, t, jc) => joyStart(pi, jc)); JC.on('swing', (pi, pow, t, jc) => joySwing(pi, pow, t, jc)); JC.on('buttons', (pi, m, jc) => onJoyButtons(pi, m, jc)); JC.on('change', () => renderSlots());
+JC.on('swingstart', (pi, t, jc) => joyStart(turn(pi), jc)); JC.on('swing', (pi, pow, t, jc) => joySwing(turn(pi), pow, t, jc)); JC.on('buttons', (pi, m, jc) => onJoyButtons(pi, m, jc)); JC.on('change', () => renderSlots());
 
 const SELKEYS = { KeyA: [0, -1], KeyD: [0, 1], KeyW: [0, 0], Space: [0, 0], ArrowLeft: [1, -1], ArrowRight: [1, 1], ArrowUp: [1, 0], Slash: [1, 0], KeyJ: [1, -1], KeyL: [1, 1], KeyI: [1, 0] }, HELPKEYS = { KeyE: 0, KeyO: 1 };
 window.addEventListener('keydown', e => {
-  sfxInit(); keys.add(e.code); if (e.repeat) return; const mine = KEYOF[e.code]; if (mine) PADS.keyed(two() ? mine[0] : 0);
+  sfxInit(); keys.add(e.code); if (e.repeat) return; const mine = KEYOF[e.code]; if (mine) { const p = two() ? mine[0] : 0; PADS.keyed(p); typed[p] = true; }
   if (e.code === 'KeyF') { toggleFull(); return; } const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
   if (selectOpen()) {
     if (e.code === 'Escape') { toMenu(); return; } if (enter) { e.preventDefault(); selReady(0, true); selReady(1, true); return; } if (e.code in HELPKEYS) { toggleHelp(two() ? HELPKEYS[e.code] : 0); return; }
@@ -237,7 +249,7 @@ window.addEventListener('blur', () => keys.clear());
 const hideOverlays = (...ids) => { for (const id of ids) $(id).classList.add('hidden'); }, openOf = id => !$(id).classList.contains('hidden'), menuOpen = () => openOf('menu'), resultOpen = () => openOf('result'), selectOpen = () => openOf('select');
 const sel = [{ ready: false, at: -9 }, { ready: false, at: -9 }], selCPU = i => !two() && i === 1; let selStartAt = 0;
 function openSelect() {
-  setDemoPaused(false); sfxInit(); saveSettings(); Object.assign(game, { demo: false, paused: false, state: 'select', told: false }); selStartAt = 0; hideOverlays('menu', 'result', 'pause'); $('select').classList.remove('hidden'); HUD.show(false); assignJoyCons();
+  typed[0] = typed[1] = false; setDemoPaused(false); sfxInit(); saveSettings(); Object.assign(game, { demo: false, paused: false, state: 'select', told: false }); selStartAt = 0; hideOverlays('menu', 'result', 'pause'); $('select').classList.remove('hidden'); HUD.show(false); assignJoyCons();
   for (const i of [0, 1]) Object.assign(sel[i], { ready: selCPU(i), at: SC ? SC.t : 0 }); if (SC && SC.ready) SC.board({ big: '주장을 골라요', sub: settings.play === 'derby' ? '홈런 더비' : `${settings.innings}회 승부` }); renderSelect();
 }
 function selBack(i) { if (game.state !== 'select') return; if (sel[i].ready && !selCPU(i)) selReady(i, false); else if (!sel[1 - i].ready || selCPU(1 - i)) toMenu(); }
@@ -246,7 +258,7 @@ function selReady(i, on) { if (game.state !== 'select' || selCPU(i) || sel[i].re
 function toggleHelp(i) { if ((game.state !== 'select' && !game.paused) || selCPU(i)) return; settings.help[i] = !settings.help[i]; if (settings.help[i] && game.paused) aidUsed[i] = true; saveSettings(); sfx('tick'); renderHelp(); }
 function renderHelp() { for (const i of [0, 1]) for (const id of ['selu', 'pauh']) { const b = $(id + i), on = settings.help[i]; b.textContent = `${id === 'pauh' ? `P${i + 1} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'EO'[i]); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.classList.toggle('hidden', selCPU(i)); } }
 function selHint(i) {
-  const { hold, pad } = PADS.grip(i), derby = settings.play === 'derby'; if (hold === 'joy') return sel[i].ready ? (derby ? '조이콘을 방망이처럼 두 손으로 잡아요' : '칠 때는 방망이처럼, 던질 때는 공처럼 휘둘러요') : '스틱으로 고르기 · 위 버튼 준비 · 아래 버튼 뒤로';
+  if (lend === 1 - i && !sel[lend].ready) return `${lend ? 'P2가' : 'P1이'} 준비하면 컨트롤러를 건네받아 골라요`; const { hold, pad } = PADS.grip(from(i)), derby = settings.play === 'derby'; if (hold === 'joy') return sel[i].ready ? (derby ? '조이콘을 방망이처럼 두 손으로 잡아요' : '칠 때는 방망이처럼, 던질 때는 공처럼 휘둘러요') : '스틱으로 고르기 · 위 버튼 준비 · 아래 버튼 뒤로';
   if (sel[i].ready) { const b = batRows(i), t = pitRows(i); return `치기 ${b[0][0]}${derby ? '' : ` · 던지기 ${t.slice(0, 2).map(r => `${r[0]} ${r[1]}`).join(' · ')}`}`; } if (pad) return PADS.padHint(pad); return PADS.keyHint(i === 0 ? '키보드 A·D로 고르고 W 준비' : '키보드 ←·→로 고르고 ↑ 준비');
 }
 function renderSelect() {
@@ -270,7 +282,7 @@ function toMenu() { setDemoPaused(false); Object.assign(game, { demo: true, paus
 function pause(why) {   // why 'lost': 컨트롤러가 끊겨서 멈춤
   if (game.paused || !playing()) return; pausedAt = realNow(); pauseHold = why === 'lost' ? 2 : 1; game.paused = true; $('pause').classList.remove('hidden'); renderPauseKeys(); $('pauseInfo').textContent = gfxInfoText(); renderHelp();
 }
-function resume() { if (!game.paused) return; game.paused = false; $('pause').classList.add('hidden'); keys.clear(); arm.want = null; }
+function resume() { if (!game.paused) return; game.paused = false; $('pause').classList.add('hidden'); keys.clear(); Object.assign(arm, { on: false, want: null, joy: null, back: null }); HUD.gauge(null); if (G) G.redo(); }   // 누르고 있던 시간은 멈춘 동안 뜻이 없어졌고, 날아오던 공은 칠 채비를 못 하니까 다시
 const resultWait = () => realNow() - (game.resultReal || 0) <= 1.5, pauseWait = () => game.paused && realNow() - pausedAt < pauseHold;   // 뜬 직후엔 연타하던 버튼을 안 받음
 function onConfirm() {
   if (resultOpen()) { if (!resultWait()) startGame(); return; } if (game.paused) { resume(); return; } if (menuOpen()) { openSelect(); return; }
@@ -286,12 +298,13 @@ function keepRecords() {
   else if (!two() && G.over.win === 0 && !aidUsed[0] && !beaten(settings.level)) { const b = [0, 1, 2].map(beaten); b[settings.level] = true; REC.beat = b; out.push(`컴퓨터 ‘${LEVEL[settings.level]}’을 처음 이겼어요`); }
   if (far >= 0) { REC.far = G.stat[far].far; out.push(`${tag(far)}가장 멀리 ${REC.far}m`); } if (out.length) STORE.set('baseball.records', REC); return out;
 }
+let done = null; const tally = () => done || (done = { recs: keepRecords(), versus: two() ? N.versus('baseball', G.over.win) : '' });   // 끝난 판의 셈: 끝난 순간에 해 두니까 '경기 끝!'이 떠 있는 동안 그만하거나 처음부터 해도 남음
 const LEVEL = ['쉬움', '보통', '어려움'], BALLWORD = { hr: '홈런', wall: '담장', fair: '안타', foul: '파울', miss: '헛스윙', look: '안 침' };
 function showResult() {
-  if (game.state === 'result') return; game.state = 'result'; game.resultReal = realNow(); const w = G.over.win, [a, b] = G.score, solo = !two(), recs = keepRecords();
+  if (game.state === 'result') return; game.state = 'result'; game.resultReal = realNow(); const w = G.over.win, [a, b] = G.score, solo = !two(), { recs, versus } = tally();
   $('resEyebrow').textContent = G.derby ? 'HOME RUN DERBY' : `FINAL · ${G.inn} INNING${G.inn > 1 ? 'S' : ''}`;
   $('resTitle').textContent = G.derby && solo ? `${a}점!` : w < 0 ? '비겼어요!' : solo ? (w === 0 ? (G.over.how === '끝내기' ? '끝내기 승리!' : '이겼어요!') : '아쉽게 졌어요') : `P${w + 1} ${G.over.how === '끝내기' ? '끝내기 승리!' : '승리!'}`;
-  $('resBody').innerHTML = (G.derby ? derbyTable() : lineTable()) + (two() ? N.versus('baseball', w) : '');
+  $('resBody').innerHTML = (G.derby ? derbyTable() : lineTable()) + versus;
   const st = G.derby ? null : G.star, best = G.derby ? [derbyBest(G.each) ? `더비 공 ${G.each}개 최고 ${derbyBest(G.each)}점` : ''] : [], old = [...best, farBest() ? `가장 멀리 ${farBest()}m` : ''].filter(Boolean), line = recs.length ? `★ 새 기록! ${recs.join(' · ')}` : old.join(' · ');
   $('resRecord').textContent = line; $('resRecord').classList.toggle('hidden', !line); $('resRecord').classList.toggle('new', recs.length > 0);
   $('resStar').innerHTML = st ? `<span><svg aria-hidden="true" class="icon"><use href="#i-star"/></svg>오늘의 별 <b>${nameOf(st.id, st.side)}</b> ${[st.hr ? `홈런 ${st.hr}` : '', st.hit ? `안타 ${st.hit}` : '', st.rbi ? `타점 ${st.rbi}` : ''].filter(Boolean).join(' · ')}</span>` : ''; $('resStar').classList.toggle('hidden', !st);
@@ -303,12 +316,12 @@ const derbyTable = () => `<div class="derby-score">${G.sides.map((s, i) => (s.of
 
 // ---------- 버튼 이름 (쥔 것에 맞게) ----------
 const KEYTEXT = [{ fast: 'Space', slow: 'E', curve: 'Q', drop: 'R', aim: 'W A S D', lift: 'W · S' }, { fast: '/', slow: '. >', curve: ', <', drop: 'M', aim: '← ↑ ↓ →', lift: '↑ · ↓' }];
-const joyLetters = p => { const j = joyOf(p) || JC.list.find(j => j.ok && j.player === p); return j && j.kind === 'L' ? ['L', 'ZL'] : ['R', 'ZR']; };
+const joyLetters = p => { const j = joyOf(p) || JC.list.find(j => j.ok && j.player === from(p)); return j && j.kind === 'L' ? ['L', 'ZL'] : ['R', 'ZR']; };
 function batRows(p) {
-  const { kind, btn } = PADS.grip(p); if (kind === 'joy') return [['조이콘', '방망이처럼 휘두르기']]; if (kind === 'side') return [['아무 버튼', '휘두르기'], ['스틱 ↑ ↓', '높이 · 낮게']]; if (kind === 'pad') return [[btn(5), '휘두르기'], ['스틱 ↑ ↓', '높이 · 낮게']]; if (kind === 'key') return [[KEYTEXT[p].fast, '휘두르기'], [KEYTEXT[p].lift, '높이 · 낮게']]; return [['아무 버튼', '휘두르기']];
+  const { kind, btn } = PADS.grip(from(p)); if (kind === 'joy') return [['조이콘', '방망이처럼 휘두르기']]; if (kind === 'side') return [['아무 버튼', '휘두르기'], ['스틱 ↑ ↓', '높이 · 낮게']]; if (kind === 'pad') return [[btn(5), '휘두르기'], ['스틱 ↑ ↓', '높이 · 낮게']]; if (kind === 'key') return [[KEYTEXT[p].fast, '휘두르기'], [KEYTEXT[p].lift, '높이 · 낮게']]; return [['아무 버튼', '휘두르기']];
 }
 function pitRows(p) {
-  const { kind, btn } = PADS.grip(p), names = ['빠른 공', '느린 공', '휘는 공', '떨어지는 공']; if (kind === 'joy') { const [s, z] = joyLetters(p); return [['조이콘', '공을 던지듯 휘두르기'], [`${s} 누른 채`, '느린 공'], [`${z} 누른 채`, '휘는 공']]; }
+  const { kind, btn } = PADS.grip(from(p)), names = ['빠른 공', '느린 공', '휘는 공', '떨어지는 공']; if (kind === 'joy') { const [s, z] = joyLetters(p); return [['조이콘', '공을 던지듯 휘두르기'], [`${s} 누른 채`, '느린 공'], [`${z} 누른 채`, '휘는 공']]; }
   const b = kind === 'side' ? ['오른쪽 버튼', '아래', '위', '왼쪽'] : kind === 'pad' ? [btn(5), btn(4), btn(7), btn(6)] : kind === 'key' ? [KEYTEXT[p].fast, KEYTEXT[p].slow, KEYTEXT[p].curve, KEYTEXT[p].drop] : null; if (!b) return [['아무 버튼', '던지기']]; return [...b.map((k, i) => [k, names[i]]), [kind === 'key' ? KEYTEXT[p].aim : '스틱', '노리는 자리']];
 }
 function renderPauseKeys() { $('pauseKeys').innerHTML = [0, 1].map(p => (selCPU(p) || !G ? '' : PADS.keyLine(p, G.derby ? batRows(p) : [batRows(p)[0], ...pitRows(p)]))).join(''); }
