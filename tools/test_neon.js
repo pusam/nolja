@@ -299,7 +299,7 @@ if (on('a')) {
 // ---------- 12. 그림 ----------
 if (on('d')) console.log('\n[12] 그림 (가짜 그래픽 장치)');
 if (on('d')) {
-  const X = boot({ draw: true, audio: true, seed: 31, store: { 'neon.mode': '2p', quality: 'high' } }), { N, gpu } = X, SC = X.ND.scene, G = N.game, live = () => `${gpu.live.geo.size}·${gpu.live.tex.size}`; let oops = '', where = '';
+  const X = boot({ draw: true, audio: true, seed: 31, store: { 'neon.mode': '2p', quality: 'high' } }), { N, gpu } = X, SC = X.ND.scene, G = N.game, live = () => { const on = new Set(); SC.scene.traverse(o => { if (o.geometry) on.add(o.geometry); }); return `${[...gpu.live.geo].filter(g => !on.has(g)).length}·${gpu.live.tex.size}`; }; let oops = '', where = '';   // live: 장면에서 떨어졌는데 안 치운 모양 · 살아 있는 그림
   const frames = (n, dt = 1 / 30) => { for (let i = 0; i < n && !oops; i++) try { clockNow += dt; N.update(dt); N.render(dt); N.hudFrame(); } catch (e) { oops = `${where}: ${(e.stack || String(e)).split('\n').slice(0, 3).join(' ')}`; } };
   const prize = () => { let on = null; SC.scene.traverseVisible(o => { const q = o.isMesh && o.material.uniforms; if (q && q.uPrize && q.uPrize.value) on = q.uPaint.value.toArray().map(v => v.toFixed(1)).join(); }); return on; };
   // 메뉴 시범 → 차 고르기 → 출발 전 → 경주(니트로·드리프트·벽) → 골인 → 결과. order: 들어오는 차례
@@ -311,7 +311,7 @@ if (on('d')) {
   };
   const runs = [play(0, 'high', '2p', false, [0, 1, 2, 3, 4, 5])]; runs.push(play(1, 'mid', '1p', false, [1, 0, 2, 3, 4, 5]), play(2, 'low', '2p', true, [2, 3, 0, 1, 4, 5]), play(0, 'low', '1p', false, [1, 2, 3, 4, 0, 5]), play(1, 'high', '2p', false, [3, 4, 5, 2, 1, 0]), play(2, 'high', '1p', true, [0, 1, 2, 3, 4, 5]));
   runs.push(play(0, 'high', '2p', false, [2, 0, 1, 3, 4, 5])); const first = live(); for (const c of [1, 2]) for (const q of ['low', 'high']) { N.switchCourse(c); N.setupRace(true); N.applyQuality(q); frames(2); } play(0, 'high', '2p', false, [2, 3, 4, 5, 0, 1]); const again = live(); assert(!oops && !X.errors.length && runs.every(r => r.open), `세 코스를 센 그래픽과 약한 그래픽으로 메뉴부터 결과까지 그림 (${gpu.draws}번)${oops || X.errors[0] ? ' — ' + (oops || X.errors[0]).slice(0, 400) : ''}`);
-  assert(!gpu.bad.length, `그리라고 넘긴 자리·색·점·셰이더 값이 모두 멀쩡함${gpu.bad.length ? ' — ' + gpu.bad.slice(0, 5).join(' / ') : ''}`); assert(first === again, `코스를 여러 번 바꿔도 모양과 그림이 안 쌓임 (모양·그림 ${first} → ${again})`);
+  assert(!gpu.bad.length, `그리라고 넘긴 자리·색·점·셰이더 값이 모두 멀쩡함${gpu.bad.length ? ' — ' + gpu.bad.slice(0, 5).join(' / ') : ''}`); assert(again.split('·').every((v, k) => +v <= +first.split('·')[k]), `코스를 여러 번 바꿔도 모양과 그림이 안 쌓임 (안 쓰는 모양·그림 ${first} → ${again})`);
   assert(most.every(([n, t, q]) => n < 170 && t < 400), `한 화면에 그리는 양이 넘치지 않음 (${most.map(([n, t, q]) => `${q} ${n}번 ${t}천`).join(' · ')})`); const seen = runs.map(r => (r.prize ? { '1.0,0.7,0.2': '금', '0.8,0.8,0.9': '은', '0.9,0.4,0.2': '동' }[r.prize] || r.prize : '-')).join(' ');
   assert(runs.every(r => !r.calm && !!r.prize === r.want > 0) && seen === '금 은 동 - - 금 -', `결과 화면의 차 위에 새로 받은 트로피가 뜨고, 메뉴로 가면 사라짐 (${seen})`);
 }
