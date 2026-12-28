@@ -4,7 +4,7 @@
 
 @media (max-width: 959px), (max-height: 499px) { .far-toggle, .far-row { display: none; } }   /* 작은 창에선 켜도 쉬니까 단추도 숨김 */
 
-/* ---------- 홈: 게임 넷과 조작 안내가 한 화면에 (작은 카드의 '시작하기' 줄은 접음: 카드 전체가 단추) ---------- */
+/* ---------- 홈: 게임 다섯과 조작 안내가 한 화면에 (작은 카드의 '시작하기' 줄은 접음: 카드 전체가 단추) ---------- */
 .far .home { zoom: var(--far); width: auto; max-width: 1477px; padding: 0 60px; }
 .far .site-header { min-height: 62px; }
 .far .club-status { font-size: 16px; }
@@ -29,15 +29,10 @@
 .far .game-card p { font-size: 18px; line-height: 1.55; }
 .far .card-tags { margin-top: 10px; }
 .far .card-tags span { font-size: 16px; }
-.far .card-cta { margin-top: 13px; font-size: 19px; } .far .game-grid .card-cta { display: none; } .far .card-foot { margin-top: 10px; } .far .card-foot .card-cta { margin: 0; }
+.far .card-cta { margin-top: 13px; font-size: 19px; } .far .game-card .card-cta { display: none; } .far .card-foot { margin-top: 10px; }
 .far .card-cta .icon { width: 21px; height: 21px; }
-.far #games { display: flex; flex-direction: column; }
 .far .keyboard-hint { margin: 12px 0 14px; font-size: 18px; }
 .far .keyboard-hint kbd { min-width: 30px; }
-.far .upcoming { order: 1; margin: 0 0 24px; }
-.far .upcoming h2 { font-size: 18px; }
-.far .upcoming p { font-size: 17px; }
-.far .soon-label { font-size: 13px; }
 .far .lounge-copy h2 { font-size: 30px; }
 .far .lounge-copy > p:not(.eyebrow), .far .play-steps li, .far .controller-note, .far .check-link { font-size: 17px; }
 .far .play-steps b { width: 30px; height: 30px; font-size: 14px; }

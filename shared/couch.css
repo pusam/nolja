@@ -24,7 +24,7 @@
 /* 거실 TV (1080p 이상): 소파에서도 읽히게 메뉴를 키움. 시작 버튼은 늘 보이고 옵션만 굴러감. 경기 화면 글자는 원래 큼 (dvh·inset은 2023년까지의 TV 브라우저가 몰라서 안 씀) */
 @media (min-width: 1700px) and (min-height: 820px) {
   .home { zoom: 1.12; }
-  #games { display: flex; flex-direction: column; } .upcoming { order: 1; margin: 0 0 28px; }   /* 게임 넷과 조작 안내가 한 화면에 */
+  /* 홈: 게임 다섯과 조작 안내가 한 화면에 */
   .site-header { min-height: 84px; } .intro { padding: 24px 0 20px; } .keyboard-hint { margin: 18px 0 24px; } .game-copy { padding-top: 20px; padding-bottom: 20px; }
   .lobby > .club-header, .lobby > .lobby-main { zoom: 1.2; }
   .lobby .match-setup { max-height: calc((100vh - 262px) / 1.2); min-height: 0; }

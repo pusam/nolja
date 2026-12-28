@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f8f7f2">
-<meta name="description" content="우리 집이 플레이 그라운드가 되는 시간. 조이콘이나 키보드로 함께 즐기는 놀자 게임 클럽. 몬스터 테니스 · 몬스터 카트 · 몬스터 볼링 · 네온 드리프트.">
+<meta name="description" content="우리 집이 플레이 그라운드가 되는 시간. 조이콘이나 키보드로 함께 즐기는 놀자 게임 클럽. 몬스터 테니스 · 몬스터 카트 · 몬스터 볼링 · 네온 드리프트 · 별밤 야구.">
 <title>놀자 · 몬스터 게임 클럽</title>
 <link rel="icon" href="shared/icon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="놀자">
 <meta property="og:title" content="놀자 · 몬스터 게임 클럽">
-<meta property="og:description" content="우리 집이 플레이 그라운드가 되는 시간. 조이콘이나 키보드로 함께 즐기는 놀자 게임 클럽. 몬스터 테니스 · 몬스터 카트 · 몬스터 볼링 · 네온 드리프트.">
+<meta property="og:description" content="우리 집이 플레이 그라운드가 되는 시간. 조이콘이나 키보드로 함께 즐기는 놀자 게임 클럽. 몬스터 테니스 · 몬스터 카트 · 몬스터 볼링 · 네온 드리프트 · 별밤 야구.">
 <meta property="og:url" content="https://pusam.github.io/nolja/">
 <meta property="og:image" content="https://pusam.github.io/nolja/shared/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -28,7 +28,6 @@
 <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
   <symbol id="i-controller" viewBox="0 0 24 24"><path d="m8 7-2.1.6a3 3 0 0 0-2.1 2.3L2.5 17a2.2 2.2 0 0 0 3.7 2l3-3h5.6l3 3a2.2 2.2 0 0 0 3.7-2l-1.3-7.1a3 3 0 0 0-2.1-2.3L16 7Z"/><path d="M6 11h4m-2-2v4m7-2h.01m3 2h.01"/></symbol>
-  <symbol id="i-baseball" viewBox="0 0 64 64"><circle cx="32" cy="32" r="23"/><path d="M17 15c15 8 15 26 0 34m30-34c-15 8-15 26 0 34M18 19l6-2m-1 9 6-1m-5 10 6 1m-10 7 6 3m20-27-6-2m1 9-6-1m5 10-6 1m10 7-6 3"/></symbol>
 </svg>
 <div class="home">
   <header class="site-header">
@@ -101,8 +100,11 @@
           <img class="night-art" src="games/neon/assets/neon-card.webp" alt="" width="1600" height="400">
           <div class="game-copy"><span class="game-index">04 / NEON DRIFT</span><h2>네온 드리프트</h2><p>반짝이는 밤길을 미끄러지고, 니트로로 슝!</p><div class="card-foot"><div class="card-tags"><span>1–2명</span><span>3개 코스</span><span>화면 나눠 달리기</span></div><span class="card-cta">밤길로 출발하기 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></div></div>
         </a>
+        <a class="ch game-card night park" href="games/baseball/index.html" data-name="별밤 야구" aria-label="별밤 야구 시작하기. 1~2인, 달 뜬 밤 야구장에서 던지고 치는 한 판 승부와 홈런 더비">
+          <img class="night-art" src="games/baseball/assets/baseball-card.webp" alt="" width="1600" height="400">
+          <div class="game-copy"><span class="game-index">05 / STARLIGHT BASEBALL</span><h2>별밤 야구</h2><p>던지고, 휘두르고, 달까지 홈런!</p><div class="card-foot"><div class="card-tags"><span>1–2명</span><span>한 판 승부</span><span>홈런 더비</span></div><span class="card-cta">타석에 서기 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></div></div>
+        </a>
       </div>
-      <article class="upcoming" aria-label="야구, 준비 중"><svg class="icon" aria-hidden="true"><use href="#i-baseball"/></svg><div><h2>다음은, 야구.</h2><p>담장 너머로 날릴 다음 한 판을 준비하고 있어요.</p></div><span class="soon-label">COMING SOON</span></article>
       <p class="keyboard-hint"><span><kbd>방향키</kbd> 게임 고르기</span><span><kbd>Enter</kbd> 시작하기</span><span class="pad-hint" id="fullHint"><kbd>F</kbd> 전체화면</span><span id="padHint" class="pad-hint" hidden><kbd>스틱</kbd> 게임 고르기 · <kbd>버튼</kbd> 시작하기</span><span id="gameHint" class="selection-status" aria-live="polite" aria-atomic="true"></span></p>
     </section>
     <section id="how-to-play" class="club-lounge" aria-labelledby="lounge-title">
@@ -150,7 +152,7 @@
   const note = document.querySelector('.intro-note'); if (pads.tv) note.innerHTML = `TV에 연결한 ${pads.wakeText}.<br>스틱이나 리모컨 방향키로 게임을 골라요.`;
   // 오늘 둘이 붙은 판이 있으면 그 자리에 몇 대 몇인지 (뒤로 가기로 되살아난 홈도 새로 읽음)
   const invite = note.innerHTML, showToday = () => {
-    const rows = tiles.map(tile => [tile.dataset.name.replace('몬스터 ', ''), versus.wins(tile.href.split('/').slice(-2)[0])]).filter(([, w]) => w[0] + w[1]), sum = i => rows.reduce((n, [, w]) => n + w[i], 0);
+    const rows = tiles.map(tile => [tile.dataset.name.replace(/^(몬스터|별밤) | 드리프트$/g, ''), versus.wins(tile.href.split('/').slice(-2)[0])]).filter(([, w]) => w[0] + w[1]), sum = i => rows.reduce((n, [, w]) => n + w[i], 0);
     note.innerHTML = !rows.length ? invite : `오늘 둘의 대결 <b>P1 ${sum(0)} : ${sum(1)} P2</b><br>${rows.length > 1 ? rows.map(([name, w]) => `${name} ${w.join(' : ')}`).join(' · ') : `${rows[0][0]} 다음은 어떤 게임으로 붙어 볼까요?`}`;
   };
   showToday(); window.addEventListener('pageshow', showToday);
