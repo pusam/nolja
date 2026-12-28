@@ -340,7 +340,7 @@ function updateSelectHints() { if (!selectOpen() || realNow() - hintT < 0.15) re
 
 function startRace() {
   setDemoPaused(false); sfxInit(); saveSettings(); game.demo = false; game.paused = false; selStartAt = 0; hideOverlays('menu', 'result', 'pause', 'select'); switchCourse(cup.on ? cup.race : settings.course); assignJoyCons(); setupRace(false);
-  game.state = 'countdown'; game.stateT = clock; game.goT = clock + 5.4; game.cd = 4; game.bigOff = 0; snd.tempo = 1; snd.final = false; snd.gear = [1, 1]; A.tempo(1);
+  game.state = 'countdown'; game.stateT = clock; game.goT = clock + 5.4; game.cd = 4; game.bigOff = 0; keysT = 0; snd.tempo = 1; snd.final = false; snd.gear = [1, 1]; A.tempo(1);
   HUD.start({ two: two(), tr, cars, laps: game.laps }); HUD.show(true); HUD.big(TRACKS[course].name, 'where', cup.on ? `네온 컵 ${cup.race + 1} / ${TRACKS.length}` : `${game.laps}바퀴`); game.bigOff = clock + 2.2;
 }
 function toMenu() {

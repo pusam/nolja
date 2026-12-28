@@ -3,11 +3,12 @@
  *  - 시작 전: 규칙을 알려 주고, '시작하기'면 첫 종목부터, 종목을 고르면 그 종목부터
  *  - 도중: 지금 점수 · 치른 종목에는 이긴 사람 · 남은 종목은 진 사람이 골라서 엶
  *  - 다섯 종목을 마치면: 이긴 친구가 커지고 우승컵과 색종이
+ *  - 얼굴 밑에는 그 자리에 앉은 컨트롤러 이름. 버튼을 누르면 그 얼굴이 통통 튀어서 누가 P1이고 누가 P2인지 앎. 'P1 ↔ P2'로 자리를 바꿈 (모든 게임에 같이 먹힘)
  *  얼굴은 테니스·카트에서 고른 친구 (shared/characters.js), 종목 그림은 스티커 그림 (shared/stickers.js)
  * ============================================================ */
 (() => {
   'use strict';
-  const { cup: CUP, stickers: STK, characters: CH, audio: A, couch, joycon, pads, prefs } = window.Nolja, $ = id => document.getElementById(id);
+  const { cup: CUP, stickers: STK, characters: CH, audio: A, couch, joycon, pads, prefs, store } = window.Nolja, $ = id => document.getElementById(id);
   const hall = document.querySelector('.cup-hall'), sides = [...document.querySelectorAll('.cup-side')], TAG = ['P1', 'P2'], SUB = ['P1이', 'P2가'], ARROW = ' <span aria-hidden="true">→</span>';
   // 우승컵: 받침 · 다리 · 손잡이 둘 · 몸통 · 반짝임 · 별
   const TROPHY = '<svg class="trophy" viewBox="0 0 120 130" aria-hidden="true" focusable="false"><path d="M36 112h48l5 14H31Z" fill="#7b5a2e"/><path d="M40 100h40l4 13H36Z" fill="#94703d"/><path d="M53 72h14l5 30H48Z" fill="#e0a21c"/><path d="M31 20H12c-1 26 9 38 27 40M89 20h19c1 26-9 38-27 40" fill="none" stroke="#e6ac26" stroke-width="8" stroke-linecap="round"/><path d="M28 8h64c1 40-7 68-32 70C35 76 27 48 28 8Z" fill="#ffcb3d"/><path d="M28 8h64l-1 11H29Z" fill="#ffe08a"/><path d="M38 24c0 20 4 34 11 42" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="6" stroke-linecap="round"/><path d="m62 25 5.3 10.7 11.8 1.7-8.500 8.300 2 11.800L62 52l-10.600 5.500 2-11.800-8.500-8.300 11.800-1.700Z" fill="#fff6d6" stroke="#e0a21c" stroke-width="2.5" stroke-linejoin="round"/></svg>';
@@ -49,6 +50,19 @@
     CUP.drop(); render(); party(false); hint();
   };
 
+  // ---------- 누가 어느 자리인가 ----------
+  const seated = i => [...joycon.list.filter(j => j.ok && j.player === i), ...pads.live().filter(p => p.player === i)], names = sides.map(s => s.querySelector('small')), last = [Infinity, Infinity], held = [true, true], hopAt = [0, 0];
+  function seats() {   // 하나라도 켜져 있을 때만: 이름 · 빈자리면 키보드(PC)나 켜는 법(TV)
+    const l = [0, 1].map(seated), any = l[0].length + l[1].length > 0; names.forEach((e, i) => { e.textContent = !any ? '' : l[i].map(x => x.name).join(' · ') || (pads.tv ? '버튼을 한 번 눌러요' : '키보드'); }); $('btnSwap').classList.toggle('gone', !any);
+  }
+  const hop = i => { const s = sides[i]; s.classList.remove('hi'); void s.offsetWidth; s.classList.add('hi'); };   // 하던 것을 끊고 처음부터 다시 튐
+  setInterval(() => {   // 방금 누른 사람의 얼굴이 튐
+    const now = Date.now(); for (const i of [0, 1]) {
+      const t = pads.usedAt(i), h = joycon.list.some(j => j.ok && j.player === i && !!j.hold), hit = t > last[i] || (h && !held[i]); last[i] = t; held[i] = h; if (hit && now - hopAt[i] > 300) { hopAt[i] = now; hop(i); }
+    }
+  }, 80);
+  $('btnSwap').onclick = () => { joycon.swapped = !joycon.swapped; store.set('swapped', joycon.swapped); joycon.assign(); seats(); hop(0); hop(1); };
+
   // ---------- 시상식: 색종이와 축하 음악 ----------
   const paper = $('cupConfetti'), COLORS = ['#3688ff', '#fb729b', '#ffcb3d', '#7ad3a4', '#9b84e6', '#ff9d5c'], still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); let sing = 0;
   function party(on) {
@@ -67,7 +81,7 @@
     const held = pads.live().length || joycon.list.some(j => j.ok), c = CUP.read(), over = CUP.over(c), out = [];
     if (!over) out.push(`${held ? '스틱으로' : pads.tv ? '리모컨 방향키로' : '방향키나 마우스로'} 종목을 골라요`); if (held) out.push('‘뒤로’ 버튼을 두 번 누르면 놀자 라운지'); if (!c || !c.list.length) out.push('다섯 종목을 다 하면 15분쯤 걸려요'); $('cupHint').textContent = out.join(' · ');
   };
-  hint(); joycon.on('change', hint); pads.on('change', hint);
+  const both = () => { hint(); seats(); }; both(); joycon.on('change', both); pads.on('change', both);
   joycon.start(); party(now.done);
   window.Nolja.ready = true;   // 끝까지 돌았음 (shared/load.js)
 })();
