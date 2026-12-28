@@ -37,7 +37,7 @@ const P0 = N.prefs();
 const settings = {
   mode: S.get('tennis.mode', '2p'),          // '2p' 2인 대전 | 'cpu' 1인
   cpuLevel: S.get('tennis.cpuLevel', 1),     // 0 쉬움 · 1 보통 · 2 어려움
-  gamesToWin: S.get('tennis.gamesToWin', 2), // 먼저 이기는 게임 수
+  gamesToWin: S.get('tennis.gamesToWin', 2), // 먼저 이기는 게임 수 · 0이면 함께 랠리 (이기고 지는 것 없이 오래 주고받기)
   guide: S.get('tennis.guide', true),
   sensitivity: P0.sensitivity,               // 이하 공용 (홈 화면과 같이 씀)
   latencyMs: P0.latencyMs,
@@ -55,7 +55,7 @@ if (!Array.isArray(settings.chars) || settings.chars.length !== 2 || settings.ch
 for (const k of ['lefty', 'help']) settings[k] = Array.isArray(settings[k]) && settings[k].length === 2 ? settings[k].map(v => !!v) : [false, false];
 if (settings.mode !== '2p' && settings.mode !== 'cpu') settings.mode = '2p';
 if (![0, 1, 2].includes(settings.cpuLevel)) settings.cpuLevel = 1;
-if (![1, 2, 3].includes(settings.gamesToWin)) settings.gamesToWin = 2;
+if (![0, 1, 2, 3].includes(settings.gamesToWin)) settings.gamesToWin = 2;
 const saveSettings = () => { for (const k in settings) S.set(KEYS[k], settings[k]); JC.sensitivity = settings.sensitivity; };
 const charOf = i => CHARS[settings.chars[i]] || CHARS[0];
 JC.sensitivity = settings.sensitivity;
@@ -70,6 +70,7 @@ const game = {
   stateT: 0, shot: null, cpuSwing: null, cpuServeAt: 0,
   serveStage: 'ready', toss: null, faults: 0, cpuServePow: 0.6,   // 서브: ready → toss(공이 떠 있음) → hit, faults = 이번 포인트 폴트 수
   msg: null, shake: 0, gameWon: -1, winner: -1, crowdT: -9,
+  coop: false, runs: [], aid: false, prior: {}, topped: false, yay: null,   // 함께 랠리: 공마다 몇 번 이어졌나 · 아이 도움을 쓴 판인가 · 이 판 전의 기록 · 그 기록을 넘었나 · 응원 글
   forceCPU: null,      // 테스트용: [true, true]면 둘 다 CPU
   log: [],
 };
@@ -133,7 +134,7 @@ const isCPU = i => game.demo || (game.forceCPU ? !!game.forceCPU[i] : (settings.
 // 아이 도움을 켠 사람: 공이 천천히 오고, 맞히는 박자를 넉넉하게 보고, 여러 번 휘두르거나 반대쪽으로 휘둘러도 맞고, 서브 박자도 봐줌. CPU 쉬움과 할 땐 박자만 조금 넉넉하게
 const HELP = { wide: 1.7, slow: 1.5, high: 1.4 }, EASY_WIDE = 1.3, helped = i => settings.help[i] && !isCPU(i);
 const flightTo = (i, sec) => helped(i) ? Math.max(sec, Math.min(sec * HELP.slow, 1.7)) : sec;   // 도움을 켠 사람에게 가는 공 (로브보다 높이 뜨지는 않게)
-const wideFor = i => helped(i) ? HELP.wide : settings.mode === 'cpu' && settings.cpuLevel === 0 && !isCPU(i) ? EASY_WIDE : 1;
+const wideFor = i => helped(i) ? HELP.wide : settings.mode === 'cpu' && settings.cpuLevel === 0 && !game.coop && !isCPU(i) ? EASY_WIDE : 1;
 const nameOf = i => charOf(i).name;
 const whoOf = i => (settings.chars[0] === settings.chars[1] ? slotLabel(i) : nameOf(i));   // 둘이 같은 캐릭터면 이름으로는 누군지 몰라서 P1·P2로
 const slotLabel = i => (!game.demo && settings.mode === 'cpu' && i === 1) ? 'CPU' : (i === 0 ? 'P1' : 'P2');
@@ -319,11 +320,62 @@ function computeIntercept(s) {
   const off = hit.z > 1.8 ? 0.35 : 0.7;
   s.stand = { x: hit.x - rx * off * (s.side === 'fh' ? 1 : -1), y: hit.y };
   const dist = Math.hypot(s.stand.x - r.x, s.stand.y - r.y);
-  s.reachable = !s.out && s.netT == null && dist <= r.speed * Math.max(0, hit.t - now - REACT) + 0.35;
+  s.reachable = !s.out && s.netT == null && (game.coop || dist <= r.speed * Math.max(0, hit.t - now - REACT) + 0.35);
   s.W = clamp(0.26 - speed * 0.0076, 0.13, 0.23);   // 판정 창(±초): 빠른 공일수록 좁음 (speed = 타점에서 공의 수평 속도 m/s)
+  if (game.coop) s.W *= COOP.tight(game.rally);
   s.W0 = s.W;
   s.W = Math.max(s.W, Math.min(s.W * wideFor(s.receiver), s.bounces.length > 1 ? s.t0 + s.bounces[1].t - hit.t - 0.03 : 1));   // 쉬움·아이 도움은 넉넉하게 (두 번 튀기 전까지만)
   if (!s.out && s.netT == null) { r.tx = s.stand.x; r.ty = s.stand.y; }
+}
+
+// ============================================================
+// 함께 랠리: 둘이 힘을 합쳐, 공 세 개로 몇 번이나 주고받나
+//  - 이기고 지는 사람이 없음. 서브는 늘 들어가고, 친 공은 네트나 줄에 안 걸리고, 못 따라가는 공도 없음 → 박자만 맞추면 이어짐
+//  - 오래 이어질수록 공이 빨라지고, 서른 번부터는 맞히는 박자도 조금씩 좁아짐. 공 하나로 백 번이면 만점 (다음 공으로)
+//  - 혼자면 CPU가 받아 줌 (안 놓침). 기록은 둘이·혼자, 아이 도움을 썼는지에 따라 따로
+// ============================================================
+const COOP = { balls: 3, full: 100, speed: 7.5, pace: n => Math.max(0.56, 1.14 - 0.012 * n), tight: n => clamp(1 - 0.011 * (n - 30), 0.5, 1) };
+const TENS = ['', '열', '스물', '서른', '마흔', '쉰', '예순', '일흔', '여든', '아흔'], ONES = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉'];
+const countKo = n => n >= 200 ? `${n}` : (n >= 100 ? '백' : '') + (n % 100 === 20 ? '스무' : TENS[Math.floor(n % 100 / 10)] + ONES[n % 10]);   // 심판이 세는 말: 23 → 스물세
+const coopSum = () => game.runs.reduce((a, b) => a + b, 0) + (game.state === 'rally' ? game.rally : 0);
+const coopKey = aid => settings.mode + (aid ? '+' : '');
+const coopBest = (aid = game.aid) => { const b = S.get('tennis.coopBest', null), v = b && b[coopKey(aid)]; return Number.isFinite(v) && v > 0 ? v : 0; };
+const coopPrior = () => { const k = coopKey(game.aid); if (!(k in game.prior)) game.prior[k] = coopBest(); return game.prior[k]; };   // 이 판을 하기 전의 기록 (공이 끝날 때마다 새 기록을 남겨서, 도중에 그만둬도 안 사라짐)
+const yay = (text, color = '#fde68a') => { game.yay = { text, color, t: T() }; };
+const cheers = i => game.state === 'matchEnd' && (game.coop || i === game.winner);   // 결과 장면에서 기뻐하는 사람 (함께 랠리는 둘 다)
+
+function coopHit() {   // 이어질 때마다: 고비마다 응원하고, 지난 기록을 넘는 순간 알림
+  game.aid = game.aid || helped(0) || helped(1); const n = game.rally, best = coopPrior();
+  if (n >= COOP.full) { game.shot.resolved = true; endBall(-1, '만점!', '#facc15'); return; }
+  if (best && !game.topped && coopSum() > best) { game.topped = true; yay('새 기록!', '#facc15'); sfx.applause(0.9); umpire('새 기록!'); return; }
+  if (n % 10 === 0) { yay(`${n}번!`); spawnSparks(ballPos(game.shot, T()), '#facc15', 26); sfx.applause(clamp(0.3 + n * 0.008, 0.3, 0.9)); umpire(`${countKo(n)} 번!`); }
+}
+function endBall(lost, text, color) {   // 공 하나가 끝남. lost: 놓친 사람 (만점이면 -1)
+  const n = game.rally, left = COOP.balls - game.runs.length - 1, p = players[lost];
+  game.state = 'pointEnd'; game.stateT = T(); game.cpuSwing = null; game.crowdT = T(); game.yay = null;
+  game.longest = Math.max(game.longest, n); game.runs.push(n); coopPrior();
+  if (coopSum() > coopBest()) { const all = S.get('tennis.coopBest', null); S.set('tennis.coopBest', Object.assign({}, all && typeof all === 'object' ? all : {}, { [coopKey(game.aid)]: coopSum() })); }
+  game.log.push({ winner: 1 - lost, text, rally: n, kind: game.shot ? game.shot.kind : '' });
+  if (p) { p.flash = text; p.flashT = T(); }
+  if (p && n < 8 && (text === '빠름!' || text === '늦음!') && !isCPU(lost) && !helped(lost) && ++game.slip[lost] >= 2 && !game.told) {
+    game.told = true; showToast(settings.mode === 'cpu' ? '어려우면 잠깐 멈추고 ‘아이 도움’을 켜 보세요' : `${lost ? 'P2가' : 'P1이'} 어려워하면 잠깐 멈추고 ‘아이 도움’을 켜 주세요`);
+  }
+  showMsg(n ? `${n}번!` : text, lost < 0 ? '#facc15' : n ? '#fde68a' : color, [lost < 0 ? '만점이에요!' : n ? text.replace('!', '') : '', left ? `공 ${left}개 남았어요` : ''].filter(Boolean).join(' · '));
+  sfx.point(); if (n >= 10 && lost >= 0) sfx.groan(); else sfx.applause(clamp(0.25 + n * 0.02, 0.25, 1));
+  for (const i of [0, 1]) rumblePlayer(i, 0.3, 120);
+  if (n) umpire(`${countKo(n)} 번`);
+}
+function finishCoop() {
+  game.state = 'matchEnd'; game.stateT = T(); game.winner = -1; game.cpuSwing = null; game.crowdT = T();
+  const sum = coopSum(), best = coopPrior(), fresh = sum > best;
+  players.forEach((p, i) => { p.x = p.tx = i ? 0.95 : -0.95; p.y = p.ty = 2.3; p.swingT = -9; p.flash = ''; });   // 나란히 앞으로 나와서 둘 다 폴짝
+  $('resTitle').textContent = sum ? `${settings.mode === '2p' ? '둘이서' : '모두'} ${sum}번!${fresh ? ' 🏆' : ''}` : '괜찮아요, 다시 해 봐요!';
+  $('resHint').textContent = `${PADS.goText()} = 다시 하기`;
+  $('resTitle').style.color = '#c8602f';
+  $('resBody').innerHTML = `<b class="coop-best">${fresh ? `★ 새 기록!${best ? ` 지난 기록은 ${best}번` : ''}` : best ? `최고 기록 ${best}번` : '한 번 더 해 볼까요?'}${game.aid && (fresh || best) ? ' (아이 도움)' : ''}</b><br>공마다 ${game.runs.join(' · ')}번 · 가장 길게 ${game.longest}번 · 나이스 샷 ${game.nice[0]} / ${game.nice[1]}`;
+  $('result').classList.remove('hidden');
+  sfx.cheer(fresh ? 2.6 : 1.6); A.jingle(true); snd.holdUntil = T() + 3.2;
+  if (sum) umpire(`모두 ${countKo(sum)} 번!${fresh && best ? ' 새 기록입니다' : ''}`);
 }
 
 // ============================================================
@@ -339,7 +391,7 @@ function startServe(again = false) {
   if (!again) game.faults = 0;                 // again: 폴트 뒤 두 번째 서브 (점수·자리 그대로)
   game.state = 'serve'; game.stateT = T(); game.shot = null; game.cpuSwing = null; game.rally = 0;
   game.serveStage = 'ready'; game.toss = null;
-  game.serveSide = (game.points[0] + game.points[1]) % 2 === 0 ? 1 : -1;   // 1=듀스 코트(서버 기준 오른쪽)
+  game.serveSide = (game.points[0] + game.points[1] + (game.coop ? game.runs.length >> 1 : 0)) % 2 === 0 ? 1 : -1;   // 1=듀스 코트(서버 기준 오른쪽)
   const sv = game.server, rc = 1 - sv;
   const right = i => (i === 0 ? 1 : -1);      // 각 선수 기준 오른쪽의 월드 x 방향
   const a = players[sv], b = players[rc];
@@ -355,7 +407,7 @@ function tossBall(pi) {
   sfx.toss();
   if (isCPU(pi)) {   // CPU는 꼭대기 근처에서 침 (실력별 오차)
     const lv = game.demo ? 2 : settings.cpuLevel;
-    game.cpuServeAt = t + TOSS.top + gauss() * [0.11, 0.08, 0.05][lv];
+    game.cpuServeAt = t + TOSS.top + gauss() * (game.coop ? 0.03 : [0.11, 0.08, 0.05][lv]);
     game.cpuServePow = rand(0.45, game.demo ? 1 : [0.7, 0.85, 1][lv]);
   }
 }
@@ -367,12 +419,13 @@ const slowLag = () => clamp((1 / (gfx.dispFps || 60) - 1 / 60) * 1.5, 0, 0.15), 
 function serve(pi, pow, tSwing) {
   const p = players[pi], second = game.faults > 0;
   const dt = tSwing - lag() - game.toss.t0;
-  const e = clamp((dt - TOSS.top) / 0.3, -1.5, 1.5) * (helped(pi) ? 0.35 : 1);   // 0 = 꼭대기, - 올라가는 중(일찍), + 떨어지는 중(늦게)
+  const e = clamp((dt - TOSS.top) / 0.3, -1.5, 1.5) * (helped(pi) || game.coop ? 0.35 : 1);   // 0 = 꼭대기, - 올라가는 중(일찍), + 떨어지는 중(늦게)
   if (second) pow = Math.min(pow, 0.75);              // 두 번째 서브는 안전하게
+  if (game.coop) pow = Math.min(pow, 0.55);           // 함께 랠리: 받기 좋게 (그리고 늘 들어가게)
   const right = pi === 0 ? 1 : -1, sign = -game.serveSide * right;   // 대각선 반대편 서비스 박스
   // 일찍 치면 길게, 늦으면 짧게(많이 늦으면 네트). 세게 칠수록 라인에 가까워져 폴트 위험
-  const depth = (second ? rand(3.2, 4.8) : rand(3.6, 5.8)) + Math.max(0, pow - 0.6) - e * 2.2;
-  const intoNet = e > 0.8 || (e > 0.4 && Math.random() < (e - 0.4) * 1.2);
+  const deep = (second ? rand(3.2, 4.8) : rand(3.6, 5.8)) + Math.max(0, pow - 0.6) - e * 2.2, depth = game.coop ? clamp(deep, 3.4, 5.8) : deep;
+  const intoNet = !game.coop && (e > 0.8 || (e > 0.4 && Math.random() < (e - 0.4) * 1.2));
   const fromZ = clamp(tossZ(clamp(dt, 0.15, TOSS.fall)), 1.4, 3.1);
   const from = { x: game.toss.x, y: game.toss.y, z: fromZ };
   let to = { x: sign * (rand(0.7, 3.5) + Math.max(0, Math.abs(e) - 0.5) * 1.6), y: pi === 0 ? C.net + depth : C.net - depth };
@@ -406,6 +459,7 @@ function scheduleCPU(s) {
   game.cpuSwing = null;
   const r = s.receiver;
   if (!isCPU(r) || s.out || !s.reachable) return;
+  if (game.coop) { game.cpuSwing = { player: r, at: s.hit.t + clamp(gauss() * 0.015, -0.03, 0.03), pow: rand(0.4, 0.62), spin: rand(0.3, 0.6) }; return; }   // 함께 랠리의 짝꿍: 안 놓치고 치기 좋게 받아 줌
   const lv = game.demo ? 2 : settings.cpuLevel;
   // 쉬움은 이기고 있으면 실수가 늘어서 아이를 기다려 줌
   const lead = (game.games[r] - game.games[1 - r]) * 2 + game.points[r] - game.points[1 - r];
@@ -555,19 +609,19 @@ function hitBall(pi, u, pow, spin, side, tc = T(), kept = false) {   // kept: �
   else if (pow < 0.25) kind = 'lob';
   const sp = kind === 'smash' ? 0.1 : spin;
   if (kind === 'smash') p.anim = 'smash';
-  const special = game.rally >= 8 && perfect && kind !== 'lob';
+  const special = !game.coop && game.rally >= 8 && perfect && kind !== 'lob';
   // 방향: 라켓이 화면 오른쪽이면 포핸드는 일찍(u<0) 치면 화면 왼쪽, 늦으면 오른쪽. 백핸드는 반대 (일찍 맞히면 오른쪽 대각선)
   const dirSign = racketX(pi) * (s.side === 'bh' && from.z <= 1.85 ? -1 : 1);
   //  조금만 어긋나게 쳐도 꽤 벌어지고('나이스' 안에서 2m까지) 많이 어긋나도 옆줄 안에 떨어짐: 상대가 끌려 나간 빈 쪽을 노릴 수 있게.
   //  반대쪽으로 휘두른 공과 너무 일찍 휘둘러 붙잡아 둔 공은 어긋난 만큼 흔들려서 옆으로 나가기도 함 (버튼만 마구 눌러서 구석을 찌르지는 못하게)
   const spread = kind === 'smash' ? 3.2 : kind === 'lob' ? 2.7 : 3.7;
-  let tx = (wrong ? u * 1.55 : kept ? u * 1.19 : Math.tanh(u / 0.35) * (helped(pi) ? 0.8 : 1)) * spread * dirSign;
+  let tx = (wrong ? u * 1.55 : kept ? u * 1.19 : Math.tanh(u / 0.35) * (helped(pi) ? 0.8 : 1)) * spread * dirSign * (game.coop ? 0.55 : 1);
   const depth = kind === 'lob' ? 0.88 : kind === 'smash' ? 0.6 : lerp(0.62, 0.88, pow);
   let ty = pi === 0 ? C.net + depth * C.net : C.net - depth * C.net;
-  let flight = kind === 'lob' ? 1.7 : kind === 'smash' ? 0.6 : lerp(1.3, 0.8, pow);
+  let flight = kind === 'lob' ? (game.coop ? 1.4 : 1.7) : kind === 'smash' ? (game.coop ? 0.85 : 0.6) : lerp(1.3, 0.8, pow);
   if (perfect && kind === 'drive') flight *= 0.9;
   // 랠리가 길수록 빨라짐: 잘 치는 둘이 끝없이 주고받지 않게. 아이 도움을 켠 사람이 있으면 덜 (안 놓치는 아이와 주고받는 어른만 힘들지 않게)
-  flight *= helped(0) || helped(1) ? Math.max(0.8, 1 - 0.012 * game.rally) : Math.max(0.62, 1 - 0.014 * game.rally);
+  flight *= game.coop ? COOP.pace(game.rally) : helped(0) || helped(1) ? Math.max(0.8, 1 - 0.012 * game.rally) : Math.max(0.62, 1 - 0.014 * game.rally);
   if (special) flight *= 0.78;
   if (sp < 0) flight *= 1 - 0.12 * sp;               // 슬라이스는 떠서 느리게 감
   flight = flightTo(1 - pi, flight);
@@ -578,7 +632,7 @@ function hitBall(pi, u, pow, spin, side, tc = T(), kept = false) {   // kept: �
     const flatHard = Math.max(0, pow - 0.7) / 0.3 * (1 - clamp(sp, 0, 1));
     const pNet = kind === 'drive' ? 0.18 * late + (wrong ? 0.2 : 0) + (sp < -0.2 && from.z < 0.45 ? 0.05 : 0) : 0;
     const pLong = 0.14 * early + 0.07 * flatHard, r = Math.random();
-    if (!helped(pi)) err = r < pNet ? 'net' : r < pNet + pLong ? 'long' : '';
+    if (!helped(pi) && !game.coop) err = r < pNet ? 'net' : r < pNet + pLong ? 'long' : '';
   }
   if (err === 'long') { const over = rand(0.3, 1.8); ty = pi === 0 ? C.len + over : -over; }
   if (err === 'net') {   // 네트 바로 너머를 낮게 노린 꼴 → 네트에 걸림
@@ -600,13 +654,15 @@ function hitBall(pi, u, pow, spin, side, tc = T(), kept = false) {   // kept: �
   if (text) { p.flash = text; p.flashT = t; }
   if (special) showMsg('필살 샷!', color);
   sfx.hit(kind === 'smash' || special ? 1 : pow, { spin: sp, perfect, wrong, kind });
-  if ([10, 15, 20, 30].includes(game.rally)) sfx.ooh();   // 랠리가 길어지면 관중이 "오~"
+  if (!game.coop && [10, 15, 20, 30].includes(game.rally)) sfx.ooh();   // 랠리가 길어지면 관중이 "오~"
   spawnSparks(from, special ? '#fb923c' : '#fde68a', special ? 24 : 10);
   rumblePlayer(pi, special || kind === 'smash' ? 0.9 : 0.5, 70);
   scheduleCPU(ns);
+  if (game.coop) coopHit();
 }
 
 function endPoint(winner, text, color, line = '') {
+  if (game.coop) { endBall(1 - winner, text, color); return; }
   game.state = 'pointEnd'; game.stateT = T(); game.cpuSwing = null; game.crowdT = T();
   game.longest = Math.max(game.longest, game.rally);
   game.log.push({ winner, text, rally: game.rally, kind: game.shot ? game.shot.kind : '' });
@@ -651,6 +707,7 @@ function scoreCall() {
 }
 
 function afterPoint() {
+  if (game.coop) { if (game.runs.length >= COOP.balls) { finishCoop(); return; } game.server = 1 - game.server; startServe(); return; }   // 서브는 공마다 번갈아
   if (game.gameWon >= 0) {
     if (!game.demo && game.games[game.gameWon] >= settings.gamesToWin) { finishMatch(game.gameWon); return; }
     if (game.demo && game.games[game.gameWon] >= 3) game.games = [0, 0];
@@ -682,16 +739,19 @@ function startMatch(again) {
   game.points = [0, 0]; game.games = [0, 0]; game.rally = 0; game.longest = 0; game.nice = [0, 0]; game.slip = [0, 0]; game.told = false;
   game.first = again === true ? 1 - (game.first || 0) : 0;   // 한 판 더: 첫 서브를 번갈아
   game.server = game.first; game.msg = null; game.winner = -1; selStartAt = 0;
+  setCoop(settings.gamesToWin === 0);
   hideOverlays('menu', 'result', 'pause', 'select');
   assignJoyCons();
   for (const p of players) { p.swingT = p.lastPowT = p.lastSpeedT = -9; p.flash = ''; p.tries = 0; }   // 지난 판의 힘·속도가 새 판 카드에 남지 않게
   startServe();
-  showMsg('경기 시작!', '#facc15');
+  if (game.coop) { const best = coopBest(helped(0) || helped(1)); showMsg('함께 랠리!', '#facc15', best ? `최고 기록 ${best}번에 도전!` : `공 ${COOP.balls}개로 몇 번이나 주고받을까요?`); }
+  else showMsg('경기 시작!', '#facc15');
 }
+function setCoop(on) { game.coop = on; game.runs = []; game.prior = {}; game.aid = game.topped = false; game.yay = null; for (const p of players) p.speed = on ? COOP.speed : 4.4; }
 
 function toMenu() {
   setDemoPaused(false);
-  game.demo = true; game.paused = false; game.winner = -1; selStartAt = 0;
+  game.demo = true; game.paused = false; game.winner = -1; selStartAt = 0; setCoop(false);
   hideOverlays('pause', 'result', 'select');
   $('menu').classList.remove('hidden');
   game.points = [0, 0]; game.games = [0, 0]; game.msg = null;
@@ -1052,7 +1112,7 @@ JC.on('change', () => renderSlots());
 // 메뉴 UI
 // ============================================================
 function inputLabel(pi) {
-  if (isCPU(pi)) return `실력 ${['쉬움', '보통', '어려움'][settings.cpuLevel]}`;
+  if (isCPU(pi)) return game.coop ? '함께 치는 짝꿍' : `실력 ${['쉬움', '보통', '어려움'][settings.cpuLevel]}`;
   const { hold, pad } = PADS.grip(pi), j = hold === 'joy' && JC.list.find(j => j.ok && j.player === pi);
   if (j) return j.name;
   if (pad) return pad.name;
@@ -1093,7 +1153,11 @@ function syncMenu() {
   document.querySelectorAll('#lvRow button').forEach(b => b.classList.toggle('on', +b.dataset.lv === settings.cpuLevel));
   document.querySelectorAll('#gwRow button').forEach(b => b.classList.toggle('on', +b.dataset.gw === settings.gamesToWin));
   document.querySelectorAll('#qRow button').forEach(b => b.classList.toggle('on', b.dataset.q === settings.quality));
-  $('lvRow').style.opacity = settings.mode === 'cpu' ? 1 : 0.45;
+  const rally = settings.gamesToWin === 0, best = coopBest(settings.help[0] || (settings.mode === '2p' && settings.help[1]));
+  $('lvRow').style.opacity = settings.mode === 'cpu' && !rally ? 1 : 0.45;
+  const says = rally ? ['둘이 함께', '친구와 힘을 합쳐서', '혼자 연습', 'CPU가 받아 줘요'] : ['함께 대결', '친구와 나란히, 2인 대전', '혼자 연습', '나만의 페이스로, vs CPU'];
+  document.querySelectorAll('#modeRow button > strong, #modeRow button > span').forEach((e, i) => { e.textContent = says[i]; });
+  $('gwHint').textContent = rally ? `공 ${COOP.balls}개로 몇 번이나 주고받는지 함께 세요.${best ? ` 최고 ${best}번!` : ''}` : '선택한 게임 수를 먼저 이기면 승리해요.';
   $('sens').value = settings.sensitivity; $('sensV').textContent = (+settings.sensitivity).toFixed(2) + '×';
   $('lat').value = settings.latencyMs; $('latV').textContent = settings.latencyMs + 'ms';
   $('guide').checked = !!settings.guide;
@@ -1225,6 +1289,7 @@ function autoStep(fps) {
 // HUD (점수판·문구) — 2D·3D 공용, 가상 1920x1080 좌표
 // ============================================================
 function pointText() {
+  if (game.coop) return { mid: `${game.rally}번`, big: true };
   const [a, b] = game.points, NN = ['0', '15', '30', '40'];
   if (a >= 3 && b >= 3) return a === b ? { mid: '듀스' } : { mid: `어드밴티지 ${whoOf(a > b ? 0 : 1)}` };
   return { l: NN[Math.min(a, 3)], r: NN[Math.min(b, 3)] };
@@ -1252,7 +1317,7 @@ function drawScoreboard(g) {
     g.font = `800 34px ${FONT}`; g.textAlign = left ? 'left' : 'right'; g.fillStyle = '#173e30';
     g.fillText(nameOf(pi), tx, Y + 39);
     g.font = `700 23px ${FONT}`; g.fillStyle = '#5f7163';
-    g.fillText(`${slotLabel(pi)}  ·  ${game.games[pi]} 게임${helped(pi) ? '  ·  아이 도움' : ''}`, tx, Y + 79, 282);
+    g.fillText(`${slotLabel(pi)}  ·  ${game.coop ? `나이스 ${game.nice[pi]}` : `${game.games[pi]} 게임`}${helped(pi) ? '  ·  아이 도움' : ''}`, tx, Y + 79, 282);
     if (game.server === pi) {
       const bx = left ? X + 312 : X + W - 312;
       g.fillStyle = '#d2df62'; circ(g, bx, Y + 40, 9);
@@ -1260,11 +1325,11 @@ function drawScoreboard(g) {
     }
   }
   const pt = pointText();
-  const rl = game.state === 'rally' && game.rally >= 3;
-  g.textAlign = 'center'; g.fillStyle = !rl ? '#7e8b77' : game.rally >= 8 ? '#c8602f' : '#2f6b50'; g.font = `800 ${rl ? 26 : 17}px ${FONT}`;
-  g.fillText(rl ? `랠리 ${game.rally}` : 'NOLJA MONSTER RALLY', VW / 2, Y + 26);
+  const rl = !game.coop && game.state === 'rally' && game.rally >= 3, no = Math.min(COOP.balls, game.runs.length + (game.state === 'pointEnd' ? 0 : 1));
+  g.textAlign = 'center'; g.fillStyle = game.coop ? '#2f6b50' : !rl ? '#7e8b77' : game.rally >= 8 ? '#c8602f' : '#2f6b50'; g.font = `800 ${rl || game.coop ? 26 : 17}px ${FONT}`;
+  g.fillText(game.coop ? `공 ${no} / ${COOP.balls}  ·  모두 ${coopSum()}번` : rl ? `랠리 ${game.rally}` : 'NOLJA MONSTER RALLY', VW / 2, Y + 26, 304);
   g.fillStyle = '#173e30';
-  if (pt.mid) { g.font = `900 34px ${FONT}`; g.fillText(pt.mid, VW / 2, Y + 71, 300); }
+  if (pt.mid) { g.font = `900 ${pt.big ? 54 : 34}px ${FONT}`; if (pt.big && game.state === 'rally' && game.rally >= 10) g.fillStyle = '#c8602f'; g.fillText(pt.mid, VW / 2, Y + 71, 300); }
   else { g.font = `900 56px ${FONT}`; g.fillText(`${pt.l}   ${pt.r}`, VW / 2, Y + 73); }
 }
 function drawCards(g) {
@@ -1322,6 +1387,8 @@ function drawHUD(g) {
       pill(g, (top ? '지금! ' : '공이 제일 높을 때 ') + swingWord(game.server) + '요', VW / 2, hy, top ? '#c8f56b' : '#fff9e8', 1);
     } else pill(g, `${whoOf(game.server)} ${game.faults ? '두 번째 서브' : '서브'} · ${swingWord(game.server)}서 토스`, VW / 2, hy, '#fff9e8', 0.9 + 0.1 * Math.sin(t * 4));
   }
+  const y = game.yay, ya = y ? t - y.t : 9;   // 함께 랠리의 응원: 공을 안 가리게 점수판 바로 아래
+  if (ya < 1.6) { g.font = `900 40px ${FONT}`; pill(g, y.text, VW / 2, 160 - 10 * Math.max(0, 1 - ya / 0.18), y.color, ya > 1.2 ? (1.6 - ya) / 0.4 : 1); }   // 건너편 사람의 이름표 위까지만
   drawMsg(g);
   drawToast(g);
 }
@@ -1486,7 +1553,7 @@ function drawPlayer2D(g, p) {
   const front = p.i === 1 || game.state === 'select' || game.state === 'matchEnd';   // 카메라를 바라봄
   const hand = racketX(p.i);              // 화면에서 라켓 손 방향
   const moving = isMoving(p);
-  const won = game.state === 'matchEnd' && p.i === game.winner;
+  const won = cheers(p.i);
   const bob = won ? Math.abs(Math.sin(t * 6.5)) * 0.3 : moving ? Math.abs(Math.sin(t * 13)) * 0.06 : 0;
   const foot = proj(p.x, p.y, 0), s = foot.s * ch.h;
   const sh = proj(p.x, p.y, (0.9 + bob) * ch.h), top = proj(p.x, p.y, (1.78 + bob) * ch.h), bottom = proj(p.x, p.y, bob * ch.h);
@@ -1949,7 +2016,7 @@ function syncPlayer3D(p, t) {
   const pl = G3.players[p.i]; if (!pl) return;
   const ch = pl.ch, st = game.state, SH = NC.shoulders();
   const faceCam = p.i === 1 || st === 'select' || st === 'matchEnd';   // 이쪽을 보고 섬
-  const won = st === 'matchEnd' && p.i === game.winner, lost = st === 'matchEnd' && p.i !== game.winner;
+  const won = cheers(p.i), lost = st === 'matchEnd' && !won;
   const ready = st === 'select' && sel[p.i].ready;
   const moving = isMoving(p), ph = t * 13;
   let lift = moving ? Math.abs(Math.sin(ph)) * 0.05 : 0;
@@ -2225,5 +2292,5 @@ requestAnimationFrame(frame);
 // 테스트용 훅
 window.__ST = { game, players, settings, T, update, render: renderFrame, startMatch, toMenu, openSelect, renderSelect, selMove, selReady, selSet, toggleHelp, renderPauseKeys, sel, pause, resume, resultWait, pauseWait,
   doSwing, emitSwing, startServe, isCPU, ballPos, planShot, spinLabel, handSide, scoreCall, TOSS, C, gfx, G3, Q, applyQuality, parts, CHARS, autoStep, joycon: JC, setDemoPaused,
-  setClock: f => { realNow = f; }, armPose, liveJoy, lag, makeShot };
+  setClock: f => { realNow = f; }, armPose, liveJoy, lag, makeShot, COOP, coopBest, coopSum, countKo };
 })();

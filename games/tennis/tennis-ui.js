@@ -45,7 +45,7 @@
     document.querySelectorAll('#modeRow button, #lvRow button, #gwRow button, #qRow button').forEach(button => {
       button.setAttribute('aria-pressed', String(button.classList.contains('on')));
     });
-    const isCPU = game.settings.mode === 'cpu';
+    const isCPU = game.settings.mode === 'cpu' && game.settings.gamesToWin > 0;   // 함께 랠리의 CPU는 짝꿍이라 난이도가 없음
     document.querySelectorAll('#lvRow button').forEach(button => { button.disabled = !isCPU; });
     $('lvRow').setAttribute('aria-disabled', String(!isCPU));
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));

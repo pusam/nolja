@@ -1099,7 +1099,7 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
     [2, () => { if (!vis('menu')) return '-'; ST.openSelect(); return '메뉴 → 고르기'; }],
     [1, () => { if (!vis('pause') && !vis('result') && !vis('select')) return '-'; ST.toMenu(); return '→ 메뉴'; }],
     [1, () => { ST.selSet(fr() < 0.5 ? 0 : 1, Math.floor(fr() * charCount)); return '캐릭터 누름'; }],
-    [1, () => { if (!vis('menu')) return '-'; Object.assign(S, pick([{ mode: '2p' }, { mode: 'cpu' }, { gamesToWin: 1 }, { gamesToWin: 3 }, { cpuLevel: Math.floor(fr() * 3) }, { sideCheck: fr() < 0.5 }, { lefty: [fr() < 0.5, fr() < 0.5] }, { help: [fr() < 0.5, fr() < 0.5] }, { latencyMs: Math.floor(fr() * 200) }])); return '설정'; }],
+    [6, () => { if (!vis('menu')) return '-'; Object.assign(S, pick([{ mode: '2p' }, { mode: 'cpu' }, { gamesToWin: 1 }, { gamesToWin: 3 }, { gamesToWin: 0 }, { gamesToWin: 0 }, { cpuLevel: Math.floor(fr() * 3) }, { sideCheck: fr() < 0.5 }, { lefty: [fr() < 0.5, fr() < 0.5] }, { help: [fr() < 0.5, fr() < 0.5] }, { latencyMs: Math.floor(fr() * 200) }])); return '설정'; }],
     [2, () => { if (!playing()) return '-'; const i = fr() < 0.5 ? 0 : 1; G.points[i] = Math.min(3, G.points[i] + 1); return '점수 올림'; }],
   ], total = acts.reduce((a, b) => a + b[0], 0);
   let errN = errors.length, nanN = draw.nan, sndN = audioLog.bad.length, readyT = 0, simT = 0;
@@ -1115,12 +1115,12 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
     if (+m + s + r + p > 1 || (st === 'select') !== s || (G.demo && !m) || (!G.demo && m) || G.paused !== p) pr.push(`화면 겹침 ${st} ${ov}`);
     if (!G.demo && !G.paused && age > ({ pointEnd: 2.2, fault: 2.2, rally: 120 }[st] || Infinity)) pr.push(`${st} ${age.toFixed(1)}초째`);
     if (st === 'select' && ST.sel[0].ready && ST.sel[1].ready) { readyT += dt; if (readyT > 8) pr.push('둘 다 준비인데 시작 안 함'); } else readyT = 0;
-    const k = (G.demo ? '시범 ' : '') + (r ? '결과' : st); seen[k] = (seen[k] || 0) + 1;
+    const k = (G.demo ? '시범 ' : G.coop ? '함께 ' : '') + (r ? '결과' : st); if (G.coop && (G.demo || st === 'fault' || G.runs.length > 3)) pr.push(`함께 랠리에서 ${st} · 공 ${G.runs.length}개째`); seen[k] = (seen[k] || 0) + 1;
     if (pr.length) bad.push(`${i}번째: ${pr.join(' · ')} ← ${log.slice(-5).join(' > ')}`);
   }
   pads = []; JC.list.length = 0; Object.assign(S, keep); ST.toMenu(); step(0.2, { render: false });
   assert(!bad.length, `막 누르기 1500번 (게임 시간 ${(simT / 60).toFixed(0)}분): 예외·NaN·소리·화면 겹침·멈춤 없음${bad.length ? ` — ${bad.length}번: ${bad.slice(0, 2).join(' / ')}` : ''}`);
-  assert(['select', 'serve', 'rally', 'pointEnd', 'fault', '결과', '시범 rally'].every(k => seen[k] > 0) && sceneFinite().bad === 0, `막 누르기가 모든 화면을 거침 (${Object.entries(seen).map(([k, v]) => `${k} ${v}`).join(' · ')})`);
+  assert(['select', 'serve', 'rally', 'pointEnd', 'fault', '결과', '시범 rally', '함께 serve', '함께 rally', '함께 결과'].every(k => seen[k] > 0) && sceneFinite().bad === 0, `막 누르기가 모든 화면을 거침 (${Object.entries(seen).map(([k, v]) => `${k} ${v}`).join(' · ')})`);
 }
 
 // 21) 오늘 둘의 대결 (shared/store.js): 둘이 붙은 판만 세고, 새벽 5시에 새로 셈
@@ -1217,6 +1217,66 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
   J.list.length = 0; J.list.push(...had); J.single = single; S.lefty = [false, false]; S.mode = 'cpu'; ST.startMatch(); step(0.1); const cpu = ball(1, -1.7).side, cs = G3.players[1].root.scale.x; S.mode = '2p';
   assert(cpu === 'fh' && cs > 0, '컴퓨터는 예전처럼 오른손으로');
   Object.assign(S, keep); ST.toMenu(); step(0.2, { render: false });
+}
+
+// 20) 함께 랠리: 이기고 지는 것 없이 공 세 개로 오래 주고받기. 박자만 맞으면 끊기지 않고, 점점 빨라지고, 공마다 센 것을 더해 기록으로
+{
+  const S = ST.settings, N = sandbox.Nolja, keep = JSON.parse(JSON.stringify(S)), get = N.store.get, set = N.store.set, mem = {};
+  N.store.get = (k, d) => (k in mem ? JSON.parse(mem[k]) : d); N.store.set = (k, v) => { mem[k] = JSON.stringify(v); };
+  const tick = () => { now += 1 / 60; ST.update(); }, flush = () => { for (let i = 0; i < 40; i++) tick(); };
+  // off(친 횟수): 몇 번째 공을 얼마나 어긋나게 칠지 (판정 창의 몇 배. null이면 안 침)
+  function ball(off, { serveOff = 0, pow = () => 0.55, max = 60 * 400, spy } = {}) {
+    let i = 0; while (G.state === 'serve' && i++ < 900) { if (!ST.isCPU(G.server) && ST.T() - G.stateT > 0.6) { if (G.serveStage === 'ready') ST.emitSwing(G.server, 0.5, now); else if (ST.T() >= G.toss.t0 + ST.TOSS.top + lat() + serveOff) ST.emitSwing(G.server, 0.9, now); } tick(); }
+    let seen = null; while (G.state === 'rally' && i++ < max) { const s = G.shot; if (s !== seen) { seen = s; if (spy) spy(s); } if (!s.resolved && !ST.isCPU(s.receiver) && !s.hitAsk) { const o = off(G.rally); if (o !== null && ST.T() >= s.hit.t + lat() + o * s.W) { s.hitAsk = true; ST.emitSwing(s.receiver, pow(G.rally), now); } } tick(); }
+    return G.runs[G.runs.length - 1];
+  }
+  const next = () => { let i = 0; while (G.state === 'pointEnd' && i++ < 200) tick(); return G.state; };
+  S.mode = '2p'; S.gamesToWin = 0; S.help = [false, false]; S.voice = true; spoken.length = 0; ST.startMatch();
+  assert(G.coop && G.msg.text === '함께 랠리!' && /공 3개/.test(G.msg.sub) && G.server === 0, `함께 랠리로 시작 (${G.msg.text} ${G.msg.sub})`);
+  // 많이 어긋나도 판정 창 안이면 이어짐: 네트·아웃·못 따라가는 공이 없음
+  const shots = [], wob = [0.84, -0.95, 0.6, -0.6, 0, 0.8, -0.9]; const n1 = ball(k => (k < 44 ? wob[k % 7] : null), { pow: k => [0.1, 0.55, 0.95][k % 3], spy: s => shots.push({ k: s.kind, out: s.out, net: s.netT != null, ok: s.reachable, t: s.hit.t - s.t0, W: s.W, far: Math.hypot(s.stand.x - ST.players[s.receiver].x, s.stand.y - ST.players[s.receiver].y) }) });
+  assert(n1 === 44 && shots.length === 45 && shots.every(s => !s.out && !s.net && s.ok), `박자가 많이 흔들려도 창 안이면 마흔네 번 이어짐 (네트 ${shots.filter(s => s.net).length} · 아웃 ${shots.filter(s => s.out).length} · 못 따라감 ${shots.filter(s => !s.ok).length})`);
+  assert(shots.every(s => s.far < 7.5 * Math.max(0.2, s.t)), `공까지 늘 뛰어갈 수 있음 (가장 먼 공 ${Math.max(...shots.map(s => s.far)).toFixed(1)}m)`);
+  const mean = (a, b) => shots.slice(a, b).reduce((q, s) => q + s.t, 0) / (b - a);
+  assert(mean(1, 10) > mean(35, 44) * 1.35 && mean(1, 10) > 1.1, `처음엔 느긋하고 갈수록 빨라짐 (한 번에 ${mean(1, 10).toFixed(2)}초 → ${mean(35, 44).toFixed(2)}초)`);
+  assert(spoken.includes('열 번!') && spoken.includes('마흔 번!') && spoken.includes('마흔네 번'), `열 번마다 심판이 세고, 끝나면 몇 번인지 (${spoken.join(' · ')})`);
+  assert(G.msg.text === '44번!' && /늦음 · 공 2개 남았어요/.test(G.msg.sub), `공이 끝나면 몇 번이었나와 남은 공 (${G.msg.text} ${G.msg.sub})`);
+  // 서브는 공마다 번갈아, 일찍 쳐도 늦게 쳐도 들어감
+  assert(next() === 'serve' && G.server === 1 && G.faults === 0, '다음 공은 다른 사람이 서브');
+  draw.log = []; ST.render(); const hud = draw.log.map(l => l.text); draw.log = null;
+  assert(hud.includes('공 2 / 3  ·  모두 44번') && hud.includes('0번') && hud.some(t => /^P1  ·  나이스 \d+$/.test(t)) && !hud.some(t => /게임/.test(t)), `점수판에 몇 번째 공·모두 몇 번 (${hud.filter(t => /번|나이스/.test(t)).join(' / ')})`);
+  const n2 = ball(k => (k < 3 ? 0 : null), { serveOff: 0.5 });
+  assert(n2 === 3 && next() === 'serve' && G.server === 0, `늦은 서브도 폴트 없이 들어감 (${n2}번 이어짐)`);
+  const n3 = ball(k => (k < 5 ? 0 : k === 5 ? -2.2 : null), { serveOff: -0.3 }); next();
+  assert(n3 === 5 && G.state === 'matchEnd' && ST.coopSum() === 52, `세 번째 공이 끝나면 더해서 결과 (${G.runs.join('+')} = ${ST.coopSum()})`);
+  assert(/둘이서 52번! 🏆/.test(el('resTitle').textContent) && /새 기록/.test(el('resBody').innerHTML) && /44 · 3 · 5번/.test(el('resBody').innerHTML) && /가장 길게 44번/.test(el('resBody').innerHTML) && !/대결/.test(el('resBody').innerHTML), `결과 글 (${el('resTitle').textContent} ${el('resBody').innerHTML.replace(/<[^>]+>/g, ' ')})`);
+  step(1); const jump = [0, 1].map(i => { let hi = 0; for (let k = 0; k < 60; k++) { step(1 / 60); hi = Math.max(hi, G3.players[i].root.position.y); } return hi; });
+  assert(jump.every(h => h > 0.2) && G3.players[0].root.position.x < -0.5 && G3.players[1].root.position.x > 0.5, `결과에서 둘이 나란히 기뻐함 (폴짝 ${jump.map(h => h.toFixed(2)).join(' · ')}m)`);
+  assert(ST.coopBest(false) === 52 && ST.coopBest(true) === 0, '기록이 남음 (아이 도움 기록은 따로)');
+  // 한 번 더: 지난 기록에 도전 → 넘는 순간 알림. 아이 도움을 쓰면 따로 셈
+  ST.startMatch(true); assert(/최고 기록 52번에 도전/.test(G.msg.sub) && G.server === 1 && G.runs.length === 0, `다시 하면 지난 기록에 도전 (${G.msg.sub}) · 첫 서브는 번갈아`);
+  spoken.length = 0; let tops = 0, was = null; ball(k => (k < 60 ? 0 : null), { spy: () => { if (G.yay && G.yay !== was) { was = G.yay; if (G.yay.text === '새 기록!') tops = tops || G.rally; } } });
+  assert(tops >= 53 && tops <= 54 && spoken.filter(t => t === '새 기록!').length === 1, `기록을 넘는 순간 한 번만 알림 (${tops}번째)`);
+  next(); S.help = [true, false]; ball(k => (k < 2 ? 0 : null)); next(); ball(() => null); next();
+  assert(G.state === 'matchEnd' && G.aid && ST.coopBest(true) === 62 && ST.coopBest(false) === 60 && /아이 도움/.test(el('resBody').innerHTML), `도중에 아이 도움을 켜면 그때부터는 도움 기록으로 (${ST.coopBest(true)} · ${ST.coopBest(false)})`);
+  // 도중에 그만둬도 넘은 기록은 남음 · 한 번도 못 이으면 달래 줌
+  S.help = [false, false]; ST.startMatch(); ball(k => (k < 65 ? 0 : null)); ST.pause(); ST.toMenu(); assert(ST.coopBest(false) === 65, `공 하나 치고 그만둬도 새 기록이 남음 (${ST.coopBest(false)})`);
+  ST.startMatch(); for (let k = 0; k < 3; k++) { ball(() => null); next(); } assert(/괜찮아요/.test(el('resTitle').textContent) && /최고 기록 65번/.test(el('resBody').innerHTML) && !/새 기록/.test(el('resBody').innerHTML), `한 번도 못 이으면 (${el('resTitle').textContent})`);
+  // 만점: 공 하나로 백 번이면 그 공은 끝
+  S.help = [false, false]; ST.startMatch(); const full = ball(() => 0);
+  assert(full === 100 && G.msg.text === '100번!' && /만점/.test(G.msg.sub) && next() === 'serve', `백 번이면 만점, 다음 공으로 (${G.msg.text} ${G.msg.sub})`);
+  // 혼자: CPU가 안 놓치고 받아 줌
+  S.mode = 'cpu'; S.cpuLevel = 0; ST.startMatch(); const solo = [ball(() => 0)]; next(); solo.push(ball(() => 0)); next(); solo.push(ball(k => (k > 30 ? null : 0)));
+  assert(solo[0] === 100 && solo[1] === 100 && solo[2] >= 31 && solo[2] <= 32, `혼자면 CPU 짝꿍이 끝까지 받아 줌 (${solo.join(' · ')})`);
+  next(); assert(/^모두 \d+번!/.test(el('resTitle').textContent) && ST.coopBest(false) === solo.reduce((a, b) => a + b, 0), `혼자 기록도 따로 (${el('resTitle').textContent})`);
+  // 두 번 이어서 일찍 놓치면 아이 도움이 있다고
+  S.mode = '2p'; ST.startMatch(); ST.gfx.toast = null; for (let k = 0; k < 2; k++) { ball(q => (q % 2 === (k ? 0 : 1) ? null : 0)); next(); } const told = ST.gfx.toast && ST.gfx.toast.text; ball(() => null); next();
+  assert(/P1이 어려워하면/.test(told || ''), `한 사람이 두 번 일찍 놓치면 아이 도움을 알려 줌 (${told})`);
+  // 끝나면 보통 경기로: 규칙이 남지 않음
+  S.gamesToWin = 1; ST.toMenu(); assert(!G.coop && ST.players.every(p => p.speed === 4.4), '메뉴로 가면 시범 경기는 보통 규칙');
+  ST.startMatch(); assert(!G.coop && G.msg.text === '경기 시작!', '다음 경기는 보통 경기'); assert(ST.countKo(20) === '스무' && ST.countKo(7) === '일곱' && ST.countKo(123) === '백스물세', '세는 말 (스무 · 일곱 · 백스물세)');
+  el('gwHint'); S.gamesToWin = 0; ST.toMenu(); assert(/함께 세요\. 최고 100번!/.test(el('gwHint').textContent), `메뉴에도 최고 기록 (${el('gwHint').textContent})`);
+  N.store.get = get; N.store.set = set; Object.assign(S, keep); ST.toMenu(); flush();
 }
 
 // 16) 조이콘 자리 (가짜 WebHID): 하나가 끊겨도 남은 조이콘 자리는 그대로 · 못 열면 오류를 알려주고 목록에서 빠짐

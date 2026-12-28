@@ -3,3 +3,9 @@
 #gl, #hud { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; }
 #hud { pointer-events: none; }
 .court-preview #courtStage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+/* 무엇을 할까요: 1·2·3게임과 함께 랠리 (글이 길어서 넓게) */
+.lobby #gwRow { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.8fr); }
+.lobby #gwRow button { padding-left: 3px; padding-right: 3px; }
+.lobby #gwRow .together { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.far .lobby #gwRow .together { font-size: 21px; }
+.sub .coop-best { color: #c8602f; }
