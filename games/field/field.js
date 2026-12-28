@@ -63,6 +63,7 @@ function open() {   // 다음 종목 소개
   HUD.start({ id, title: INFO[id].name, no: solo() ? '한 종목 승부' : day.last ? `마지막 종목${day.worth() > 1 ? ' · 2점!' : ''}` : `${day.i + 1}번째 종목`, sides: [0, 1].map(p => ({ name: TEAM[p], tag: tagOf(p) })), score: shown }); HUD.show(true); renderCard(); sfx('whistle', true); taps[0] = taps[1] = 0;
 }
 function setOk(p) { if (game.step !== 'intro' || clock - game.at < 0.45 || !human(p) || ok[p]) return; ok[p] = true; sfx('ready'); rumble(p, 0.25, 70); if (ok[0] && ok[1]) game.goAt = clock + 0.6; renderCard(); }
+const readyOrPause = p => { if (game.step === 'intro' && !ok[p]) setOk(p); else pause(); };   // Start · + · −: 소개 카드에서는 준비, 이미 준비했으면 일시정지
 function begin() { Object.assign(game, { step: 'go', at: clock, goAt: 0 }); HUD.card(null); keysT = -9; }
 function won() {   // 이긴 쪽 알림
   const w = G.over.win; Object.assign(game, { step: 'won', at: clock }); shown = day.score.slice(); drawBoard(); HUD.big(`${callOf(w)} 승리!`, solo() ? '' : `+${day.worth()}점`, 'win s' + w, 2.7, clock); if (human(w)) { sfx('fanfare'); sfx('cheer', 2.6); rumble(w, 0.5, 260); } else { sfx('groan'); sfx('applause', 0.5); } for (const p of [0, 1]) HUD.keys(p, null);
@@ -141,21 +142,28 @@ function readInputs(dt) {
   for (const gp of PADS.frame()) {
     const p = gp.player, on = gp.buttons.map(b => b.pressed), prev = padPrev[gp.index] || [], [ax, ay] = gp.axes, rise = i => on[i] && !prev[i], ago = i => (gp.buttons[i] && gp.buttons[i].ago) || 0; padPrev[gp.index] = on; if (COUCH && COUCH.pad(gp)) continue;
     if (selectOpen()) { const st = padSel[gp.index] || {}, dir = { l: on[14] || ax < -0.6, r: on[15] || ax > 0.6 }; if (dir.l && !st.l) selMove(p, -1); if (dir.r && !st.r) selMove(p, 1); padSel[gp.index] = dir; if (rise(0) || rise(9) || rise(5) || rise(7)) selReady(p, true); if (rise(1)) selBack(p); if (rise(2) || rise(3)) toggleHelp(p); continue; }
-    if (rise(9) && playing() && !game.paused) { if (game.step === 'intro') setOk(p); else pause(); continue; } if ((rise(0) || rise(9)) && (menuOpen() || resultOpen() || game.paused)) { onConfirm(); continue; } if (!playing() || game.paused) continue;
+    if (rise(9) && playing() && !game.paused) { readyOrPause(p); continue; } if ((rise(0) || rise(9)) && (menuOpen() || resultOpen() || game.paused)) { onConfirm(); continue; } if (!playing() || game.paused) continue;
     const h = hands[p], x = on[14] ? -1 : on[15] ? 1 : Math.abs(ax) > 0.15 ? ax : 0, y = on[12] ? 1 : on[13] ? -1 : Math.abs(ay) > 0.15 ? -ay : 0, odd = gp.known === false; if (Math.abs(x) > Math.abs(h.x)) h.x = x; if (Math.abs(y) > Math.abs(h.y)) h.y = y; if (x || y) { h.tx = x * 1.1; h.ty = y * 1.1; } if (on.some((b, i) => b && i < (odd ? 12 : 8))) h.go = true;
     const d = ax < -0.6 || on[14] ? 'left' : ax > 0.6 || on[15] ? 'right' : ay < -0.6 || on[12] ? 'up' : Math.abs(ax) < 0.4 && Math.abs(ay) < 0.4 ? '' : padDir[gp.index]; if (d !== padDir[gp.index]) { padDir[gp.index] = d; if (d && G && (G.id === 'dash' || G.id === 'relay') && live()) press(p, d, now - Math.max(ago(12), ago(14), ago(15))); }
     for (let i = 0; i < (odd ? 12 : 8); i++) if (rise(i)) { const race = G && (G.id === 'dash' || G.id === 'relay'); press(p, race && odd ? (i % 2 ? 'right' : 'left') : race && (i === 4 || i === 6) ? 'left' : race && (i === 5 || i === 7) ? 'right' : 'go', now - ago(i)); }   // 자리를 모르는 패드는 번호가 짝수면 왼발, 홀수면 오른발 (뛰기는 스틱 위로)
   }
 }
 function hold(dt) {   // 누르고 있거나 기울이고 있는 것
-  if (G.id !== 'spoon') return; for (const p of [0, 1]) { if (!human(p)) continue; const jc = joyOf(p), u = jc ? M.tilt(jc) : null, h = hands[p]; let go = h.go; if (jc) go = go || !!((jc.hold || 0) & ~(B.PLUS | B.MINUS)); G.input(p, 'tilt', u ? [clamp(u[0], -1.5, 1.5), clamp(u[1], -1.5, 1.5)] : [h.tx, h.ty]); G.input(p, 'hurry', go); }
+  if (G.id !== 'spoon') return; for (const p of [0, 1]) { if (!human(p)) continue; const jc = spoonOf(p), u = jc ? M.tilt(jc) : null, h = hands[p], go = h.go || joys(p).some(j => (j.hold || 0) & ~(B.PLUS | B.MINUS | B.SL | B.SR)); G.input(p, 'tilt', u ? [clamp(u[0], -1.5, 1.5), clamp(u[1], -1.5, 1.5)] : [h.tx, h.ty]); G.input(p, 'hurry', go); }
 }
 
 // ---------- 조이콘 (몸짓은 moves.js가 알아들음) ----------
 const B = JC.BTN, swung = [null, null], LV = { x: 0, y: 0, z: 0 };   // swung: 팔을 뒤로 뺀 때와 세기
-const joyOf = p => JC.list.filter(j => j.ok && j.q && j.player === p && !JC.laid(j, PADS.usedAt(p))).sort((a, b) => (b.fd ? b.fd.last : 0) - (a.fd ? a.fd.last : 0))[0] || null;
+const joys = p => JC.list.filter(j => j.ok && j.q && j.player === p && !JC.laid(j, PADS.usedAt(p))), held = l => { const h = l.filter(j => JC.inHand(j)); return h.length ? h : l; };   // held: 한 사람이 둘을 쓰면 손에 든 것만 (옆에 내려놓은 것 말고)
+const joyOf = p => held(joys(p)).sort((a, b) => (b.fd ? b.fd.last : 0) - (a.fd ? a.fd.last : 0))[0] || null, bowl = [null, null];
+function spoonOf(p) {   // 한 사람이 둘을 쓰면 더 움직이고 더 평평한 쪽이 숟가락 (늘어뜨린 손이나 소파에 놓인 것 말고). 겨루는 동안엔 훨씬 더해야 바뀜
+  let best = null, top = 0; for (const j of held(joys(p))) { const s = Math.max(0.02, j.stir || 0) * (1.15 - Math.abs(JC.tipWorld(j, LV).z)) * (j === bowl[p] && G.ph !== 'ready' ? 2.2 : 1); if (s > top) { top = s; best = j; } } return (bowl[p] = best);
+}
 function pollJoys(dt) {
   pollJoySelect(); const id = G && !game.demo && G.id, on = playing() && !game.paused && game.step === 'go';
+  for (const jc of JC.list) {   // R · ZR(L · ZL)은 'buttons'로 안 오니까 여기서. 당기기 · 던지기 · 까딱은 꽉 쥐다가 눌리기 쉬워서 안 받음
+    const grip = (jc.tap || 0) & (B.SHOULDER | B.TRIGGER); jc.tap = 0; JC.inHand(jc); jc.stir = (jc.stir || 0) + ((jc.w ? Math.min(1, Math.hypot(jc.w.x, jc.w.y, jc.w.z)) : 0) - (jc.stir || 0)) * (1 - Math.exp(-dt / 0.8)); if (grip && jc.ok && playing() && !game.paused && (game.step === 'intro' || on && (id === 'dash' || id === 'relay'))) press(jc.player, 'go', realNow());
+  }
   for (const jc of JC.list) { if (!jc.ok || !jc.q) continue; const p = jc.player, mine = on && human(p) && !G.over; jc.soft = mine && id === 'gourd' ? (settings.help[p] ? 0.55 : 0.72) : 1; M.look(jc, mine ? (id === 'dash' || id === 'relay' ? 'step' : id === 'tug' || id === 'rope' ? 'flick' : null) : null, settings.help[p]); if (!jc.swinging) M.face(jc, dt); if (mine && id === 'gourd' && jc.stick) { const { x } = JC.stickAxes(jc); if (Math.abs(x) > Math.max(0.35, Math.abs(hands[p].x))) hands[p].x = x; } if (id === 'spoon' && !game.demo) M.level(jc, !on || G.ph === 'ready' || game.thaw > 0 ? dt : dt * 0.009); }   // 겨루는 동안에도 아주 천천히 다시 맞춤 (손목이 편한 쪽으로 돌아가니까)
   for (const p of [0, 1]) { const s = swung[p]; if (s && realNow() - s.at > 0.5) { swung[p] = null; if (live() && G.id === 'gourd') throwBag(p, 0.4 + 0.5 * s.pow, s.t); } }   // 뒤로 뺀 줄 알았는데 이어지는 동작이 없으면 그게 던진 것 (아래로 던지는 아이)
 }
@@ -168,7 +176,7 @@ JC.on('swing', (p, pow, t, jc) => {   // 박 터뜨리기: 팔을 뒤로 뺀 건
 });
 JC.on('buttons', (p, m, jc) => {
   if (selectOpen()) { if (m & B.MINUS || (jc && JC.faceOf(jc, m).back)) selBack(p); else if (JC.isPrev(m)) selMove(p, -1); else if (JC.isNext(m)) selMove(p, 1); else selReady(p, true); return; }
-  if (playing() && !game.paused) { if (m & (B.PLUS | B.MINUS)) { if (game.step === 'intro') setOk(p); else pause(); return; } press(p, 'go', realNow()); return; } onConfirm();
+  if (playing() && !game.paused) { if (m & (B.PLUS | B.MINUS)) { readyOrPause(p); return; } press(p, 'go', realNow()); return; } onConfirm();
 });
 JC.on('change', () => renderSlots());
 function assignJoyCons() { JC.single = !two(); JC.sensitivity = settings.sensitivity; JC.assign(); }
@@ -238,8 +246,8 @@ function onConfirm() {
 function rows(p, id) {
   const { kind, btn } = PADS.grip(p), I = INFO[id], race = id === 'dash' || id === 'relay';
   if (kind === 'joy') return race ? [['조이콘', '팔 흔들어 달리기'], ['아무 버튼', I.go]] : id === 'tug' ? [['조이콘', '박자에 맞춰 몸 쪽으로 당기기']] : id === 'gourd' ? [['조이콘', '공을 던지듯 휘두르기']] : id === 'rope' ? [['조이콘', '위로 까딱 (정말 뛰어도 돼요)']] : [['조이콘', '평평하게 들기'], ['아무 버튼', I.go]];
-  const any = kind === 'key' ? (p || !two() ? '↑' : 'W') : '아무 버튼'; if (race) { const lr = kind === 'key' ? (two() ? (p ? '← · →' : 'A · D') : '← · →') : kind ? `${btn(4)} · ${btn(5)}` : 'L · R'; return [[lr, '번갈아 누르기'], [kind === 'key' ? any : kind ? btn(0) : '스틱 위로', I.go]]; }
-  if (id === 'gourd') return [[any, I.go]]; if (id === 'spoon') return [[kind === 'key' ? (two() && !p ? 'W A S D' : '← ↑ ↓ →') : '스틱', '기울이기'], [kind === 'key' ? (two() && !p ? 'Space' : '/') : any, I.go]]; return [[any, I.go]];
+  const side = kind === 'side', any = kind === 'key' ? (p || !two() ? '↑' : 'W') : '아무 버튼'; if (race) { const lr = kind === 'key' ? (two() ? (p ? '← · →' : 'A · D') : '← · →') : side ? 'SL · SR' : kind ? `${btn(4)} · ${btn(5)}` : 'L · R'; return [[lr, '번갈아 누르기'], [kind === 'key' ? any : side ? '오른쪽 버튼' : kind ? btn(0) : '스틱 위로', I.go]]; }
+  if (id === 'gourd') return [[any, I.go]]; if (id === 'spoon') return [[kind === 'key' ? (two() && !p ? 'W A S D' : '← ↑ ↓ →') : '스틱', '기울이기'], [kind === 'key' ? (two() && !p ? 'Space' : '/') : !PADS.tv ? any : side ? 'SR' : kind ? btn(5) : 'R', I.go]]; return [[any, I.go]];   // TV는 A·B를 길게 누르면 앱이 닫힐 수 있어서, 누르고 있을 것은 R로
 }
 function renderCard() {
   if (!playing() || game.step !== 'intro') return; const id = day.id, I = INFO[id]; HUD.card({ no: day.i + 1, of: day.list.length, title: I.name, rule: I.rule, worth: solo() ? 0 : day.worth(), note: [0, 1].some(p => human(p) && PADS.grip(p).kind === 'joy') ? (id === 'spoon' ? '시작할 때 쥔 자세가 ‘평평한’ 자세예요. 편하게 들고 기다려요.' : id === 'gourd' ? '스트랩을 꼭 끼고, 옆 사람과 떨어져서 던져요.' : '뛰지 않아도 돼요. 손목만 까딱해도 알아들어요.') : '',

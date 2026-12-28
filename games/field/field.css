@@ -377,6 +377,7 @@ input[type=range], input[type=checkbox] { accent-color: #1f74d1; }
   .field-sel .selbottom { gap: 14px; }
   .kid-row i { padding: 3px 5px 4px; font-size: 12px; }
 }
+@media (max-width: 1140px) { .field-toolbar kbd { display: none; } }   /* 4:3 창에서 점수판에 안 닿게 */
 @media (max-width: 1100px) and (orientation: portrait) {   /* 세로 화면: 점수판이 너비를 다 쓰니 단추는 그 아래에 */
   .game-toolbar.field-toolbar { top: calc(18vw + 6px); flex-direction: row; }
 }

@@ -48,11 +48,11 @@
   // ============================================================
   // 장애물 달리기: 80m · 허들 넷
   // ============================================================
-  const DASH = { len: 80, hurdles: [17, 32, 47, 62], v: 8.3, jump: 0.58, high: 0.9, need: 0.34, limit: 45 };
+  const DASH = { len: 80, hurdles: [17, 32, 47, 62], v: 8.3, jump: 0.58, high: 0.9, need: 0.34, lift: 0.55, limit: 45 };
   class Dash extends Play {
     constructor(o) { super(o); this.r = [0, 1].map(() => Object.assign(feet(), { x: 0, v: 0, air: 0, h: 0, trip: 0, next: 0, done: 0, hits: 0, clean: 0, down: DASH.hurdles.map(() => false), fast: false })); this.first = -1; }
     input(p, k, v, late = 0) {
-      const r = this.r[p]; if (r.done || this.ph === 'over') return; if (k === 'step') { if (this.ph === 'ready') { if (this.wait < 0.3) r.early = true; return; } if (stamp(r, v, this.help[p])) { if (!r.fast && this.t - late < 0.32 && r.steps === 1) { r.fast = true; r.v += 2.2; this.say('rocket', { p }); } this.say('foot', { p, foot: r.foot, air: r.air > 0 }); } }
+      const r = this.r[p]; if (r.done || this.ph === 'over') return; if (k === 'step') { if (this.ph === 'ready') return; if (stamp(r, v, this.help[p])) { if (!r.fast && this.t - late < 0.32 && r.steps === 1) { r.fast = true; r.v += 2.2; this.say('rocket', { p }); } this.say('foot', { p, foot: r.foot, air: r.air > 0 }); } }
       else if (k === 'jump' && this.ph === 'play' && r.air <= 0 && r.trip <= 0) { r.air = Math.max(0.02, DASH.jump - late * 0.5); this.say('hop', { p }); }
     }
     warm(dt) { for (const r of this.r) rest(r, dt); }
@@ -66,6 +66,7 @@
         if (r.done) { r.v = Math.max(0, r.v - 7 * dt); r.x += r.v * dt; continue; } const top = DASH.v * pace(r) * (r.trip > 0 ? 0.45 : 1); if (r.air <= 0) r.v += (top - r.v) * (1 - Math.exp(-dt * (top > r.v ? 1.9 : 3.2))); r.x += r.v * dt;
         const h = DASH.hurdles[r.next]; if (h !== undefined) {
           if (this.help[p] && this.ph === 'play' && r.air <= 0 && r.trip <= 0 && h - r.x < r.v * DASH.jump * 0.5 && h > r.x) this.input(p, 'jump');
+          if (this.help[p]) { const d = Math.min(Math.abs(r.x - h), Math.abs(r.x - (DASH.hurdles[r.next - 1] || -9))) / 1.1; r.h = Math.max(r.air > 0 ? r.h : 0, DASH.lift * (1 - d * d)); }   // 스스로 너무 일찍 · 늦게 뛰었어도 허들 위에서는 발이 들림
           if (r.x >= h && was < h) { const i = r.next++; if (r.h > DASH.need) { const s = 1 - r.air / DASH.jump, neat = Math.abs(s - 0.5) < 0.14; r.clean += neat ? 1 : 0; if (neat) r.v += 0.5; this.say('clear', { p, i, neat }); } else { r.v *= 0.35; r.eff *= 0.4; r.trip = this.help[p] ? 0.3 : 0.5; r.hits++; r.down[i] = true; this.say('trip', { p, i }); } }
         }
         if (r.x >= DASH.len) { r.done = this.t - (r.x - DASH.len) / Math.max(1, r.v); this.say('finish', { p, time: r.done }); }
@@ -165,7 +166,7 @@
   // ============================================================
   const SPOON = { len: 46, walk: 2.4, run: 4.6, pull: 7.2, drag: 1.7, bowl: 3.1, pick: 1.7, limit: 60 };
   class Spoon extends Play {
-    constructor(o) { super(o); this.s = [0, 1].map(() => ({ x: 0, v: 0, b: [0, 0], w: [0, 0], u: [0, 0], n: [0, 0], hurry: false, pick: 0, drops: 0, done: 0, risk: false, ph: 0, saves: 0 })); this.first = -1; }
+    constructor(o) { super(o); this.s = [0, 1].map(() => ({ x: 0, v: 0, b: [0, 0], w: [0, 0], u: [0, 0], n: [0, 0], hurry: false, pick: 0, bend: SPOON.pick, drops: 0, done: 0, risk: false, ph: 0, saves: 0 })); this.first = -1; }
     input(p, k, v) { const s = this.s[p]; if (k === 'tilt') { s.u[0] = clamp(v[0], -1.6, 1.6); s.u[1] = clamp(v[1], -1.6, 1.6); } else if (k === 'hurry') s.hurry = !!v; }
     cpu(p, dt) {   // 늦게 보고 바로잡음. 공이 가운데 있을 때만 서두름
       const s = this.s[p], b = this.bot[p]; if (!b.see) Object.assign(b, { see: [], e: [0, 0] }); b.see.push([s.b[0], s.b[1], s.w[0], s.w[1]]); const n = Math.round(this.pick([0.26, 0.2, 0.14], p) / dt), o = b.see.length > n ? b.see.shift() : b.see[0], r = Math.hypot(o[0], o[1]); for (const i of [0, 1]) b.e[i] += (this.gauss() * this.pick([5, 3.6, 2.4], p) - b.e[i]) * dt * 5;
@@ -178,7 +179,7 @@
         const top = s.hurry ? SPOON.run : SPOON.walk; s.v += clamp(top - s.v, -7 * dt, 4.2 * dt); s.x += s.v * dt; s.ph += s.v * dt * 2.5; const rough = 0.05 + 0.078 * Math.pow(Math.max(0, s.v - 1), 2), help = this.help[p]; for (const i of [0, 1]) s.n[i] += (this.gauss() * 3.4 - s.n[i]) * dt * 3.2;
         const jolt = [Math.sin(s.ph) * rough * 1.1 + s.n[0] * rough * 1.5, Math.sin(s.ph * 2) * rough * 0.7 + s.n[1] * rough * 1.1 - (s.v - was) / dt * 0.045]; for (const i of [0, 1]) { s.w[i] += (SPOON.pull * (s.u[i] + jolt[i] * (help ? 0.55 : 1)) - SPOON.drag * s.w[i] - SPOON.bowl * (help ? 1.7 : 1) * s.b[i]) * dt; s.b[i] += s.w[i] * dt; }
         const r = Math.hypot(s.b[0], s.b[1]); if (r > 0.82) s.risk = true; else if (s.risk && r < 0.45) { s.risk = false; s.saves++; this.say('save', { p }); }
-        if (r > 1) { s.risk = false; s.drops++; s.pick = help ? 1 : SPOON.pick; this.say('drop', { p, dir: [s.b[0] / r, s.b[1] / r] }); }
+        if (r > 1) { s.risk = false; s.drops++; s.pick = s.bend = help ? 1 : SPOON.pick; this.say('drop', { p, dir: [s.b[0] / r, s.b[1] / r] }); }
         if (s.x >= SPOON.len) { s.done = this.t - (s.x - SPOON.len) / Math.max(1, s.v); this.say('finish', { p, time: s.done, drops: s.drops }); }
       }
       if (this.ph !== 'play') return; const [a, b] = this.s; if (this.first < 0 && (a.done || b.done)) { this.first = a.done && b.done ? (a.done <= b.done ? 0 : 1) : a.done ? 0 : 1; this.firstAt = this.t; }

@@ -97,7 +97,7 @@
   const playing = pads.busy = () => !game.game.demo && $('select').classList.contains('hidden');   // 경기 중엔 합쳐진 조이콘 나누기를 바꾸지 않음
   if (pads.tv && !joycon.supported) {   // TV 브라우저: 조이콘 연결 버튼 대신 TV에 패드를 붙이는 법
     $('btnConnect').classList.add('hidden'); $('controllerTitle').textContent = '패드만 있으면 TV에서 바로';
-    $('controllerDetails').querySelector('.small').textContent = pads.tvHelp('달리기는 L과 R을 번갈아 누르고, 나머지 종목은 아무 버튼이나 때를 맞춰 누르면 돼요. 숟가락 달리기는 스틱으로 기울여요.');
+    $('controllerDetails').querySelector('.small').textContent = pads.tvHelp('달리기는 L과 R을 번갈아 누르고, 나머지 종목은 아무 버튼이나 때를 맞춰 누르면 돼요. 숟가락 달리기는 스틱으로 기울이고, 서두를 땐 R을 누르고 있어요.');
   }
   const showWarning = () => { if (!$('hidWarn').classList.contains('hidden')) $('controllerDetails').open = true; };
   new MutationObserver(showWarning).observe($('hidWarn'), { attributes: true, childList: true, characterData: true, subtree: true });
