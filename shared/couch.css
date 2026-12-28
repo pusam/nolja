@@ -43,7 +43,7 @@ html.far[data-wait]::after { font-size: 44px; }
   .lobby .court-preview { height: auto; min-height: 220px; flex: 1 1 auto; }
   .pause-panel, .result-panel { zoom: 1.22; }
   .result-panel { max-height: calc((100vh - 32px) / 1.22); }
-  .guide-dialog { zoom: 1.2; max-height: calc((100vh - 40px) / 1.2); }
+  .guide-dialog, .name-dialog { zoom: 1.2; max-height: calc((100vh - 40px) / 1.2); }
   .selection-subtitle { font-size: 17px; }
   .selection-hint .hint { font-size: 15px; }
   .roster { max-height: 344px; }
@@ -72,10 +72,10 @@ html.far[data-wait]::after { font-size: 44px; }
   html:not(.far) .lobby .start-area { padding-top: 10px; }
 }
 @media (min-width: 2500px) and (min-height: 1300px) {   /* 4K TV를 배율 없이 쓸 때 */
-  .home, .lobby > .club-header, .lobby > .lobby-main, .pause-panel, .result-panel, .guide-dialog { zoom: 1.75; }
+  .home, .lobby > .club-header, .lobby > .lobby-main, .pause-panel, .result-panel, .guide-dialog, .name-dialog { zoom: 1.75; }
   .lobby .match-setup { max-height: calc((100vh - 382px) / 1.75); }
   .result-panel { max-height: calc((100vh - 32px) / 1.75); }
-  .guide-dialog { max-height: calc((100vh - 40px) / 1.75); }
+  .guide-dialog, .name-dialog { max-height: calc((100vh - 40px) / 1.75); }
   .selection-top, .selbottom { zoom: 1.5; }
   .couch-toast { font-size: 40px; }
 }

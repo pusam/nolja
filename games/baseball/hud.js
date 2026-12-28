@@ -36,7 +36,7 @@
   function resize() { if (!root || !root.style || !root.style.setProperty) return; const w = root.clientWidth || window.innerWidth || 1920, h = root.clientHeight || window.innerHeight || 1080; root.style.setProperty('--u', Math.max(0.2, Math.min(w / 1920, h / 1080)).toFixed(4) + 'px'); }
 
   const lamps = (list, n) => list.forEach((el, i) => cls(el, 'on', i < n));
-  function person(el, side, G) { const h = G.sides[side].human, c = G.duo ? (h >= 0 ? h : 2) : side; text(el, h >= 0 ? 'P' + (h + 1) : 'CPU'); if (el && el._s !== c) { el._s = c; el.className = 'who s' + c; } }   // 색: 팀 색. 둘이 한 팀이면 사람마다 (컴퓨터는 회색)
+  function person(el, side, G) { const h = G.sides[side].human, c = G.duo ? (h >= 0 ? h : 2) : side; text(el, h >= 0 ? window.Nolja.who(h) : 'CPU'); if (el && el._s !== c) { el._s = c; el.className = 'who s' + c; } }   // 색: 팀 색. 둘이 한 팀이면 사람마다 (컴퓨터는 회색)
   function update(t, G) {
     if (!O || !root) return;
     for (const k of ['call', 'big', 'pitch', 'time']) if (off[k] && t > off[k]) { off[k] = 0; cls(E[k], 'on', false); }

@@ -83,9 +83,9 @@
     const roster = $('roster'), current = game.sel.cards.find(card => card.cpu < 0 && !card.ready);
     roster.querySelectorAll('.tile').forEach(tile => {
       const k = Number(tile.dataset.k), selected = !!current && current.ch === k;
-      const players = game.sel.cards.filter(card => card.ch === k).map(card => card.cpu >= 0 ? 'CPU' : `P${card.slot + 1}`);
+      const players = game.sel.cards.filter(card => card.ch === k).map(card => card.cpu >= 0 ? 'CPU' : window.Nolja.who(card.slot));
       tile.setAttribute('aria-pressed', String(selected));
-      tile.setAttribute('aria-label', `${game.CHARS[k].name}${players.length ? ', ' + players.join('·') + ' 선택됨' : ''}. ${selected ? '한 번 더 누르면 준비' : current ? `P${current.slot + 1} 캐릭터로 선택` : '모두 준비 완료'}`);
+      tile.setAttribute('aria-label', `${game.CHARS[k].name}${players.length ? ', ' + players.join('·') + ' 선택됨' : ''}. ${selected ? '한 번 더 누르면 준비' : current ? `${window.Nolja.who(current.slot)} 캐릭터로 선택` : '모두 준비 완료'}`);
     });
     // Selection updates run before this observer, including the next player's turn.
     if (current && !$('select').classList.contains('hidden') && document.activeElement?.matches('#roster .tile')) {

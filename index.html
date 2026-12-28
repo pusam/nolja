@@ -28,12 +28,13 @@
 <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
   <symbol id="i-cup" viewBox="0 0 100 100"><path d="M24 20H9c-1 22 8 32 23 34M76 20h15c1 22-8 32-23 34" fill="none" stroke="#e6ac26" stroke-width="8" stroke-linecap="round"/><path d="M45 60h10l5 22H40Z" fill="#e0a21c"/><path d="M29 80h42l5 13H24Z" fill="#94703d"/><path d="M22 9h56c1 34-6 56-28 58C28 65 21 43 22 9Z" fill="#ffcb3d"/><path d="M31 21c0 17 3 28 9 35" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="6" stroke-linecap="round"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M9.500 6.500v-2h5v2M8 12h8m-6.500 3.500h5M5.500 6.500h13a2.500 2.500 0 0 1 2.500 2.500v8a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 17V9a2.500 2.500 0 0 1 2.500-2.500Z"/></symbol>
   <symbol id="i-controller" viewBox="0 0 24 24"><path d="m8 7-2.1.6a3 3 0 0 0-2.1 2.3L2.5 17a2.2 2.2 0 0 0 3.7 2l3-3h5.6l3 3a2.2 2.2 0 0 0 3.7-2l-1.3-7.1a3 3 0 0 0-2.1-2.3L16 7Z"/><path d="M6 11h4m-2-2v4m7-2h.01m3 2h.01"/></symbol>
 </svg>
 <div class="home">
   <header class="site-header">
     <a class="brand nolja-brand" href="index.html" aria-label="놀자 홈"><span class="brand-symbol"><svg aria-hidden="true"><use href="#i-controller"/></svg></span><span class="brand-word">nolja<span class="brand-dot">.</span></span><span class="brand-tag">PLAY<br>TOGETHER</span></a>
-    <nav class="header-nav" aria-label="홈 메뉴"><span class="club-status"><i></i> 우리 집 게임 클럽</span><a class="book-link cup-link" href="games/cup/index.html"><svg class="stk" aria-hidden="true"><use href="#i-cup"/></svg><span>놀자컵</span> <b></b></a><a class="book-link" href="games/stickers/index.html">스티커북</a><button type="button" class="far-toggle" data-far title="거실 TV처럼 멀리서 볼 때">큰 글자</button><a class="how-link" href="#how-to-play">플레이 방법 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></nav>
+    <nav class="header-nav" aria-label="홈 메뉴"><button type="button" id="btnNames" class="club-status" title="P1, P2 대신 부를 이름을 붙여요"><svg aria-hidden="true"><use href="#i-tag"/></svg><span>우리 집 게임 클럽</span> <b>이름표</b></button><a class="book-link cup-link" href="games/cup/index.html"><svg class="stk" aria-hidden="true"><use href="#i-cup"/></svg><span>놀자컵</span> <b></b></a><a class="book-link" href="games/stickers/index.html">스티커북</a><button type="button" class="far-toggle" data-far title="거실 TV처럼 멀리서 볼 때">큰 글자</button><a class="how-link" href="#how-to-play">플레이 방법 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></nav>
   </header>
   <main>
     <section id="games" aria-labelledby="page-title">
@@ -127,6 +128,7 @@
 <script src="shared/couch.js?v=20261229c"></script>
 <script src="shared/stickers.js?v=20261229c"></script>
 <script src="shared/cup.js?v=20261229c"></script>
+<script src="shared/names.js?v=20261229c"></script>
 <script src="shared/characters.js?v=20261229c"></script>
 <script>
 (() => {
@@ -149,20 +151,20 @@
   const announceChoice = () => { hint.textContent = tiles[choice].dataset.name + ' 선택됨'; };
   tiles.forEach((tile, i) => tile.addEventListener('focus', () => { choice = i; announceChoice(); }));
   window.addEventListener('keydown', e => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || names.on()) return;   // 이름을 적는 중
     if (e.code === 'KeyF' && !e.repeat) window.Nolja.screen.full();   // 여기서 한 번 켜 두면 게임을 옮겨 다녀도 이어짐 (shared/screen.js)
     if (e.key !== 'Enter' || e.target.closest('a, button')) return;
     e.preventDefault(); location.href = tiles[choice].href;
   });
   // 소파에서 조이콘·게임패드·방향키(TV 리모컨)로 고르기 (예전에 허락한 조이콘은 저절로 붙음)
-  const { joycon, couch, pads, store, versus, stickers, cup, screen: view } = window.Nolja, padHint = document.getElementById('padHint');
+  const { joycon, couch, pads, store, versus, stickers, cup, who, names, screen: view } = window.Nolja, padHint = document.getElementById('padHint');
   const showPadHint = () => { padHint.hidden = !joycon.list.some(j => j.ok) && !pads.live().length; };
   document.getElementById('fullHint').hidden = !!pads.tv;   // TV에는 F 키가 없음
   const note = document.querySelector('.intro-note'); if (pads.tv) note.innerHTML = `TV에 연결한 ${pads.wakeText}.<br>스틱이나 리모컨 방향키로 게임을 골라요.`;
   // 오늘 둘이 붙은 판이 있으면 그 자리에 몇 대 몇인지 (뒤로 가기로 되살아난 홈도 새로 읽음)
   const invite = note.innerHTML, showToday = () => {
     const rows = tiles.map(tile => [tile.dataset.name.replace(/^(몬스터|별밤|동물) | 드리프트$/g, ''), versus.wins(tile.href.split('/').slice(-2)[0])]).filter(([, w]) => w[0] + w[1]), sum = i => rows.reduce((n, [, w]) => n + w[i], 0);
-    note.innerHTML = !rows.length ? invite : `오늘 둘의 대결 <b>P1 ${sum(0)} : ${sum(1)} P2</b><br>${rows.length > 1 ? rows.map(([name, w]) => `${name} ${w.join(' : ')}`).join(' · ') : `${rows[0][0]} 다음은 어떤 게임으로 붙어 볼까요?`}`;
+    note.innerHTML = !rows.length ? invite : `오늘 둘의 대결 <b>${who(0)} ${sum(0)} : ${sum(1)} ${who(1)}</b><br>${rows.length > 1 ? rows.map(([name, w]) => `${name} ${w.join(' : ')}`).join(' · ') : `${rows[0][0]} 다음은 어떤 게임으로 붙어 볼까요?`}`;
   };
   // 스티커북: 모은 수와 마지막에 받은 그림. 아직 안 본 새 스티커가 있으면 빨간 점
   const book = document.querySelector('.book-link:not(.cup-link)'), showBook = () => {
@@ -174,12 +176,15 @@
     const c = cup.read(), going = !!c && c.list.length > 0 && !cup.over(c), p = cup.points(c).join(' : '); arena.querySelector('b').textContent = going ? p : ''; arena.setAttribute('aria-label', `놀자컵. 둘이서 여섯 게임을 겨루는 대회${going ? `, 지금 ${p}` : ''}`);
   };
   // 오늘의 도전: 그 게임 카드에 쪽지. 해냈으면 도장
-  const names = tiles.map(tile => tile.getAttribute('aria-label')), showGoal = () => {
-    const g = stickers.today(), at = tiles.findIndex(tile => tile.href.split('/').slice(-2)[0] === g.game.folder), old = document.querySelector('.today-tag'); if (old) old.remove(); tiles.forEach((tile, i) => { tile.setAttribute('aria-label', names[i]); tile.classList.toggle('goal', i === at); }); if (at < 0) return;
+  const titles = tiles.map(tile => tile.getAttribute('aria-label')), showGoal = () => {
+    const g = stickers.today(), at = tiles.findIndex(tile => tile.href.split('/').slice(-2)[0] === g.game.folder), old = document.querySelector('.today-tag'); if (old) old.remove(); tiles.forEach((tile, i) => { tile.setAttribute('aria-label', titles[i]); tile.classList.toggle('goal', i === at); }); if (at < 0) return;
     const tag = document.createElement('span'); tag.className = `today-tag${g.done ? ' done' : ''}`; tag.setAttribute('aria-hidden', 'true'); tag.innerHTML = `${g.done ? stickers.stamp() : stickers.svg(g.id)}<span><small>${g.done ? '오늘의 도전 성공!' : `오늘의 도전${g.have ? ` ${g.have} / ${g.need}` : ''}`}</small>${g.text.replace(/ \((.+)\)$/, '<i>$1</i>')}</span>`;
-    tiles[at].appendChild(tag); tiles[at].setAttribute('aria-label', `${names[at]}. 오늘의 도전${g.done ? '을 해냈어요' : ''}, ${g.text}`);
+    tiles[at].appendChild(tag); tiles[at].setAttribute('aria-label', `${titles[at]}. 오늘의 도전${g.done ? '을 해냈어요' : ''}, ${g.text}`);
   };
-  for (const show of [showToday, showBook, showCup, showGoal]) { show(); window.addEventListener('pageshow', show); }
+  // 가족 이름표: 이름을 붙이면 '우리 집 게임 클럽'이 '아빠와 지우의 게임 클럽'으로
+  const club = document.getElementById('btnNames'), showClub = () => { who.reload(); const t = names.title(); club.querySelector('span').textContent = t; club.setAttribute('aria-label', `${t}. 가족 이름표 붙이기`); };
+  club.onclick = () => names.open(() => { showClub(); showToday(); });
+  for (const show of [showClub, showToday, showBook, showCup, showGoal]) { show(); window.addEventListener('pageshow', show); }
   // PC를 TV에 연결해 쓰는 집: 컨트롤러가 처음 잡히면 '큰 글자'가 있다고 딱 한 번 알려 줌 (TV 브라우저에선 저절로 켜져 있음)
   const tipFar = () => {
     if (view.on() || store.get('farTip', false) || !document.querySelector('.far-toggle').offsetWidth || !(pads.live().length || joycon.list.some(j => j.ok))) return;
@@ -190,7 +195,7 @@
   //  '10초 점검'은 화면에 보일 때만: 게임을 고르다 아래로 눌렀다고 맨 아래까지 훌쩍 내려가지 않게
   const check = document.querySelector('.check-link'), look = () => { const r = view.rect(check); check.classList.toggle('seen', r.top > 0 && r.bottom < window.innerHeight); };
   for (const type of ['scroll', 'resize']) window.addEventListener(type, look, { passive: true }); look();
-  couch.attach({ pads: true, skip: '.brand, .how-link, .check-link:not(.seen)', layers: [{ el: document.querySelector('.home'), on: () => true, first: '[data-first]', auto: true }] });
+  couch.attach({ pads: true, skip: '.brand, .how-link, .check-link:not(.seen)', layers: [names.layer, { el: document.querySelector('.home'), on: () => true, first: '[data-first]', auto: true }] });
   joycon.start();
   window.Nolja.ready = true;   // 끝까지 돌았음 = 단추가 눌림 (shared/load.js)
 })();

@@ -2,7 +2,7 @@
  * 놀자컵 — 둘이서 여섯 게임을 짧게 한 판씩 이어서 겨루는 대회 (대회 화면은 games/cup/)
  *  - 이기면 1점, 비기면 둘 다 1점, 마지막 종목은 2점. 여섯 종목을 마치면 점수가 높은 사람이 우승 (같으면 공동 우승)
  *  - 종목은 그 게임을 #cup을 달고 엶 → 메뉴를 건너뛰고 바로 캐릭터 고르기로. 짧은 규칙은 이 판에만 쓰고 저장하지 않음 (평소 설정은 그대로)
- *  - 진행 상황은 이 기기에: store 'cup' { won: { 게임: 0 P1 · 1 P2 · -1 비김 }, list: [치른 차례], at, six } · 'cups' [P1 우승, P2 우승, 공동 우승]
+ *  - 진행 상황은 이 기기에: store 'cup' { won: { 게임: 0 P1 · 1 P2 · -1 비김 }, list: [치른 차례], at, six } · 'cups' [P1 우승, P2 우승, 공동 우승] · 'cupsBy' { 이름표: 우승 }
  *
  *  대회 화면:  EVENTS · read() · start() · drop() · points(c) · champ(c) · order(c) · href(게임)
  *  게임:       const TOUR = N.cup && N.cup.enter('tennis', settings, k => KEYS[k]);   놀자컵으로 들어온 판이 아니면 null
@@ -40,10 +40,11 @@
   function record(key, winner) {   // 한 종목이 끝남. 마지막이었으면 우승 횟수도
     const c = read(); if (!c || c.list.includes(key)) return c;
     c.list.push(key); c.won[key] = known(winner) ? winner : -1; save(c);
-    if (over(c)) { const w = champ(c), n = cups(); n[w < 0 ? 2 : w]++; S.set('cups', n); }
+    if (over(c)) { const w = champ(c), n = cups(); n[w < 0 ? 2 : w]++; S.set('cups', n); if (named()) { const by = S.get('cupsBy', null) || {}, k = w < 0 ? together() : N.who(w); by[k] = (+by[k] || 0) + 1; S.set('cupsBy', by); } }
     return c;
   }
-  const cups = () => { const v = S.get('cups', null); return [0, 1, 2].map(i => Math.max(0, Math.floor(Array.isArray(v) ? v[i] : 0) || 0)); };
+  const named = () => N.who.named(0) && N.who.named(1), together = () => [N.who(0), N.who(1)].sort().join('|');   // 둘 다 이름표를 붙였으면 우승 횟수도 사람을 따라감
+  const cups = by => { const v = S.get('cups', null), q = S.get('cupsBy', null) || {}, l = by && named() ? [q[N.who(0)], q[N.who(1)], q[together()]] : [0, 1, 2].map(i => (Array.isArray(v) ? v[i] : 0)); return l.map(n => Math.max(0, Math.floor(n) || 0)); };
 
   let here = '';   // 지금 이 페이지가 치르는 종목
   const $ = id => document.getElementById(id), show = (id, on) => { const e = $(id); if (e) e.classList.toggle('hidden', !on); };
@@ -73,7 +74,7 @@
     // 둘의 대결을 적을 때 (N.versus) 같이: 놀자컵으로 치르는 판이면 점수를 적고 결과 화면에 넣을 한 줄을 돌려줌
     line(key, winner) {
       if (here !== key) return ''; const [a, b] = points(record(key, winner));
-      return `<p class="versus cup">놀자컵 <span class="badge b1">P1</span> <b>${a} : ${b}</b> <span class="badge b2">P2</span></p>`;
+      return `<p class="versus cup">놀자컵 ${N.who.tag(0)} <b>${a} : ${b}</b> ${N.who.tag(1)}</p>`;
     },
   };
 })();

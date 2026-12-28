@@ -21,7 +21,7 @@
  * ============================================================ */
 (function () {
   'use strict';
-  const N = window.Nolja = window.Nolja || {};
+  const N = window.Nolja = window.Nolja || {}, who = p => (N.who ? N.who(p) : `P${p + 1}`);   // 가족 이름표 (shared/store.js)
   const nav = typeof navigator !== 'undefined' ? navigator : {};
   const S = N.store || { get: (k, d) => d, set() {} };
   const J = () => N.joycon || { list: [], supported: false, swapped: false, single: false };
@@ -238,7 +238,7 @@
     return [...new Set(out)].join(' ');
   };
   P.status = function (joyText, noneText) {
-    const j = J().list.length, pads = P.live(), names = pads.map(p => (J().single ? '' : `P${p.player + 1} `) + p.name).join(' · ');
+    const j = J().list.length, pads = P.live(), names = pads.map(p => (J().single ? '' : `${who(p.player)} `) + p.name).join(' · ');
     if (!pads.length) return j ? joyText : P.tv ? `TV에 연결한 ${P.wakeText}.` : noneText;
     return (j ? `조이콘 ${j}개 · ` : '') + `${names} 연결됨 · 메뉴는 스틱이나 방향키로 골라요.`;
   };
@@ -263,7 +263,7 @@
     return (grips[player] = { t, kind, hold, pad: p, btn: i => P.btn(p, i) });
   };
   // 일시정지 화면의 버튼 안내 한 줄: rows = [[버튼, 하는 일] …] (글이면 그대로, 없으면 빈 줄도 안 만듦)
-  P.keyLine = (player, rows) => (rows && rows.length ? `<p><b>P${player + 1}</b> ${typeof rows === 'string' ? rows : rows.map(([b, what]) => `<span><kbd>${b}</kbd> ${what}</span>`).join(' ')}</p>` : '');
+  P.keyLine = (player, rows) => (rows && rows.length ? `<p><b>${who(player)}</b> ${typeof rows === 'string' ? rows : rows.map(([b, what]) => `<span><kbd>${b}</kbd> ${what}</span>`).join(' ')}</p>` : '');
   P.okText = p => (p && p.joy ? '오른쪽 버튼' : P.btn(p, 0) + ' 버튼');   // 가로로 쥔 조이콘 하나면 글자 대신 자리로
   P.okWord = () => { const w = letters(0); return w ? w + '를' : '오른쪽 버튼을'; };   // … 누르면
   // 결과 화면의 '무엇을 누르면', 지금 쥔 것에 맞게 ('조이콘 버튼 / Enter' · 'A 버튼 / 리모컨 확인')

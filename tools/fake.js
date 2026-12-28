@@ -1,6 +1,6 @@
 // 시험에서 같이 쓰는 가짜 장치들: 시계 · 소리 · 그래픽 · 그림 종이 · 화면(document)과 저장소 · 게임패드. 네온 드리프트와 별밤 야구 시험이 씀
 //  page({ flag 그림 없이 돌리는 표시 이름, seed 난수, store 저장된 설정, audio, draw, many { 요소 id: { 찾는 말: 개수 함수 } }, lists { 찾는 말: 요소들 } })
-//    → { sb 가짜 window, el(id), mk(이름), errors, events, st 저장소, raf 다음 그림 차례를 기다리는 일, setPads(패드들), fire(일, 키, 더), load(스크립트들), gpu }
+//    → { sb 가짜 window, el(id), els 지금까지 찾은 것 모두, mk(이름), errors, events, st 저장소, raf 다음 그림 차례를 기다리는 일, setPads(패드들), fire(일, 키, 더), load(스크립트들), gpu }
 'use strict';
 const vm = require('vm'), noop = () => {}, CLOCK = { now: 1 };   // CLOCK.now 가짜 시계 (초)
 const rng = s => () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
@@ -57,12 +57,12 @@ function page({ flag, seed = 0x2468ace1, store = {}, audio = false, draw = false
     const cls = new Set(['pause', 'result', 'hidWarn', 'select'].includes(id) ? ['hidden'] : []), kids = {}, e = { id, style: { setProperty: noop }, dataset: {}, value: '', checked: false, textContent: '', innerHTML: '', tagName: 'DIV', hidden: false, addEventListener: noop, blur: noop, replaceWith: noop, prepend: noop, setAttribute: noop,
       get className() { return [...cls].join(' '); }, set className(v) { cls.clear(); for (const c of v.split(/\s+/)) if (c) cls.add(c); }, classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c), toggle: (c, f) => { const on = f === undefined ? !cls.has(c) : !!f; on ? cls.add(c) : cls.delete(c); return on; } },
       querySelector: s => kids[s] || (kids[s] = mk(s, many)), querySelectorAll: s => { const n = many[s] ? many[s](e) : 0; kids[s] = kids[s] || []; while (kids[s].length < n) { const k = mk(s, many); k.parentNode = mk('부모'); kids[s].push(k); } return kids[s].slice(0, n); } };
-    return e;
+    e.kids = kids; return e;
   };
   const el = id => els[id] || (els[id] = mk(id, many[id] || {})); let pads = [];
   const raf = [], sb = { [flag]: !draw, Math: M, ...(audio ? { AudioContext: FakeAudio } : {}), document: { getElementById: el, createElement: t => (t === 'canvas' ? paper() : mk('')), querySelectorAll: s => lists[s] || [], body: mk('body'), addEventListener: noop, documentElement: {}, fullscreenElement: null, hidden: false }, navigator: { getGamepads: () => pads }, performance: { now: () => CLOCK.now * 1000 }, requestAnimationFrame: f => { if (f.name !== 'frame') raf.push(f); }, localStorage: { getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); } }, innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 1, console: { log: noop, warn: noop, error: (...a) => errors.push(a.map(x => x && x.stack || String(x)).join(' ')) }, setTimeout: noop, setInterval: noop, clearTimeout: noop, clearInterval: noop, location: { protocol: 'https:' }, addEventListener: (n, f) => { (events[n] || (events[n] = [])).push(f); } };
   sb.window = sb; vm.createContext(sb);
-  const P = { sb, el, mk, errors, events, st, raf, gpu: null, setPads: p => { pads = p; }, fire: (type, code, more) => { for (const f of events[type] || []) f({ code, key: code, repeat: false, preventDefault: noop, target: null, ...more }); }, load(scripts) { for (const s of scripts) { s.runInContext(sb); if (draw && !P.gpu && sb.THREE) sb.THREE.WebGLRenderer = (P.gpu = fakeGPU(sb.THREE)).Renderer; } return P.gpu; } };
+  const P = { sb, el, els, mk, errors, events, st, raf, gpu: null, setPads: p => { pads = p; }, fire: (type, code, more) => { for (const f of events[type] || []) f({ code, key: code, repeat: false, preventDefault: noop, target: null, ...more }); }, load(scripts) { for (const s of scripts) { s.runInContext(sb); if (draw && !P.gpu && sb.THREE) sb.THREE.WebGLRenderer = (P.gpu = fakeGPU(sb.THREE)).Renderer; } return P.gpu; } };
   return P;
 }
 const pad = (index = 0, id = 'Xbox Wireless Controller (STANDARD GAMEPAD)') => { const p = { index, id, mapping: 'standard', connected: true, timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), set: (i, on) => { p.buttons[i].pressed = !!on; p.buttons[i].value = on ? 1 : 0; } }; return p; };

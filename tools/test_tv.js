@@ -122,6 +122,8 @@ console.log('\n[3] 진짜 리모컨은 그대로');
   E.uiBack(); E.wait(300); assert(E.paused === 1 && !E.left && E.level() === 4, '경기 중 뒤로 = 일시정지');
   E.uiBack(); E.wait(400); assert(!E.state.pause && !E.left, '일시정지에서 뒤로 = 계속하기 (빨리 두 번 눌러도 됨)');
   E.key('keydown', 'XF86Back', { keyCode: 10009 }); E.wait(300); assert(E.paused === 2, '돌아가기 키도 일시정지');
+  const W = TV(); W.wait(200); W.remote('ArrowDown'); const at = W.C.current(), n = at.clicks, field = { matches: s => s.includes('textarea'), clicks: 0, isConnected: true }, typed = ['Enter', 'ArrowLeft', 'ArrowDown'].map(k => W.key('keydown', k, { target: field })); W.wait(300); const kept = W.C.current() === at; W.click(field); W.wait(300);
+  assert(typed.every(e => !e.stopped) && field.clicks === 1 && kept && at.clicks === n && W.state.menu, '이름을 적는 칸에서는 확인 · 방향키 · 누르기가 다 그 칸의 것 (TV 글자판이 열리고, 골라 둔 단추는 안 눌림)'); assert(W.key('keydown', 'XF86Back', { keyCode: 10009, target: field }).stopped, '돌아가기는 거기서도 돌아가기');
   E.state.pause = false; E.wait(400); E.key('keydown', 'XF86Back', { keyCode: 10009 }); E.uiBack(); E.wait(400); assert(E.paused === 3 && E.state.pause && !E.left, '돌아가기 한 번이 키와 뒤로 가기로 둘 다 와도 한 번만 (멈췄다 바로 풀리지 않음)');
   E.state.pause = false; E.state.play = false; E.state.menu = true; E.wait(400);
   E.uiBack(); E.wait(400); assert(E.left === 1, '메뉴에서 뒤로 = 홈으로 나감');

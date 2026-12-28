@@ -23,12 +23,12 @@
   function panel(p) {
     return `<section class="nh p${p + 1}"><div class="nh-place"><b>1</b><span>등</span></div><div class="nh-lap"><em>바퀴</em> <b>1</b><i>/3</i></div><div class="nh-time"><b>0:00.0</b><i></i></div>
       <div class="nh-speed">${gauge}<b>0</b><i>km/h</i></div><div class="nh-nitro"><kbd></kbd><em>니트로</em><span><u></u></span><span><u></u></span><span><u></u></span></div><div class="nh-wheel">${wheelArt}</div>
-      <div class="nh-keys"></div><div class="nh-msg"><b></b><i></i></div><div class="nh-end"><b></b><i></i></div><div class="nh-tag">P${p + 1}</div></section>`;
+      <div class="nh-keys"></div><div class="nh-msg"><b></b><i></i></div><div class="nh-end"><b></b><i></i></div><div class="nh-tag">${window.Nolja.who(p)}</div></section>`;
   }
   function start(o) {
     root = document.getElementById('neonHud'); if (!root) return; G = o; last = slow = 0;
     const hum = o.cars.filter(c => c.human >= 0).sort((a, b) => a.human - b.human);
-    root.className = 'neon-hud' + (o.two ? ' two' : ''); root.innerHTML = hum.map(c => panel(c.human)).join('') + '<div class="nh-map"></div><div class="nh-big"><b></b><i></i></div><div class="nh-toast"></div>' + (o.two ? '<div class="nh-split"></div>' : '');
+    root.className = 'neon-hud' + (o.two ? ' two' : '') + (o.two && window.Nolja.who(1).length > 2 ? ' long' : ''); root.innerHTML = hum.map(c => panel(c.human)).join('') + '<div class="nh-map"></div><div class="nh-big"><b></b><i></i></div><div class="nh-toast"></div>' + (o.two ? '<div class="nh-split"></div>' : '');
     const q = (e, s) => (e.querySelector ? e.querySelector(s) : null), all = (e, s) => (e.querySelectorAll ? Array.from(e.querySelectorAll(s)) : []), list = all(root, '.nh');
     box = hum.map((c, k) => { const e = list[k]; if (!e) return null; return { c, e, place: q(e, '.nh-place'), placeN: q(e, '.nh-place b'), lap: q(e, '.nh-lap b'), lapN: q(e, '.nh-lap i'), time: q(e, '.nh-time b'), best: q(e, '.nh-time i'), fg: q(e, '.arc .fg'), speed: q(e, '.nh-speed b'), nitro: q(e, '.nh-nitro'), tanks: all(e, '.nh-nitro u'), nk: q(e, '.nh-nitro kbd'), keys: q(e, '.nh-keys'), wheel: q(e, '.nh-wheel svg'), msg: q(e, '.nh-msg'), msgB: q(e, '.nh-msg b'), msgI: q(e, '.nh-msg i'), end: q(e, '.nh-end'), endB: q(e, '.nh-end b'), endI: q(e, '.nh-end i'), until: 0, was: 0, full: -1, flip: 0, kmh: -1, arc: -1, turn: 999 }; }).filter(Boolean);
     centre = q(root, '.nh-big'); toastEl = q(root, '.nh-toast'); mapBox = q(root, '.nh-map'); if (mapBox) drawMap(o); resize();

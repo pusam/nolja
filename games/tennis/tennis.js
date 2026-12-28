@@ -139,8 +139,8 @@ const stick = (id, i = -1) => { if (!game.demo && N.stickers) N.stickers.give(id
 const flightTo = (i, sec) => helped(i) ? Math.max(sec, Math.min(sec * HELP.slow, 1.7)) : sec;   // 도움을 켠 사람에게 가는 공 (로브보다 높이 뜨지는 않게)
 const wideFor = i => helped(i) ? HELP.wide : settings.mode === 'cpu' && settings.cpuLevel === 0 && !game.coop && !isCPU(i) ? EASY_WIDE : 1;
 const nameOf = i => charOf(i).name;
-const whoOf = i => (settings.chars[0] === settings.chars[1] ? slotLabel(i) : nameOf(i));   // 둘이 같은 캐릭터면 이름으로는 누군지 몰라서 P1·P2로
-const slotLabel = i => (!game.demo && settings.mode === 'cpu' && i === 1) ? 'CPU' : (i === 0 ? 'P1' : 'P2');
+const whoOf = i => (settings.chars[0] === settings.chars[1] || (!game.demo && !(settings.mode === 'cpu' && i === 1) && N.who.named(i)) ? slotLabel(i) : nameOf(i));   // 가족 이름표를 붙였으면 그 이름, 아니면 캐릭터 이름. 둘이 같은 캐릭터면 누군지 몰라서 P1·P2로
+const slotLabel = i => (!game.demo && settings.mode === 'cpu' && i === 1) ? 'CPU' : N.who(i);
 const powLabel = p => p < 0.25 ? '살살' : p > 0.7 ? '세게' : '보통';
 
 // ============================================================
@@ -865,7 +865,7 @@ function toggleHelp(i) {   // 아이 도움 켜고 끄기 (캐릭터 고르는 �
 function renderHelp() {
   for (const i of [0, 1]) for (const id of ['selu', 'pauh']) {
     const b = $(id + i), on = settings.help[i];
-    b.textContent = `${id === 'pauh' ? `P${i + 1} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'WI'[i]);
+    b.textContent = `${id === 'pauh' ? `${N.who(i)} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'WI'[i]);
     b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.classList.toggle('hidden', selCPU(i));
   }
 }
@@ -889,7 +889,7 @@ function renderSelect() {
   });
   for (const i of [0, 1]) {
     const cpu = selCPU(i);
-    $('selb' + i).textContent = i === 0 ? 'P1' : (cpu ? 'CPU' : 'P2');
+    $('selb' + i).textContent = i && cpu ? 'CPU' : N.who(i);
     $('seln' + i).textContent = CHARS[sel[i].idx].name;
     $('sels' + i).textContent = sel[i].ready ? '준비 완료!' : '고르는 중…';
     $('selc' + i).classList.toggle('rd', sel[i].ready);
@@ -1138,7 +1138,7 @@ function renderSlots() {
     const cpu = settings.mode === 'cpu' && pi === 1;
     const jcs = JC.list.filter(j => j.player === pi);
     const inputs = cpu ? ['CPU'] : PADS.withKeys([...jcs.map(j => JC.stateText(j)), ...PADS.labels(pi)], pi === 0 ? '키보드 A·S·D' : '키보드 J·K·L');
-    return `<div class="slot"><span class="badge b${pi + 1}">${pi === 0 ? 'P1' : cpu ? 'CPU' : 'P2'}</span>
+    return `<div class="slot"><span class="badge b${pi + 1}">${pi && cpu ? 'CPU' : N.who(pi)}</span>
       <div style="flex:1;min-width:0"><div style="font-size:15px">${inputs.join(' · ')}</div>
       <div class="row" style="margin-top:6px;flex-wrap:nowrap"><div class="meter"><i id="m${pi}"></i></div><span id="s${pi}" class="small" style="min-width:118px"></span></div></div></div>`;
   }).join('');
@@ -1351,11 +1351,12 @@ function drawCards(g) {
     const W = 460, H = 92, X = pi === 0 ? 28 : VW - 28 - W, Y = VH - H - 22, p = players[pi], sAge = T() - p.lastSpeedT;
     g.fillStyle = 'rgba(255,251,237,0.95)'; rr(g, X, Y, W, H, 18); g.fill();
     g.strokeStyle = 'rgba(24,66,48,0.1)'; g.lineWidth = 1; g.stroke();
-    g.fillStyle = COLORS[pi]; rr(g, X + 14, Y + 13, 62, 34, 9); g.fill();
-    g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `800 23px ${FONT}`;
-    g.fillText(slotLabel(pi), X + 45, Y + 31);
+    g.font = `800 23px ${FONT}`; const tagW = Math.max(62, Math.ceil(g.measureText(slotLabel(pi)).width) + 24), tagR = 14 + tagW + 11;   // 이름표가 길면 그만큼 넓게
+    g.fillStyle = COLORS[pi]; rr(g, X + 14, Y + 13, tagW, 34, 9); g.fill();
+    g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#fff';
+    g.fillText(slotLabel(pi), X + 14 + tagW / 2, Y + 31);
     g.textAlign = 'left'; g.font = `700 22px ${FONT}`; g.fillStyle = '#315542';
-    g.fillText(`${nameOf(pi)} · ${inputLabel(pi)}`, X + 87, Y + 31, W - 87 - (sAge < 2.5 ? 130 : 14));   // 속도가 나오는 동안은 그 왼쪽까지만
+    g.fillText(`${nameOf(pi)} · ${inputLabel(pi)}`, X + tagR, Y + 31, W - tagR - (sAge < 2.5 ? 130 : 14));   // 속도가 나오는 동안은 그 왼쪽까지만
     const bx = X + 14, by = Y + 62, bw = W - 200, age = T() - p.lastPowT, how = age >= 2.5 && p.tries < 4 && !isCPU(pi) && !game.demo ? howLine(pi) : '';
     if (how) { g.fillStyle = '#5f7163'; g.fillText(how, bx, by + 6, W - 28); }   // 처음 몇 번 칠 때까지: 힘 막대 자리에 어느 버튼으로 치는지
     else { g.fillStyle = '#e5e8d7'; rr(g, bx, by, bw, 12, 6); g.fill(); }

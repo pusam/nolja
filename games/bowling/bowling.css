@@ -17,6 +17,9 @@
 .bw-card { padding: 14px 16px; }
 .bw-card .nm { font-size: 20px; }
 .bw-card .row { flex-wrap: wrap; gap: 6px; }
+.bw-card .row:first-child { flex-wrap: nowrap; }   /* 가족 이름표가 길어도 한 줄: 모자라면 '고르는 중…' 쪽이 줄어듦 */
+.bw-card .badge, .bw-card .nm { flex: none; }
+.bw-card .st { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bw-card .row > button { padding: 7px 10px; }
 .bw-card .row > button:last-child { padding: 7px 16px; }
 .bw-card .bw-bump { font-size: 12px; }
@@ -35,6 +38,7 @@
 .bw-rank li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 10px; padding: 9px 14px; margin-bottom: 6px; border-radius: 14px; background: #f6f2fb; }
 .bw-rank.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; max-width: 640px; }   /* 셋 · 넷이면 두 줄로 (창이 낮아야 위에 몬스터들이 섬) */
 .bw-rank.pair li { margin: 0; }
+.bw-rank.pair li > span:last-child { grid-column: 1 / -1; }   /* 이름표가 길어도 한 줄에 */
 .bw-rank li.win { background: #fff4d6; box-shadow: 0 0 0 2px #ffd84d inset; }
 .bw-rank li b { font-size: 15px; color: #514764; }
 .bw-rank li strong { font-size: 20px; color: #514764; }

@@ -50,7 +50,8 @@ const setDemoPaused = on => { demoHeld = !!on && game.demo && !game.paused; retu
 const lag = () => settings.latencyMs / 1000 + clamp((1 / (gfx.dispFps || 60) - 1 / 60) * 1.5, 0, 0.15), lateOf = at => clamp(frameAt - at + lag(), -0.03, 0.4);   // 화면과 무선이 늦는 만큼 거슬러 올라가 셈
 const pickKid = (...not) => { let k; do k = Math.floor(Math.random() * KIDS.length); while (not.includes(k)); return k; };
 function teams(a, b) { const o = [[a], [b]]; KIDS.forEach((k, i) => { if (i === a || i === b) return; const s = o[0].length <= o[1].length ? 0 : 1; if (o[s].length < 4) o[s].push(i); }); return o; }   // 주장 + 친구 셋. 될 수 있으면 여덟이 다 다르게
-const tagOf = p => (human(p) ? 'P' + (p + 1) : 'CPU'), runnerOf = p => (day && day.id === 'relay' && SC && SC.RUNNER ? order[p][SC.RUNNER[G.r[p].leg]] : order[p][0]);
+const tagOf = p => (human(p) ? N.who(p) : 'CPU'), callOf = p => TEAM[p] + (human(p) && N.who.named(p) ? ' ' + N.who(p) : ''),   // 이겼을 때 부르는 말: 백군 지우
+  runnerOf = p => (day && day.id === 'relay' && SC && SC.RUNNER ? order[p][SC.RUNNER[G.r[p].leg]] : order[p][0]);
 
 function makeDemo() {   // 메뉴 뒤: 컴퓨터끼리 종목을 돌아가며
   const id = IDS[demoN % IDS.length]; day = null; G = new PLAYS[id]({ human: [false, false], level: [1 + (Math.random() < 0.5), 1 + (Math.random() < 0.5)], ready: 0.8 }); game.at = clock; game.overAt = 0; G.id = id;
@@ -64,10 +65,10 @@ function open() {   // 다음 종목 소개
 function setOk(p) { if (game.step !== 'intro' || clock - game.at < 0.45 || !human(p) || ok[p]) return; ok[p] = true; sfx('ready'); rumble(p, 0.25, 70); if (ok[0] && ok[1]) game.goAt = clock + 0.6; renderCard(); }
 function begin() { Object.assign(game, { step: 'go', at: clock, goAt: 0 }); HUD.card(null); keysT = -9; }
 function won() {   // 이긴 쪽 알림
-  const w = G.over.win; Object.assign(game, { step: 'won', at: clock }); shown = day.score.slice(); drawBoard(); HUD.big(`${TEAM[w]} 승리!`, solo() ? '' : `+${day.worth()}점`, 'win s' + w, 2.7, clock); if (human(w)) { sfx('fanfare'); sfx('cheer', 2.6); rumble(w, 0.5, 260); } else { sfx('groan'); sfx('applause', 0.5); } for (const p of [0, 1]) HUD.keys(p, null);
+  const w = G.over.win; Object.assign(game, { step: 'won', at: clock }); shown = day.score.slice(); drawBoard(); HUD.big(`${callOf(w)} 승리!`, solo() ? '' : `+${day.worth()}점`, 'win s' + w, 2.7, clock); if (human(w)) { sfx('fanfare'); sfx('cheer', 2.6); rumble(w, 0.5, 260); } else { sfx('groan'); sfx('applause', 0.5); } for (const p of [0, 1]) HUD.keys(p, null);
 }
 function next() { if (day.next()) open(); else if (solo()) showResult(); else ending(); }
-function ending() { Object.assign(game, { step: 'final', at: clock }); if (SC && SC.ready) SC.stage('final'); drawBoard(`${TEAM[day.win]} 우승!`, `${day.score[0]} : ${day.score[1]}`); HUD.final(`${TEAM[day.win]} 우승!`, `${day.score[0]} : ${day.score[1]}`, 's' + day.win, clock); sfx('jingle', true); sfx('cheer', 3.4); }
+function ending() { Object.assign(game, { step: 'final', at: clock }); if (SC && SC.ready) SC.stage('final'); drawBoard(`${TEAM[day.win]} 우승!`, `${day.score[0]} : ${day.score[1]}`); HUD.final(`${callOf(day.win)} 우승!`, `${day.score[0]} : ${day.score[1]}`, 's' + day.win, clock); sfx('jingle', true); sfx('cheer', 3.4); }
 
 // ---------- 매 장면 ----------
 function update(dt) {
@@ -204,7 +205,7 @@ function selBack(i) { if (game.state !== 'select') return; if (sel[i].ready && !
 function selMove(i, d, force) { if (game.state !== 'select' || selCPU(i) || (sel[i].ready && !force)) return; settings.kids[i] = mod(settings.kids[i] + d, KIDS.length); sel[i].ready = false; sel[i].at = SC ? SC.t : 0; selStartAt = 0; saveSettings(); sfx('tick'); renderSelect(); }
 function selReady(i, on) { if (game.state !== 'select' || selCPU(i) || sel[i].ready === on) return; sel[i].ready = on; if (on) sfx('ready'); else selStartAt = 0; if (sel[0].ready && sel[1].ready && !selStartAt) selStartAt = clock + 1.1; renderSelect(); }
 function toggleHelp(i) { if ((game.state !== 'select' && !game.paused) || selCPU(i)) return; settings.help[i] = !settings.help[i]; if (settings.help[i] && game.paused) aidUsed[i] = true; if (G && game.paused && human(i)) G.help[i] = settings.help[i]; saveSettings(); sfx('tick'); renderHelp(); }
-function renderHelp() { for (const i of [0, 1]) for (const id of ['selu', 'pauh']) { const b = $(id + i), on = settings.help[i]; b.textContent = `${id === 'pauh' ? `P${i + 1} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'EO'[i]); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.classList.toggle('hidden', selCPU(i)); } }
+function renderHelp() { for (const i of [0, 1]) for (const id of ['selu', 'pauh']) { const b = $(id + i), on = settings.help[i]; b.textContent = `${id === 'pauh' ? `${N.who(i)} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'EO'[i]); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.classList.toggle('hidden', selCPU(i)); } }
 function selHint(i) { const { hold, pad } = PADS.grip(i); if (sel[i].ready) return hold === 'joy' ? '조이콘을 세로로 편하게 쥐어요. 스트랩도 꼭!' : '종목마다 무엇을 누르는지 알려 줘요'; if (hold === 'joy') return '스틱으로 고르기 · 위 버튼 준비 · 아래 버튼 뒤로'; if (pad) return PADS.padHint(pad); return PADS.keyHint(i === 0 ? '키보드 A·D로 고르고 W 준비' : '키보드 ←·→로 고르고 ↑ 준비'); }
 function renderSelect() {
   $('selc1').classList.toggle('hidden', !two()); for (const i of [0, 1]) {
@@ -248,7 +249,7 @@ function renderPauseKeys() { $('pauseKeys').innerHTML = [0, 1].map(p => (selCPU(
 let keysT = 0; const known = {};   // 처음 몇 번은 겨루는 동안에도 버튼을 알려 줌
 function showKeys() { if (realNow() - keysT < 0.25) return; keysT = realNow(); if (game.step === 'intro') { renderCard(); return; } const id = day.id, on = game.step === 'go' && !G.over && (G.ph === 'ready' || G.t < 5 && !(known[id] > 1)); for (const p of [0, 1]) HUD.keys(p, on && human(p) ? rows(p, id) : null); if (G.over && G.id !== known.at) { known[id] = (known[id] || 0) + 1; known.at = G.id; } else if (!G.over) known.at = ''; }
 function renderSlots() {
-  const el = $('slots'); if (!el) return; el.innerHTML = [0, 1].map(pi => { const cpu = !two() && pi === 1, inputs = cpu ? [`컴퓨터 백군 · 실력 ${LEVEL[settings.level]}`] : PADS.withKeys([...JC.list.filter(j => j.player === pi).map(j => JC.stateText(j)), ...PADS.labels(pi)], pi === 0 ? '키보드 WASD · Space' : '키보드 방향키 · /'); return `<div class="slot"><span class="badge b${pi + 1}">${cpu ? 'CPU' : 'P' + (pi + 1)}</span><div style="flex:1;min-width:0"><div style="font-size:15px">${inputs.join(' · ')}</div><div class="row" style="margin-top:6px;flex-wrap:nowrap"><div class="meter" style="flex:1"><i id="m${pi}"></i></div><span id="s${pi}" class="small" style="min-width:150px"></span></div></div></div>`; }).join('');
+  const el = $('slots'); if (!el) return; el.innerHTML = [0, 1].map(pi => { const cpu = !two() && pi === 1, inputs = cpu ? [`컴퓨터 백군 · 실력 ${LEVEL[settings.level]}`] : PADS.withKeys([...JC.list.filter(j => j.player === pi).map(j => JC.stateText(j)), ...PADS.labels(pi)], pi === 0 ? '키보드 WASD · Space' : '키보드 방향키 · /'); return `<div class="slot"><span class="badge b${pi + 1}">${cpu ? 'CPU' : N.who(pi)}</span><div style="flex:1;min-width:0"><div style="font-size:15px">${inputs.join(' · ')}</div><div class="row" style="margin-top:6px;flex-wrap:nowrap"><div class="meter" style="flex:1"><i id="m${pi}"></i></div><span id="s${pi}" class="small" style="min-width:150px"></span></div></div></div>`; }).join('');
 }
 function updateSlotMeters() {
   if (!menuOpen()) return; if (realNow() - gfx.infoT > 0.25) { gfx.infoT = realNow(); const t = gfxInfoText(), el = $('gfxInfo'); if (el.textContent !== t) el.textContent = t; }
@@ -266,12 +267,12 @@ function noteOf(id, p) {   // 결과표에 적을 한 줄
 }
 function keepBest(id) {   // 종목이 끝날 때마다
   let who = -1, v = best(id); for (const p of [0, 1]) { if (!human(p) || aidUsed[p]) continue; const n = valueOf(id, p); if (n > 0 && (!v || (id === 'rope' ? n > v : n < v - 0.049))) { v = n; who = p; } } if (id === 'rope' && (aidUsed[0] || (two() && aidUsed[1]))) return; if (who < 0) return;
-  REC.best = Object.assign({}, REC.best, { [id]: id === 'rope' ? v : Math.round(v * 100) / 100 }); STORE.set('field.records', REC); fresh.push(`${two() && id !== 'rope' ? `P${who + 1} ` : ''}${INFO[id].name} ${showBest(id, v)}`);
+  REC.best = Object.assign({}, REC.best, { [id]: id === 'rope' ? v : Math.round(v * 100) / 100 }); STORE.set('field.records', REC); fresh.push(`${two() && id !== 'rope' ? `${N.who(who)} ` : ''}${INFO[id].name} ${showBest(id, v)}`);
 }
 let done = null; const tally = () => { if (done) return done; const w = day.win; if (!two() && !solo() && w === 0 && !aidUsed[0] && !beaten(settings.level)) { const b = [0, 1, 2].map(beaten); b[settings.level] = true; REC.beat = b; STORE.set('field.records', REC); fresh.push(`컴퓨터 ‘${LEVEL[settings.level]}’을 처음 이겼어요`); } return (done = { versus: two() ? N.versus('field', w) : '' }); };
 function showResult() {
   if (game.state === 'result') return; const w = day.win, { versus } = tally(), one = solo(), [a, b] = day.score; game.state = 'result'; game.resultReal = realNow();
-  $('resEyebrow').textContent = one ? 'WELL PLAYED!' : 'CLOSING CEREMONY'; $('resTitle').textContent = two() ? `${TEAM[w]} ${one ? '승리!' : '우승!'}` : w === 0 ? (one ? '이겼어요!' : '청군 우승!') : '아쉽게 졌어요';
+  $('resEyebrow').textContent = one ? 'WELL PLAYED!' : 'CLOSING CEREMONY'; $('resTitle').textContent = two() ? `${callOf(w)} ${one ? '승리!' : '우승!'}` : w === 0 ? (one ? '이겼어요!' : '청군 우승!') : '아쉽게 졌어요';
   $('resBody').innerHTML = `<table class="day-score"><thead><tr><th></th>${[0, 1].map(p => `<th class="s${p}"><i></i>${TEAM[p]} <em>${tagOf(p)}</em></th>`).join('')}</tr></thead><tbody>${day.log.map(l => `<tr><th>${INFO[l.id].name}</th>${[0, 1].map(p => `<td class="s${p}${l.win === p ? ' won' : ''}">${l.win === p && !one ? `<b>+${l.worth}</b>` : ''}<span>${l.note[p]}</span></td>`).join('')}</tr>`).join('')}</tbody>${one ? '' : `<tfoot><tr><th>모두</th><td class="${w ? '' : 'won'}">${a}점</td><td class="${w ? 'won' : ''}">${b}점</td></tr></tfoot>`}</table>${versus}`;
   const old = one ? (best(settings.play) ? `최고 기록 ${showBest(settings.play, best(settings.play))}` : '') : '', line = fresh.length ? `★ 새 기록! ${fresh.slice(-3).join(' · ')}` : old; $('resRecord').textContent = line; $('resRecord').classList.toggle('hidden', !line); $('resRecord').classList.toggle('new', fresh.length > 0);
   $('resHint').textContent = `${PADS.goText()} = 한 판 더`; $('result').classList.remove('hidden'); if (TOUR) TOUR.dress(PADS.goText()); HUD.show(false); if (fresh.length) sfx('jingle', true); if (N.stickers) N.stickers.look(true);

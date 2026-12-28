@@ -258,6 +258,7 @@ console.log('\n[7-1] 키보드 · TV 리모컨');
   key('Enter', { repeat: true }); assert(C.current().clicks === n1 + 1, '꾹 눌러도 한 번만');
   e = key('KeyA'); assert(!e.stopped, '다른 키는 게임으로');
   e = key('ArrowLeft', { target: { matches: s => s.includes('range') && !s.includes(':not') } }); assert(!e.stopped, '슬라이더 위의 좌우는 브라우저가 움직임');
+  const n3 = C.current().clicks, field = { target: { matches: s => s.includes('textarea') } }; assert(!key('Enter', field).stopped && !key('ArrowDown', field).stopped && C.current().clicks === n3, '글자 칸에서는 확인과 방향키가 그 칸의 것 (골라 둔 단추가 안 눌림)');
   // PC에서는 패드와 키보드가 따로라서, 패드를 누르고 있어도 키가 그대로 먹힘 (TV는 test_tv.js)
   gamepads[0].buttons[5].pressed = true; tick(); const c2 = C.current(), n2 = c2.clicks; key('Enter'); assert(c2.clicks === n2 + 1, 'PC: 패드를 누르고 있어도 키보드는 그대로'); gamepads[0].buttons[5].pressed = false; tick();
   state.menu = false; tick();

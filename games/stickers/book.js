@@ -7,7 +7,7 @@
  * ============================================================ */
 (() => {
   'use strict';
-  const { stickers: STK, couch, joycon, pads } = window.Nolja, $ = id => document.getElementById(id), WHO = ['P1이', 'P2가', 'P3이', 'P4가'];
+  const { stickers: STK, couch, joycon, pads } = window.Nolja, $ = id => document.getElementById(id), WHO = q => (q[1] < 0 ? '' : `${q[2] ? window.Nolja.who.with(q[2], '이', '가') : ['P1이', 'P2가', 'P3이', 'P4가'][q[1]]} `);
   const mine = STK.got(), fresh = new Set(STK.fresh()), count = Object.keys(mine).length, all = STK.total; STK.seen();
 
   const day = ms => { const d = new Date(ms); return `${d.getMonth() + 1}월 ${d.getDate()}일`; }, of = id => STK.LIST.find(s => s.id === id), gameOf = id => STK.GAMES.find(g => g.key === id[0]).name;
@@ -27,7 +27,7 @@
   const slots = [...document.querySelectorAll('.slot')], info = $('bookInfo'); let shown = '';
   function show(id) {
     if (id === shown) return; shown = id; const s = of(id), q = mine[id]; for (const el of slots) el.classList.toggle('on', el.dataset.id === id);
-    info.innerHTML = `<span class="book-art">${STK.svg(id, !!q)}</span><div><b>${s.name}</b><p>${s.how}</p></div><em>${q ? `${q[1] >= 0 ? WHO[q[1]] + ' ' : ''}${day(q[0])}에 받았어요` : gameOf(id) + '에서'}</em>`; info.classList.toggle('got', !!q);
+    info.innerHTML = `<span class="book-art">${STK.svg(id, !!q)}</span><div><b>${s.name}</b><p>${s.how}</p></div><em>${q ? `${WHO(q)}${day(q[0])}에 받았어요` : gameOf(id) + '에서'}</em>`; info.classList.toggle('got', !!q);
   }
   for (const el of slots) { el.addEventListener('focus', () => show(el.dataset.id)); el.addEventListener('mouseenter', () => show(el.dataset.id)); el.addEventListener('click', () => { show(el.dataset.id); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }); }
   const first = fresh.size ? STK.LIST.find(s => fresh.has(s.id)) : next || STK.LIST[0]; slots.find(el => el.dataset.id === first.id).dataset.first = ''; show(first.id);   // 새로 받은 것 · 다음에 받을 것부터

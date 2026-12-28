@@ -38,6 +38,7 @@ button.primary:hover { background: var(--lavender-dark); filter: none; }
 .text-button { border: 0; background: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 2px; color: #6e736f; font-size: 13px; font-weight: 600; }
 .text-button:hover { color: var(--lavender-dark); background: transparent; }
 .text-button span { font-size: 21px; }
+.text-button .swap, .text-button .swap span { font-size: inherit; }
 .eyebrow { margin: 0; font-size: 10px; font-weight: 800; letter-spacing: 1.9px; color: var(--lavender-dark); }
 kbd { background: #f3f0e9; border-color: #e0ddd5; color: #74766f; border-radius: 5px; font: 11px system-ui; padding: 3px 6px; }
 
@@ -148,7 +149,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .details-content > p { font-size: 12px; margin: 0 0 14px; }
 .details-content .slot { border-top: 1px solid var(--line); font-size: 12px; }
 .details-content .slot > div > div:first-child { font-size: 12px !important; }
-.badge { color: white; font: 700 11px Arial, sans-serif; border-radius: 7px; padding: 4px 7px; }
+.badge { color: white; font: 700 11px/1.15 Arial, sans-serif; border-radius: 7px; padding: 4px 7px; white-space: nowrap; }
 .meter { height: 5px; background: #e9e7e3; }
 .meter i { background: linear-gradient(90deg, #b0c89d, #f5d879, #e6a6a1); }
 .slot .row > .small { font-size: 10px; }

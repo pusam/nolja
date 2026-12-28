@@ -149,13 +149,13 @@
   // ---------- 모은 것 ----------
   const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), load = key => obj(S && S.get(key, null));
   let have = null;   // 이 페이지에서 벌써 아는 것 (경기 중에 자주 불러도 저장소를 안 뒤지게. 저장이 막힌 브라우저에서도 한 번만 알림)
-  function got() { const v = load('stickers'), out = {}; for (const s of LIST) { const q = v[s.id]; if (Array.isArray(q) && q[0] > 0) out[s.id] = [q[0], [0, 1, 2, 3].includes(q[1]) ? q[1] : -1]; } return out; }
+  function got() { const v = load('stickers'), out = {}; for (const s of LIST) { const q = v[s.id]; if (!Array.isArray(q) || !(q[0] > 0)) continue; const p = [0, 1, 2, 3].includes(q[1]) ? q[1] : -1, name = p >= 0 && q[2] ? N.who.tidy(q[2]) : ''; out[s.id] = name ? [q[0], p, name] : [q[0], p]; } return out; }   // [받은 때, 자리, 그때 붙인 이름표]
   function give(id, who = -1, quiet) {
     if (!BY[id]) return false; if (!quiet) count1(id); if (!have) have = new Set(Object.keys(got())); if (have.has(id)) return false; have.add(id); const all = got(); if (all[id]) return false;   // 다른 탭에서 받았을 수도
-    all[id] = [Date.now(), who]; if (S) S.set('stickers', all); if (!quiet) tell(id, who); return true;
+    all[id] = who >= 0 && N.who.named(who) ? [Date.now(), who, N.who(who)] : [Date.now(), who]; if (S) S.set('stickers', all); if (!quiet) tell(id, who); return true;
   }
   const line1 = []; let telling = false;   // 한꺼번에 여러 장을 받으면 한 장씩 차례로
-  const tell = (id, who) => say(`${who >= 0 ? `P${who + 1} ` : ''}새 스티커! ${BY[id].name}`, svg(id), 3600, true);
+  const tell = (id, who) => say(`${who >= 0 ? `${N.who(who)} ` : ''}새 스티커! ${BY[id].name}`, svg(id), 3600, true);
   function say(text, art, ms, loud) { line1.push([text, art, ms, loud]); if (!telling) next(); }
   function next() {
     const q = line1.shift(); telling = !!q; if (!q) return; const C = N.couch, A = N.audio, el = C && C.toast ? C.toast(q[0], q[2]) : null;

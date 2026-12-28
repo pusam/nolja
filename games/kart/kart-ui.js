@@ -183,10 +183,10 @@
     const roster = $('roster');
     roster.querySelectorAll('.tile').forEach(tile => {
       const k = Number(tile.dataset.k), players = [];
-      if (game.sel[0].idx === k) players.push('P1');
-      if (game.settings.mode !== '1p' && game.sel[1].idx === k) players.push('P2');
+      if (game.sel[0].idx === k) players.push(window.Nolja.who(0));
+      if (game.settings.mode !== '1p' && game.sel[1].idx === k) players.push(window.Nolja.who(1));
       tile.setAttribute('aria-pressed', String(game.sel[0].idx === k));
-      tile.setAttribute('aria-label', `${game.CHARS[k].name}${players.length ? ', ' + players.join('·') + ' 선택됨' : ''}. ${game.sel[0].idx === k ? '한 번 더 누르면 P1 준비' : 'P1 캐릭터로 선택'}`);
+      tile.setAttribute('aria-label', `${game.CHARS[k].name}${players.length ? ', ' + players.join('·') + ' 선택됨' : ''}. ${game.sel[0].idx === k ? `한 번 더 누르면 ${window.Nolja.who(0)} 준비` : `${window.Nolja.who(0)} 캐릭터로 선택`}`);
     });
     // Native Enter clicks the focused tile, so it must follow keyboard selection.
     if (game.settings.mode === '1p' && !$('select').classList.contains('hidden') && document.activeElement?.matches('#roster .tile')) {

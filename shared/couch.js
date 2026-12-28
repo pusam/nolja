@@ -241,7 +241,7 @@
       const el = e.target;
       guard();
       if (opts.audio && opts.audio.ctx) opts.audio.init();   // 사람이 누른 것이라 소리를 여는 데는 씀
-      if (el.matches && el.matches('input[type=range]') && !echo('ok')) return;   // 슬라이더는 브라우저가 끌어 줌
+      if (el.matches && (el.matches('input[type=range]') || inText(e)) && !echo('ok')) return;   // 슬라이더는 브라우저가 끌어 줌 · 글자 칸은 브라우저가 글자판을 엶
       swallow(e);
       if (type !== 'click' || echo('ok')) return;
       setTimeout(() => {
@@ -256,13 +256,14 @@
   const KEYDIR = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   const isBack = e => /^(XF86Back|GoBack|BrowserBack)$/.test(e.key) || e.keyCode === 10009 || e.keyCode === 461;   // 리모컨의 돌아가기: 삼성 10009 · LG 461
   const dirOf = e => KEYDIR[e.code] || KEYDIR[e.key] || '';
+  const inText = e => !!(e.target && e.target.matches && e.target.matches('textarea, select, input:not([type=checkbox]):not([type=range])'));   // 글자 칸(이름 적기): 방향키 · 확인 · 누르기가 다 그 칸의 것 (TV에서는 그래야 글자판이 열림)
   // 패드 하나에 진짜 키보드로 둘이 할 때는 경기 중 방향키가 P2 것 (리모컨·패드는 글자 키나 Shift를 못 보내니까, 그런 키가 온 적 있으면 키보드가 있는 것)
   let typed = false;
   const downOn = {};   // 키 → 누르기 시작할 때 열려 있던 화면
   const typing = () => typed && !active() && !PADS.live().some(p => p.player === 1);
   function fromTv(e) {   // TV에서 온 방향 · 확인 · 뒤로: 조금 기다렸다가 패드와 겹친 게 아니면 그때 함. true면 여기서 맡음
     const dir = dirOf(e), what = dir || (e.key === 'Enter' ? 'ok' : isBack(e) ? 'back' : '');
-    if (!TV || !e.isTrusted || !what || (dir && typing())) return false;
+    if (!TV || !e.isTrusted || !what || (dir && typing()) || (what !== 'back' && inText(e))) return false;
     swallow(e);
     if (e.type === 'keydown' && echo(what)) return true;
     setTimeout(() => {
@@ -283,11 +284,10 @@
     if (isBack(e)) { if (goBack()) swallow(e); return; }
     const L = active(), dir = dirOf(e), at = e.target && e.target.matches ? e.target : null;
     if (!e.repeat) downOn[e.code] = L;
-    if (!L) return;
+    if (!L || (inText(e) && (dir || e.key === 'Enter'))) return;
     // 운전하느라 누르고 있던 방향키가 방금 뜬 일시정지 칸을 옮기거나, 연타하던 스페이스가 방금 뜬 결과를 넘기지 않게 (스틱은 tickDir, 패드 버튼은 wait가 막음)
     if (!L.dialog && (dir || /^(Enter|NumpadEnter|Space)$/.test(e.code)) && ((e.repeat && downOn[e.code] !== L) || (L.wait && L.wait()))) { swallow(e); return; }
     if (dir) {
-      if (at && at.matches('textarea, select, input:not([type=checkbox]):not([type=range])')) return;
       if (at && at.matches('input[type=range]') && (dir === 'left' || dir === 'right')) { if (e.again) { nudgeRange(at, dir === 'right' ? 1 : -1); swallow(e); } return; }   // 슬라이더는 브라우저가 움직임
       if (!cur && at && at !== document.body && usable(L, at)) setCur(at);   // Tab으로 가 있던 칸에서 이어서
       go(L, dir); swallow(e);
@@ -390,7 +390,7 @@
   function askWake(t, n) {
     if (n) { wakeSaid = true; if (wakeMsg) { wakeMsg.remove(); wakeMsg = null; } } else if (!wakeSaid && t - startAt > 1) { wakeSaid = true; wakeMsg = C.toast(PADS.wakeText, 15000); }
   }
-  const who = c => (J && J.single ? '' : `P${c.player + 1} `) + c.name;
+  const who = c => (J && J.single ? '' : `${N.who ? N.who(c.player) : `P${c.player + 1}`} `) + c.name;
   // '끊겼어요' 알림은 그 컨트롤러가 돌아오거나, 그 자리 사람이 다른 걸 쥐면 바로 치움
   const lostSays = new Map(), holders = i => (J ? J.list.filter(j => j.ok && !j.quiet && j.player === i).length : 0) + (PADS ? PADS.live().filter(p => p.player === i).length : 0);
   const hushLost = key => { const m = lostSays.get(key); if (m) { m.el.remove(); lostSays.delete(key); } };

@@ -291,6 +291,7 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .two .nh-nitro { right: calc(240 * var(--u)); bottom: calc(26 * var(--u)); }
 .two .nh-wheel { left: calc(34 * var(--u)); bottom: calc(22 * var(--u)); width: calc(150 * var(--u)); height: calc(150 * var(--u)); margin-left: 0; }
 .two .nh-map { top: 50%; bottom: auto; left: calc(330 * var(--u)); margin-top: calc(-100 * var(--u)); background: rgba(13, 8, 34, .74); }
+.two.long .nh-map { left: calc(400 * var(--u)); }   /* P2의 가족 이름표가 길면 비켜 줌 */
 /* 가운데 큰 숫자를 비켜서 위 칸은 위에, 아래 칸은 아래에 */
 .two .p1 .nh-keys { top: calc(104 * var(--u)); bottom: auto; }
 .two .p2 .nh-keys, .two .p1 .nh-keys.tip { top: auto; bottom: calc(118 * var(--u)); }

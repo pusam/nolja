@@ -505,7 +505,7 @@ function isSplit(up) {
 // ============================================================
 const cur = () => game.players[game.cur];
 const isCPU = p => !!p && (game.demo || game.forceCPU || p.cpu >= 0);
-const labelOf = p => p.cpu >= 0 ? 'CPU' : 'P' + (p.slot + 1);
+const labelOf = p => p.cpu >= 0 ? 'CPU' : N.who(p.slot);
 const nameOf = p => CHARS[p.ch].name;
 function makePlayer(slot, ch, cpu = -1, bumper = false, dev = null) {
   return { slot, ch, cpu, bumper, dev, last: null, frames: [], x: 0.14, ang: -0.3, spin: 0, streak: 0, strikes: 0, spares: 0, clean: true,   // clean: 도랑에 한 번도 안 빠뜨림 (범퍼 없이)
@@ -849,9 +849,9 @@ function buildRoster() {
 const cardColor = c => c.cpu >= 0 ? COLORS[4] : COLORS[c.slot % 4];
 function buildSelectCards() {
   const box = $('selCards'); if (!box) return;
-  box.innerHTML = sel.cards.map((c, i) => `<div class="selcard bw-card" id="bwc${i}"><div class="row"><span class="badge" style="background:${cardColor(c)}">${c.cpu >= 0 ? 'CPU' : 'P' + (c.slot + 1)}</span><b class="nm" id="bwn${i}"></b><span class="st" id="bws${i}"></span></div>`
+  box.innerHTML = sel.cards.map((c, i) => `<div class="selcard bw-card" id="bwc${i}"><div class="row"><span class="badge" style="background:${cardColor(c)}">${labelOf(c)}</span><b class="nm" id="bwn${i}"></b><span class="st" id="bws${i}"></span></div>`
     + (c.cpu >= 0 ? `<div class="row"><span class="small">CPU 실력 ${LEVELS[c.cpu]} · 범퍼 없이</span></div>`
-      : `<div class="row"><button type="button" data-act="prev" data-i="${i}" aria-label="P${c.slot + 1} 이전 캐릭터">←</button><button type="button" data-act="next" data-i="${i}" aria-label="P${c.slot + 1} 다음 캐릭터">→</button><button type="button" class="bw-bump" data-act="bump" data-i="${i}" id="bwu${i}"></button><button type="button" data-act="ready" data-i="${i}">준비</button></div>`)
+      : `<div class="row"><button type="button" data-act="prev" data-i="${i}" aria-label="${labelOf(c)} 이전 캐릭터">←</button><button type="button" data-act="next" data-i="${i}" aria-label="${labelOf(c)} 다음 캐릭터">→</button><button type="button" class="bw-bump" data-act="bump" data-i="${i}" id="bwu${i}"></button><button type="button" data-act="ready" data-i="${i}">준비</button></div>`)
     + '</div>').join('');
   box.onclick = e => {
     const b = e.target && e.target.closest ? e.target.closest('button[data-act]') : null; if (!b) return;
@@ -876,7 +876,7 @@ function renderSelect() {
   });
   const joy = PADS.holding(0) === 'joy', pad = joy && PADS.mine(0);   // 한 사람은 조이콘, 한 사람은 패드면 둘 다 알려 줌
   const bump = PADS.helpKey(0, '') + (pad ? ` (패드는 ${pad.joy ? '위 버튼' : PADS.btn(pad, 2)})` : '');   // 범퍼를 켜고 끄는 버튼 (마우스가 있으면 단추를 누르면 되니까 패드·조이콘만)
-  $('selMsg').textContent = sel.startAt ? '모두 준비 완료! 곧 시작…' : now ? `P${now.slot + 1} 차례 — 친구를 고르고 ${joy ? (pad ? `휘두르거나 ${PADS.okWord()} 누르면` : '휘두르면') : PADS.live().length ? PADS.okWord() + ' 누르면' : PADS.tv ? '리모컨 확인을 누르면' : 'Enter를 누르면'} 준비!${bump && ' · 범퍼는 ' + bump}` : '';
+  $('selMsg').textContent = sel.startAt ? '모두 준비 완료! 곧 시작…' : now ? `${N.who(now.slot)} 차례 — 친구를 고르고 ${joy ? (pad ? `휘두르거나 ${PADS.okWord()} 누르면` : '휘두르면') : PADS.live().length ? PADS.okWord() + ' 누르면' : PADS.tv ? '리모컨 확인을 누르면' : 'Enter를 누르면'} 준비!${bump && ' · 범퍼는 ' + bump}` : '';
 }
 function selKey(e) {
   if (e.code === 'Escape') { toMenu(); return; }
@@ -2215,11 +2215,12 @@ function drawBoard(g) {
     const y = Y + 30 + i * rowH, now = i === game.cur && PLAYING.includes(game.state);
     g.fillStyle = now ? 'rgba(255,255,255,0.97)' : 'rgba(255,255,255,0.8)'; rr(g, X, y, W, rowH - 6, 10); g.fill();
     if (now) { g.strokeStyle = p.color; g.lineWidth = 4; rr(g, X, y, W, rowH - 6, 10); g.stroke(); }
-    g.fillStyle = p.color; rr(g, X + 8, y + 10, 62, 32, 9); g.fill();
-    g.fillStyle = '#ffffff'; g.font = `800 21px ${FONT}`; g.fillText(labelOf(p), X + 39, y + 27);
+    g.font = `800 21px ${FONT}`; const tagW = Math.max(62, Math.ceil(g.measureText(labelOf(p)).width) + 20), nx = X + 18 + tagW, room = nameW - 26 - tagW - (p.bumper ? 60 : 0);   // 가족 이름표가 길면 그만큼 넓게
+    g.fillStyle = p.color; rr(g, X + 8, y + 10, tagW, 32, 9); g.fill();
+    g.fillStyle = '#ffffff'; g.fillText(labelOf(p), X + 8 + tagW / 2, y + 27);
     g.textAlign = 'left'; g.fillStyle = '#3c3156'; g.font = `800 25px ${FONT}`;
-    g.fillText(nameOf(p), X + 80, y + 27);
-    if (p.bumper) { const w = g.measureText(nameOf(p)).width; g.fillStyle = '#1f9d6e'; rr(g, X + 87 + w, y + 13, 52, 27, 8); g.fill(); g.fillStyle = '#fff'; g.font = `800 19px ${FONT}`; g.fillText('범퍼', X + 94 + w, y + 27); }
+    g.fillText(nameOf(p), nx, y + 27, room);
+    if (p.bumper) { const w = Math.min(room, g.measureText(nameOf(p)).width); g.fillStyle = '#1f9d6e'; rr(g, nx + 7 + w, y + 13, 52, 27, 8); g.fill(); g.fillStyle = '#fff'; g.font = `800 19px ${FONT}`; g.fillText('범퍼', nx + 14 + w, y + 27); }
     g.textAlign = 'center';
     const tots = game.party ? [] : frameTotals(p.frames, F);
     for (let f = 0; f < F; f++) {

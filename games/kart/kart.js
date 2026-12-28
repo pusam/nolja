@@ -753,7 +753,7 @@ function makeKart(slot, ch, human) {
 const humanKart = p => karts.find(k => k.human === p) || null;
 const isAI = k => k.human < 0 || k.finished || !!game.forceCPU;
 const nameOf = k => CHARS[k.ch].name;
-const tagOf = k => k.human === 0 ? 'P1' : k.human === 1 ? 'P2' : 'CPU';
+const tagOf = k => k.human >= 0 ? N.who(k.human) : 'CPU';
 
 function setupRace(demo) {
   karts.length = 0; clearItems();
@@ -2418,7 +2418,7 @@ function toggleHelp(i) {   // 아이 도움 켜고 끄기 (캐릭터 고르는 �
 function renderHelp() {
   for (const i of [0, 1]) for (const id of ['selu', 'pauh']) {
     const b = $(id + i), on = settings.help[i];
-    b.textContent = `${id === 'pauh' ? `P${i + 1} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'EO'[i]);
+    b.textContent = `${id === 'pauh' ? `${N.who(i)} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'EO'[i]);
     b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.classList.toggle('hidden', selCPU(i));
   }
 }
@@ -2638,7 +2638,7 @@ function renderSlots() {
     const solo = settings.mode === '1p' && pi === 1;
     const jcs = JC.list.filter(j => j.player === pi);
     const inputs = solo ? ['CPU 5명과 달리기'] : PADS.withKeys([...jcs.map(j => JC.stateText(j)), ...PADS.labels(pi)], pi === 0 ? '키보드 W·A·S·D' : '키보드 방향키');
-    return `<div class="slot"><span class="badge b${pi + 1}">${pi === 0 ? 'P1' : solo ? 'CPU' : 'P2'}</span>
+    return `<div class="slot"><span class="badge b${pi + 1}">${pi && solo ? 'CPU' : N.who(pi)}</span>
       <div style="flex:1;min-width:0"><div style="font-size:15px">${inputs.join(' · ')}</div>
       <div class="row" style="margin-top:6px;flex-wrap:nowrap"><div class="steer-meter"><i id="m${pi}"></i></div><span id="s${pi}" class="small" style="min-width:150px"></span></div></div></div>`;
   }).join('');
@@ -5955,10 +5955,10 @@ function drawView(g, r, p, cs, two, t) {
   }
   const bx = r.x + pad, by = r.y + pad, iw = 392 * u, ih = 132 * u;
   hudPanel(g, bx, by, iw, ih, u);
-  g.fillStyle = COLORS[p]; rr(g, bx + 16 * u, by + 17 * u, 44 * u, 28 * u, 7 * u); g.fill();
-  g.textAlign = 'center'; g.font = `900 ${24 * u}px ${FONT}`; g.fillStyle = HUD.cream;
-  g.fillText(`P${p + 1}`, bx + 38 * u, by + 32 * u);
-  g.textAlign = 'left'; g.font = `800 ${26 * u}px ${FONT}`; g.fillText(nameOf(k), bx + 74 * u, by + 31 * u);
+  g.textAlign = 'center'; g.font = `900 ${24 * u}px ${FONT}`; const mine = N.who(p), tw = N.who.named(p) ? Math.max(44 * u, g.measureText(mine).width + 18 * u) : 44 * u;   // 가족 이름표가 길면 그만큼 넓게
+  g.fillStyle = COLORS[p]; rr(g, bx + 16 * u, by + 17 * u, tw, 28 * u, 7 * u); g.fill(); g.fillStyle = HUD.cream;
+  g.fillText(mine, bx + 16 * u + tw / 2, by + 32 * u);
+  g.textAlign = 'left'; g.font = `800 ${26 * u}px ${FONT}`; g.fillText(nameOf(k), bx + tw + 30 * u, by + 31 * u, iw - tw - (settings.help[p] ? 158 : 46) * u);
   if (settings.help[p]) { g.textAlign = 'right'; g.font = `800 ${24 * u}px ${FONT}`; g.fillStyle = '#a5dcb4'; g.fillText('아이 도움', bx + iw - 18 * u, by + 32 * u); }
   // 아이템 두 칸: 큰 칸 = 다음에 쓸 것, 작은 칸 = 그다음 (바꾸기 버튼으로 순서를 바꿈)
   const ix = bx + 54 * u, iy = by + 88 * u, jx = bx + 122 * u, jy = by + 92 * u;
@@ -6093,7 +6093,7 @@ function drawView(g, r, p, cs, two, t) {
     if (o.human < 0 || o.human === p) continue;
     const q = proj(cs.cam, o.x, o.y + 2.3, o.z, r);
     if (!q) continue;
-    g.font = `900 ${28 * u}px ${FONT}`; outlined(g, `P${o.human + 1}`, q.x, q.y, COLORS[o.human], 6 * u);
+    g.font = `900 ${28 * u}px ${FONT}`; outlined(g, N.who(o.human), q.x, q.y, COLORS[o.human], 6 * u);
   }
   if (!k.drift && !k.finished) { g.textAlign = 'left'; drawHowTo(g, bx, by + ih + 14 * u, u, p, t); }
   g.restore();
