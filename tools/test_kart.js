@@ -377,6 +377,12 @@ jcR.accel = { x: 0.97, y: 0.2, z: 0.1 };
 assert(KT.joySteer(0, jcR) < -0.95 && !KT.tilt[0].upright, '60° 넘게 힘껏 꺾어도 핸들은 끝까지 꺾인 그대로 (머리핀에서 풀리지 않게)');
 now += 1.6;
 assert(KT.joySteer(0, jcR) === 0 && KT.tilt[0].upright, '1.5초 넘게 세워 들고 있으면 핸들 0 + 가로로 잡으라는 안내');
+{ // 긴 굽이에서 힘껏 꺾고 있는 아이: 세로로 든 것으로 오해하지 않음
+  const C = KT.TR.curv; let at = 0; C.forEach((c, i) => { if (Math.abs(c) > Math.abs(C[at])) at = i; });
+  const sg = Math.sign(C[at]), grip = (dir, sec, s, back) => { jcR.accel = { x: 0, y: 0, z: 1 }; KT.joySteer(0, jcR); placeK(me2, s, 0, 15, back); jcR.accel = { x: -dir * 0.97, y: 0.2, z: 0.1 }; let full = true; for (let t = 0; t <= sec; t += 0.1) { full = full && KT.joySteer(0, jcR) * dir > 0.95; now += 0.1; } return full && !KT.tilt[0].upright; };
+  assert(grip(sg, 5, at * KT.TR.step) && !grip(-sg, 2, at * KT.TR.step) && !grip(sg, 2, 30), '굽은 길에서 그쪽으로 60° 넘게 5초를 꺾고 있어도 안 풀림 (바깥쪽이나 곧은 길이면 1.5초 뒤 안내)');
+  assert(grip(1, 3, 30, true) && grip(-1, 3, 30, true), '거꾸로 서서 돌아 나오느라 오래 꺾어도 안 풀림'); placeK(me2, 30, 0, 15);
+}
 jcR.accel = { x: deg(2), y: 0, z: 1 };
 assert(KT.joySteer(0, jcR) === 0, '3° 안쪽 흔들림은 무시');
 jcR.stick = { x: 2048, y: 2048 + 1100 };

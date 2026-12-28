@@ -2161,6 +2161,12 @@ const JMAP = {
 const tilt = [{ v: 0, upright: false, angle: 0, joy: false }, { v: 0, upright: false, angle: 0, joy: false }];
 // 조이콘 기울기 → 핸들 (-1 왼쪽 ~ +1 오른쪽). 긴 축(X, 어깨 버튼 쪽 +)이 수평에서 기운 각도로 봄
 //  R을 가로로 쥐면 어깨 쪽이 오른쪽 → 오른쪽으로 꺾으면 X가 아래로(lean < 0). L은 반대
+// 지금 그쪽(dir: -1 왼쪽 · +1 오른쪽)으로 꺾을 만한 자리인가: 길이 그쪽으로 굽었거나, 길에서 틀어진 카트를 되돌리는 중
+function turning(p, dir) {
+  const k = game.state === 'race' && humanKart(p); if (!k) return false;
+  const off = wrapA(k.a - roadAng(k)), bend = k.cut >= 0 ? CUTS[k.cut].P.curv[k.cseg] : curvSpan(k.s - 2, k.s + 6, true);
+  return bend * dir > 0.008 || off * dir > 0.35 || Math.abs(off) > 2.5;
+}
 function joySteer(p, jc) {
   const st = tilt[p], ax = JC.lean(jc);
   if (jc.stick && jc.stick.y > 200 && jc.stick.y < 3900) {   // 가로로 쥔 조이콘 스틱도 핸들로 (세게 밀었을 때만: 가운데 값이 조이콘마다 조금 달라서)
@@ -2168,12 +2174,11 @@ function joySteer(p, jc) {
     if (Math.abs(y) > 0.5) return clamp(y, -1, 1);
   }
   if (ax === null) return st.v;   // 모르겠으면 그대로
-  // 60° 넘게 기움: 힘껏 꺾는 중일 수 있어서 끝까지 꺾은 것으로 봄. 1.5초 넘게 그대로면 세로로 든 것 → 가로로 잡으라고 알려줌
-  if (Math.abs(ax) <= 0.86) { jc.overAt = 0; st.upright = false; }
-  else if (!jc.overAt) jc.overAt = realNow();
-  else if (realNow() - jc.overAt > 1.5) { st.upright = true; return 0; }
   let ang = Math.asin(ax) * 180 / Math.PI * (jc.kind === 'L' ? 1 : -1);
   if (settings.flip[p]) ang = -ang;
+  // 60° 넘게 기움: 힘껏 꺾는 중일 수 있어서 끝까지 꺾은 것으로 봄. 꺾을 까닭이 없는 데서 1.5초 넘게 그러고 있으면 세로로 든 것 → 가로로 잡으라고 알려줌 (긴 굽이에서 힘껏 꺾는 동안은 안 셈)
+  const t = realNow(); jc.over = Math.abs(ax) <= 0.86 ? 0 : !jc.over ? 1e-6 : turning(p, Math.sign(ang)) ? jc.over : jc.over + t - jc.overAt; jc.overAt = t;
+  st.upright = jc.over > 1.5; if (st.upright) return 0;
   st.angle = ang;
   const full = settings.steerAngle, dead = 3;
   return Math.sign(ang) * clamp((Math.abs(ang) - dead) / (full - dead), 0, 1);
