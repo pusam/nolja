@@ -7,6 +7,7 @@
  *  몸 기준 자리: +x 그 선수의 왼손 쪽 · +y 위 · +z 앞. 세상 자리: 야구장 (x 오른쪽, y 외야 쪽, h 높이) → three의 (x, h, -y)
  *  kid(n) → 덩어리(BufferGeometry, 한 번만 만들어 둠)   new Body(n)  { mesh, set({ side 팀, alt 둘째 털, bat, glove }), place(x, y, h, dir), pose(배열), hand(왼/오) → 손 자리, tip() 방망이 끝 }
  *  POSE.xxx(…)  몸짓 배열  mix(a, b, k) 섞기 · mirror(a) 좌우 뒤집기
+ *  BB.wear = 'gym'  모자 대신 머리띠, 유니폼 대신 반팔 반바지 (동물 운동회가 씀. 몸을 처음 만들기 전에 정함)
  * ============================================================ */
 (() => {
   'use strict';
@@ -37,8 +38,19 @@
   const starG = () => prim('star', () => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.45 : 1, a = Math.PI / 2 + i * Math.PI / 5; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.25, bevelEnabled: false }); });
   const moonG = () => prim('moon', () => { const s = new THREE.Shape(), n = 14; for (let i = 0; i <= n; i++) { const a = -2.1 + 4.2 * i / n; s[i ? 'lineTo' : 'moveTo'](Math.cos(a), Math.sin(a)); } for (let i = n; i >= 0; i--) { const a = -1.75 + 3.5 * i / n; s.lineTo(-0.38 + Math.cos(a) * 0.88 * 0.93, Math.sin(a) * 0.88); } return new THREE.ExtrudeGeometry(s, { depth: 0.25, bevelEnabled: false }); });
 
+  function gym(M) {   // 운동회 차림: 반팔 · 반바지 · 맨 팔다리
+    M.add(ball(14, 10), HIP, [0, 0, 0], [0.168, 0.125, 0.148], null, PANTS); M.add(ring(0.16, 0.013, 18), HIP, [0, 0.082, 0], [1, 1, 0.9], null, TRIM, [Math.PI / 2, 0, 0], 0.2);
+    M.add(ball(16, 12), CHEST, [0, 0.1, 0], [0.187, 0.187, 0.157], null, TEAM); for (const s of [-1, 1]) M.add(ball(8, 6), CHEST, [s * 0.15, 0.185, 0], [0.077, 0.067, 0.077], null, TEAM); M.add(ring(0.095, 0.017, 14), CHEST, [0, 0.262, 0.005], 1, null, TRIM, [Math.PI / 2, 0, 0]);
+    M.add(starG(), CHEST, [0, 0.125, -0.15], [0.062, 0.062, 0.05], null, TRIM, [0, Math.PI, 0], 0.3); M.add(starG(), CHEST, [0, 0.135, 0.146], [0.05, 0.05, 0.05], null, TRIM, [-0.12, 0, 0], 0.3);
+    for (const [ua, fa] of [[UAL, FAL], [UAR, FAR]]) { M.add(tubeG(0.057, 0.07, 9), ua, [0, -0.05, 0], 1, null, TEAM); M.add(ring(0.053, 0.012, 12), ua, [0, -0.115, 0], 1, null, TRIM, [Math.PI / 2, 0, 0]); M.add(tubeG(0.044, 0.1, 8), ua, [0, -0.12, 0], 1, null, FUR); M.add(tubeG(0.043, 0.13, 8), fa, [0, -0.09, 0], 1, null, FUR); M.add(ball(10, 8), fa, [0, -0.2, 0], [0.062, 0.06, 0.062], null, FUR); }
+    for (const [th, sh] of [[THL, SHL], [THR, SHR]]) { M.add(tubeG(0.074, 0.08, 9), th, [0, -0.075, 0], 1, null, PANTS); M.add(ring(0.068, 0.011, 12), th, [0, -0.145, 0], 1, null, TRIM, [Math.PI / 2, 0, 0]); M.add(tubeG(0.05, 0.1, 8), th, [0, -0.13, 0], 1, null, FUR); M.add(tubeG(0.047, 0.11, 8), sh, [0, -0.08, 0], 1, null, FUR); M.add(ring(0.049, 0.013, 10), sh, [0, -0.15, 0], 1, '#ffffff', RAW, [Math.PI / 2, 0, 0]); M.add(ball(10, 7), sh, [0, -0.205, 0.04], [0.07, 0.052, 0.11], '#ffffff', RAW, null, 0.4); M.add(ball(8, 5), sh, [0, -0.232, 0.04], [0.072, 0.022, 0.112], '#ff7a4d'); M.add(ball(6, 5), sh, [0, -0.172, 0.075], [0.034, 0.02, 0.04], null, TEAM); }
+  }
+  function band(M, y = 0.1) {   // 머리띠: 뒤에서 묶고 두 끝이 나풀 (귀와 같은 뼈라 달리면 뒤로 날림)
+    M.add(can(0.955, 1.01, 1, 22), HEAD, [0, 0.262 + y, -0.004], [0.29, 0.056, 0.279], null, TEAM, [-0.13, 0, 0], 0.15); M.add(can(0.985, 1.012, 1, 22), HEAD, [0, 0.262 + y, -0.004], [0.2905, 0.014, 0.2795], null, TRIM, [-0.13, 0, 0]); M.add(ball(8, 6), HEAD, [0, 0.215 + y, -0.282], [0.04, 0.036, 0.03], null, TEAM);
+    for (const s of [-1, 1]) M.add(box(), EARS, [s * 0.035, -0.225 + y, -0.302], [0.046, 0.17, 0.012], null, TEAM, [0.34, 0, s * 0.24]);
+  }
   function trunk(M, o = {}) {   // 몸통 · 팔 · 다리 (모두 같은 유니폼)
-    const skin = o.skin || [1, 1, 1], paw = o.paw === undefined ? FUR : o.paw;
+    if (BB.wear === 'gym') return gym(M); const skin = o.skin || [1, 1, 1], paw = o.paw === undefined ? FUR : o.paw;
     M.add(ball(14, 10), HIP, [0, 0, 0], [0.165, 0.125, 0.145], null, PANTS); M.add(ring(0.158, 0.014, 18), HIP, [0, 0.085, 0], [1, 1, 0.9], '#20233a', RAW, [Math.PI / 2, 0, 0], 0.4); M.add(ball(6, 5), HIP, [0, 0.085, 0.145], 0.02, '#ffe27a', RAW, null, 0.9);
     M.add(ball(16, 12), CHEST, [0, 0.1, 0], [0.185, 0.185, 0.155], null, TEAM); for (const s of [-1, 1]) M.add(ball(8, 6), CHEST, [s * 0.15, 0.185, 0], [0.075, 0.065, 0.075], null, TEAM);
     M.add(ring(0.095, 0.017, 14), CHEST, [0, 0.262, 0.005], 1, null, TRIM, [Math.PI / 2, 0, 0]); for (let i = 0; i < 3; i++) M.add(ball(6, 4), CHEST, [0, 0.19 - i * 0.062, 0.137 + Math.sin(i * 1.2) * 0.013], [0.012, 0.012, 0.008], '#ffffff');
@@ -50,6 +62,7 @@
     M.add(ball(10, 8), GLOVE, [0, -0.03, 0.012], [0.105, 0.115, 0.062], '#9a5a2c', RAW, null, 0.35); for (let i = 0; i < 4; i++) M.add(tubeG(0.024, 0.075, 6), GLOVE, [(i - 1.5) * 0.047, -0.125 + Math.abs(i - 1.5) * 0.012, 0.018], 1, '#a9662f', RAW, [0, 0, (i - 1.5) * 0.2], 0.35); M.add(tubeG(0.026, 0.06, 6), GLOVE, [-0.105, -0.05, 0.03], 1, '#a9662f', RAW, [0, 0, -0.9], 0.35); M.add(ball(8, 6), GLOVE, [0, -0.05, 0.05], [0.066, 0.075, 0.03], '#6f3d1c');
   }
   function cap(M, y = 0.1, brim = true) {   // 야구 모자
+    if (BB.wear === 'gym') return band(M, y);
     M.add(dome(Math.PI * 0.5, 16), HEAD, [0, 0.27 + y, -0.012], [0.305, 0.232, 0.302], null, TEAM, [-0.1, 0, 0], 0.35); M.add(can(1, 1, 1, 16), HEAD, [0, 0.268 + y, -0.012], [0.299, 0.014, 0.296], '#232848', RAW, [-0.1, 0, 0]); if (brim) M.add(ball(14, 6), HEAD, [0, 0.285 + y, 0.29], [0.18, 0.016, 0.135], null, TRIM, [0.2, 0, 0], 0.35); M.add(ball(6, 5), HEAD, [0, 0.5 + y, -0.035], [0.03, 0.02, 0.03], null, TRIM);
     for (const [g, k] of [[moonG(), MOON], [starG(), STAR]]) M.add(g, HEAD, [0, 0.375 + y, 0.262], [0.052, 0.052, 0.05], null, k, [-0.52, 0, 0], 0.4);
   }
@@ -189,6 +202,9 @@ void main() {
     tip(k = 1) { const a = this.batAt, d = this.batDir; return a ? this.world([a[0] + d[0] * BAT_LEN * k, a[1] + d[1] * BAT_LEN * k, a[2] + d[2] * BAT_LEN * k]) : null; }
   }
 
-  BB.kidDetail = k => { if (k === fine) return; fine = k; for (const o of [PRIM, made]) for (const n in o) { o[n].dispose(); delete o[n]; } };
-  Object.assign(BB, { POSE, AT, Body, kid, mix, mirror, poseOf: P, LIGHT, BAT_LEN, ease });
+  const wipe = o => { for (const n in o) { o[n].dispose(); delete o[n]; } }, rough = {};
+  BB.kidDetail = k => { if (k === fine) return; fine = k; wipe(PRIM); wipe(made); };
+  // 그림자로만 쓸 성긴 몸 (꼭짓점이 셋 중 하나). 뼈 번호는 같음
+  BB.kidRough = n => { if (rough[n]) return rough[n]; const was = fine, keep = Object.assign({}, PRIM), had = made[n]; for (const k in PRIM) delete PRIM[k]; delete made[n]; fine = 0.4; rough[n] = kid(n); wipe(PRIM); Object.assign(PRIM, keep); fine = was; if (had) made[n] = had; else delete made[n]; return rough[n]; };
+  Object.assign(BB, { POSE, AT, Body, kid, mix, mirror, poseOf: P, LIGHT, BAT_LEN, ease, BONES, FRAG, shape: { Mold, ball, tubeG, cone, box, ring, can, dome, starG, moonG }, m34: { I34, mul, rt, pt } });   // 뒤의 셋은 운동회 소품이 같이 씀
 })();
