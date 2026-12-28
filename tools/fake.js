@@ -33,7 +33,7 @@ function fakeGPU(THREE) {
     return { uni: new Map([...vu, ...fu]), at: [...at.keys(), 'position', ...(/\bnormal\b/.test(V) ? ['normal'] : []), ...(/\buv\b/.test(V) ? ['uv'] : [])] };
   }
   g.Renderer = class {
-    constructor({ canvas }) { Object.assign(this, { domElement: canvas, capabilities: { isWebGL2: true, getMaxAnisotropy: () => 16 }, extensions: { has: () => true }, info: { render: { calls: 0, triangles: 0 }, memory: {}, programs: [] }, autoClear: true, pr: 1 }); for (const k of ['setSize', 'setViewport', 'setScissor', 'setScissorTest', 'setClearColor', 'clear', 'clearDepth', 'dispose', 'forceContextLoss']) this[k] = noop; }
+    constructor({ canvas }) { Object.assign(this, { domElement: canvas, shadowMap: { enabled: false, type: 0 }, capabilities: { isWebGL2: true, getMaxAnisotropy: () => 16 }, extensions: { has: () => true }, info: { render: { calls: 0, triangles: 0 }, memory: {}, programs: [] }, autoClear: true, pr: 1 }); for (const k of ['setSize', 'setViewport', 'setScissor', 'setScissorTest', 'setClearColor', 'clear', 'clearDepth', 'dispose', 'forceContextLoss', 'compile']) this[k] = noop; }
     getPixelRatio() { return this.pr; } setPixelRatio(v) { this.pr = v; } setRenderTarget(t) { if (t) { t.texture.onTarget = true; hold('tex', t); } }
     render(scene, cam) {
       const R = this.info.render; R.calls = R.triangles = 0; g.draws++; if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld(); if (!cam.parent && cam.matrixWorldAutoUpdate) cam.updateMatrixWorld(); if (!fine(cam.matrixWorld) || !fine(cam.projectionMatrix)) bad('카메라 자리가 망가짐'); eye.setFromProjectionMatrix(PV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); g.list = [];

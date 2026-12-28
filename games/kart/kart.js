@@ -4561,11 +4561,11 @@ void main(){
   p.x += sin(uTime * 0.8 + aSeed * 6.28) * 1.2; p.z += cos(uTime * 0.6 + aSeed * 9.0) * 0.8;
   vec3 rel = mod(p - cameraPosition + uBox * 0.5, uBox) - uBox * 0.5;
   vec4 mv = viewMatrix * vec4(cameraPosition + rel, 1.0);
-  vA = smoothstep(uBox.x * 0.5, uBox.x * 0.3, length(rel.xz));
+  vA = 1.0 - smoothstep(uBox.x * 0.3, uBox.x * 0.5, length(rel.xz));
   gl_PointSize = max(1.0, (0.06 + aSeed * 0.06) * uScale / max(0.5, -mv.z));
   gl_Position = projectionMatrix * mv;
 }`;
-const SNOW_FS = `uniform vec3 uColor; varying float vA; void main(){ float d = length(gl_PointCoord - vec2(0.5)); if (d > 0.5) discard; gl_FragColor = vec4(uColor, vA * 0.9 * smoothstep(0.5, 0.15, d)); }`;
+const SNOW_FS = `uniform vec3 uColor; varying float vA; void main(){ float d = length(gl_PointCoord - vec2(0.5)); if (d > 0.5) discard; gl_FragColor = vec4(uColor, vA * 0.9 * (1.0 - smoothstep(0.15, 0.5, d))); }`;
 // 오로라: 멀리 높은 곳에 초록·청록·분홍 빛 커튼 (아래가 밝고 위로 갈수록 사라짐, 빛을 더하는 섞기) + 별. 커튼은 천천히 일렁임 (안개 무시, 카메라 끝 900m 안)
 function buildAurora(Sc) {
   const cx = MAP.x0 + MAP.w / 2, cz = MAP.z0 + MAP.h / 2, R = Math.max(MAP.w, MAP.h) / 2 + 200, rng = mulberry32(5);

@@ -2,7 +2,7 @@
 // 데모·대전·캐릭터 선택·조이콘 입력·그래픽 자동 조절을 확인.  실행: node tools/test_tennis.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const root = path.join(__dirname, '..');
-const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/pads.js', 'shared/characters.js', 'games/tennis/tennis.js'];
+const files = ['shared/vendor/three.min.js', 'shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/pads.js', 'shared/characters.js', 'games/tennis/stadium.js', 'games/tennis/tennis.js'];
 const scripts = files.map(f => fs.readFileSync(path.join(root, f), 'utf8'));
 for (const s of scripts) new vm.Script(s);
 console.log('문법 OK');
@@ -1329,6 +1329,45 @@ function swingReports({ beta, side, head, roll, peakDps = 1400 }) {
 }
 
 // 16) 조이콘 자리 (가짜 WebHID): 하나가 끊겨도 남은 조이콘 자리는 그대로 · 못 열면 오류를 알려주고 목록에서 빠짐
+// ---------- 경기장: 구경꾼 · 심판 · 볼키즈 · 꽃가루 (stadium.js) ----------
+{
+  const D = G3.stadium, F = D.fans, seats = F.mesh.geometry.attributes.aP, C = ST.C, U = D.uni; let inside = 0, low = 0; for (let i = 0; i < seats.count; i++) { const x = seats.getX(i), z = seats.getZ(i); if (Math.abs(x) < 10 && z > -(C.len + 6.2)) inside++; if (seats.getY(i) < 1) low++; }
+  assert(F.full > 1000 && !inside && !low, `구경꾼 ${F.full}명이 모두 공이 튕기는 울타리 밖 관중석에 앉음`);
+  const q0 = ST.gfx.level, at = {}; for (const lv of ['high', 'mid', 'low', 'lowest']) { ST.applyQuality(lv); at[lv] = [F.mesh.geometry.instanceCount, !!F.mesh.material.defines.SOFT, F.mesh.material.alphaToCoverage]; }
+  assert(at.high[0] === F.full && at.mid[0] === F.full && at.low[0] < F.full * 0.7 && at.lowest[0] < at.low[0] && at.mid[1] && at.mid[2] && !at.low[1] && !at.low[2], `그래픽을 낮추면 구경꾼을 줄임 (${Object.values(at).map(a => a[0]).join(' → ')})`); ST.applyQuality(q0);
+
+  // 점수가 난 편이 더 신나 하고, 심판은 그쪽 날개를 듦. 볼키즈는 공을 주우러 갔다가 다음 랠리 전에 돌아옴 (네트는 안 뚫음)
+  const S = ST.settings; S.mode = '2p'; S.gamesToWin = 3; ST.startMatch(); G.forceCPU = [true, true]; ST.startServe();
+  const wins = [0, 0], loud = [0, 0], wing = [0, 0]; let was = '', seen = false, trips = 0, reached = 0, away = 0, crossed = 0, near = 99, went = false, party = 0;
+  step(200, { each: () => {
+    const s = G.state, w = G.log.length ? G.log[G.log.length - 1].winner : -1, since = ST.T() - G.stateT, c = U.uCheer.value;
+    if (s === 'pointEnd' && was !== s) { wins[w]++; near = 99; went = seen = false; }
+    if (s === 'pointEnd' && since > 0.6 && !seen) { seen = true; if ((w ? c.y : c.x) > 0.35 && (w ? c.x : c.y) < 0.2) loud[w]++; const up = D.judge.wings.map(m => Math.abs(m.rotation.x)); if (up[w ? 0 : 1] > 1 && up[w ? 1 : 0] < 0.3) wing[w]++; }
+    if (s === 'pointEnd') { const k = D.kids.find(v => v.go); if (k) { went = true; const b = ST.ballPos(G.shot, ST.T()); near = Math.min(near, Math.hypot(k.x - b.x, k.z + b.y)); } }
+    if (s === 'serve' && was === 'pointEnd' && went) { trips++; if (near < 0.6) reached++; }
+    if (s === 'rally' && was !== s && D.kids.some(k => Math.hypot(k.x - k.home[0], k.z - k.home[1]) > 0.5)) away++;
+    if (D.kids.some(k => Math.abs(k.z + C.net) < 0.2 && Math.abs(k.x) < 6.4)) crossed++; if (D.rain.visible && s !== 'matchEnd') party++; was = s;
+  } });
+  assert(wins[0] > 1 && wins[1] > 1 && loud.join() === wins.join() && wing.join() === wins.join(), `점수가 난 쪽 구경꾼이 신나고 심판이 그쪽을 가리킴 (P1 ${wins[0]}점 · P2 ${wins[1]}점)`);
+  assert(trips > 2 && reached >= trips * 0.8 && !away && !crossed, `볼키즈가 공을 주우러 ${trips}번 나가 ${reached}번 닿고, 다음 랠리 전에 제자리로`);
+  // 모두가 공을 봄: 공이 오가면 심판의 고개도 따라 돎
+  let lo = 9, hi = -9; ST.startMatch(); G.forceCPU = [true, true]; ST.startServe(); step(40, { each: () => { if (G.state === 'rally') { lo = Math.min(lo, D.judge.head.rotation.y); hi = Math.max(hi, D.judge.head.rotation.y); } } });
+  assert(lo < -0.4 && hi > 0.4 && Math.abs(U.uBall.value.x) < 11, `심판이 공을 따라 고개를 돌림 (${lo.toFixed(1)} ~ ${hi.toFixed(1)})`);
+  // 꽃가루는 경기가 끝났을 때만
+  G.games = [S.gamesToWin, 0]; G.gameWon = 0; G.state = 'pointEnd'; G.stateT = ST.T() - 9; step(0.5); const rain = D.rain.visible && G.state === 'matchEnd'; step(8); const still = D.rain.visible; ST.startMatch(); step(0.2);
+  assert(rain && still && !D.rain.visible && !party, '이기면 꽃가루가 내리고, 새 판을 시작하면 그침'); G.forceCPU = null; ST.toMenu(); step(0.5); const f = sceneFinite(); assert(!f.bad, `경기장까지 모두 멀쩡한 자리 ${f.where}`);
+}
+
+// ---------- 그림: 가짜 그래픽 장치로 네 단계 모두 그려 봄 (셰이더에 안 준 값 · 없는 점 · 쌓이는 것) ----------
+{
+  const FAKE = require('./fake.js'), X = FAKE.page({ flag: '__ST_HEADLESS', draw: true, seed: 7 }); X.sb.speechSynthesis = { cancel: noop, speak: noop }; X.sb.SpeechSynthesisUtterance = function () {}; X.els.hud = Object.assign(X.mk('hud'), FAKE.paper(1920, 1080)); X.load(files.map(f => new vm.Script(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f })));
+  const N = X.sb.__ST, gpu = X.gpu, run = sec => { for (let i = 0; i < Math.round(sec * 20); i++) { FAKE.CLOCK.now += 1 / 20; N.update(); N.render(); } }, odd = () => gpu.bad.slice(0, 4).join(' / ') || X.errors.slice(0, 2).join(' / '), size = () => ['geo', 'mat', 'tex'].map(k => gpu.live[k].size).join('/'), many = [];
+  run(2); const menu = odd(); N.openSelect(); run(0.6); N.selMove(0, 1); N.selMove(1, 1); run(0.4); N.settings.mode = '2p'; N.startMatch(); N.game.forceCPU = [true, true]; N.startServe();
+  for (const lv of ['high', 'mid', 'low', 'lowest', 'high', 'low', 'high']) { N.applyQuality(lv); gpu.calls = gpu.tris = 0; run(4); many.push(gpu.calls + '·' + Math.round(gpu.tris / 1000)); }
+  N.game.games = [N.settings.gamesToWin, 0]; N.game.gameWon = 0; N.game.state = 'pointEnd'; N.game.stateT = N.T() - 9; run(3); const a = size(); for (let i = 0; i < 4; i++) { N.startMatch(); run(0.3); N.toMenu(); run(0.3); N.applyQuality(i % 2 ? 'high' : 'low'); run(0.3); } const b = size();
+  assert(!menu && !odd() && N.game.demo && a === b, `메뉴 · 고르기 · 네 단계 경기 · 시상을 모두 그림 (그리기·세모 천 개 ${many.join(' ')} · 쌓임 ${a} → ${b}) ${odd()}`);
+}
+
 const finishChecks = () => {
   assert(errors.length === 0, '전체 예외 없음' + (errors[0] ? ' — ' + errors[0] : ''));
   assert(draw.nan === 0, '전체 HUD NaN 없음');

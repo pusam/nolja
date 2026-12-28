@@ -70,7 +70,7 @@ const game = {
   rally: 0, longest: 0, nice: [0, 0], slip: [0, 0], told: false,   // slip: 한 점도 못 따고 박자를 놓쳐 잃은 점수 (아이 도움 알림)
   stateT: 0, shot: null, cpuSwing: null, cpuServeAt: 0,
   serveStage: 'ready', toss: null, faults: 0, cpuServePow: 0.6,   // 서브: ready → toss(공이 떠 있음) → hit, faults = 이번 포인트 폴트 수
-  msg: null, shake: 0, gameWon: -1, winner: -1, crowdT: -9,
+  msg: null, shake: 0, gameWon: -1, winner: -1, crowdT: -9, fans: [0, 0],   // fans: 구경꾼이 신난 만큼 [P1 편, P2 편]
   coop: false, runs: [], aid: false, prior: {}, topped: false, yay: null,   // 함께 랠리: 공마다 몇 번 이어졌나 · 아이 도움을 쓴 판인가 · 이 판 전의 기록 · 그 기록을 넘었나 · 응원 글
   forceCPU: null,      // 테스트용: [true, true]면 둘 다 CPU
   log: [],
@@ -352,12 +352,13 @@ function coopHit() {   // 이어질 때마다: 고비마다 응원하고, 지난
   game.aid = game.aid || helped(0) || helped(1); const n = game.rally, best = coopPrior();
   if (coopSum() >= 60) stick('t-team'); if (n >= COOP.full) stick('t-hundred');
   if (n >= COOP.full) { game.shot.resolved = true; endBall(-1, '만점!', '#facc15'); return; }
-  if (best && !game.topped && coopSum() > best) { game.topped = true; yay('새 기록!', '#facc15'); sfx.applause(0.9); umpire('새 기록!'); return; }
-  if (n % 10 === 0) { yay(`${n}번!`); spawnSparks(ballPos(game.shot, T()), '#facc15', 26); sfx.applause(clamp(0.3 + n * 0.008, 0.3, 0.9)); umpire(`${countKo(n)} 번!`); }
+  if (best && !game.topped && coopSum() > best) { game.topped = true; yay('새 기록!', '#facc15'); joy(1); sfx.applause(0.9); umpire('새 기록!'); return; }
+  if (n % 10 === 0) { yay(`${n}번!`); joy(0.5 + n * 0.005); spawnSparks(ballPos(game.shot, T()), '#facc15', 26); sfx.applause(clamp(0.3 + n * 0.008, 0.3, 0.9)); umpire(`${countKo(n)} 번!`); }
 }
+const joy = k => { game.crowdT = T(); game.fans = [k, k].map(v => clamp(v, 0, 1)); };   // 양쪽 구경꾼 모두 신남
 function endBall(lost, text, color) {   // 공 하나가 끝남. lost: 놓친 사람 (만점이면 -1)
   const n = game.rally, left = COOP.balls - game.runs.length - 1, p = players[lost];
-  game.state = 'pointEnd'; game.stateT = T(); game.cpuSwing = null; game.crowdT = T(); game.yay = null;
+  game.state = 'pointEnd'; game.stateT = T(); game.cpuSwing = null; game.yay = null; joy(0.3 + n * 0.025);
   game.longest = Math.max(game.longest, n); game.runs.push(n); coopPrior();
   if (coopSum() > coopBest()) { const all = S.get('tennis.coopBest', null); S.set('tennis.coopBest', Object.assign({}, all && typeof all === 'object' ? all : {}, { [coopKey(game.aid)]: coopSum() })); }
   game.log.push({ winner: 1 - lost, text, rally: n, kind: game.shot ? game.shot.kind : '' });
@@ -371,7 +372,7 @@ function endBall(lost, text, color) {   // 공 하나가 끝남. lost: 놓친 �
   if (n) umpire(`${countKo(n)} 번`);
 }
 function finishCoop() {
-  game.state = 'matchEnd'; game.stateT = T(); game.winner = -1; game.cpuSwing = null; game.crowdT = T();
+  game.state = 'matchEnd'; game.stateT = T(); game.winner = -1; game.cpuSwing = null; joy(1);
   const sum = coopSum(), best = coopPrior(), fresh = sum > best;
   players.forEach((p, i) => { p.x = p.tx = i ? 0.95 : -0.95; p.y = p.ty = 2.3; p.swingT = -9; p.flash = ''; });   // 나란히 앞으로 나와서 둘 다 폴짝
   $('resTitle').textContent = sum ? `${settings.mode === '2p' ? '둘이서' : '모두'} ${sum}번!${fresh ? ' 🏆' : ''}` : '괜찮아요, 다시 해 봐요!';
@@ -692,6 +693,7 @@ function endPoint(winner, text, color, line = '') {
   sfx.point(); rumblePlayer(winner, 0.35, 120);
   // 관중: 멋진 공·긴 랠리엔 큰 박수, 긴 랠리를 실수로 끝내거나 더블 폴트면 아쉬워함
   const great = ['위너!', '에이스!', '필살 샷!'].includes(text) || !!(game.shot && game.shot.kind === 'smash' && winner === game.shot.hitter);
+  game.fans[winner] = clamp((great ? 0.8 : 0.45) + game.rally * 0.03 + (game.gameWon >= 0 ? 0.3 : 0), 0, 1); game.fans[1 - winner] = 0.06;
   if (text === '더블 폴트!' || ((text === '네트!' || text === '아웃!') && game.rally >= 6)) sfx.groan();
   else sfx.applause(clamp((great ? 0.55 : 0.25) + game.rally * 0.04 + (game.gameWon >= 0 ? 0.25 : 0), 0.2, 1));
   umpire((line ? line + ', ' : '') + (game.gameWon >= 0 ? `게임, ${whoOf(winner)}` : scoreCall()));
@@ -726,7 +728,7 @@ function afterPoint() {
 }
 
 function finishMatch(w) {
-  game.state = 'matchEnd'; game.stateT = T(); game.winner = w; game.cpuSwing = null; game.crowdT = T();
+  game.state = 'matchEnd'; game.stateT = T(); game.winner = w; game.cpuSwing = null; game.crowdT = T(); game.fans[w] = 1; game.fans[1 - w] = 0.3;
   if (settings.mode === 'cpu' && settings.cpuLevel === 2 && !isCPU(w)) stick('t-champ');
   // 이긴 사람은 앞으로 나와서 세리머니, 진 사람은 뒤에서 풀 죽음
   const W = players[w], L = players[1 - w];
@@ -1248,7 +1250,7 @@ function applyQuality(level) {
   }
   gfx.level = level;
   gfx.mode3d = level !== '2d';
-  if (gfx.mode3d) applyShadows(!!Q[level].shadows);
+  if (gfx.mode3d) { applyShadows(!!Q[level].shadows); if (G3.stadium) G3.stadium.detail({ low: 0.62, lowest: 0.36 }[level] || 1, Q[level].aa); }
   if (gfx.mode3d && G3.renderer && !G3.lost) G3.renderer.compile(G3.scene, G3.camera);   // 셰이더 미리 만들기 (랠리 중에 처음 나오는 효과에서 멈칫하지 않게)
   const glc = $('gl'); if (glc) glc.style.display = gfx.mode3d ? 'block' : 'none';
   gfx.ignoreUntil = realNow() + 2.5; gfx.acc = 0; gfx.frames = 0;
@@ -1702,7 +1704,7 @@ function render2D() {
 //  - 렌더 해상도 상한 1080p, 실시간 그림자는 '높음'에서만
 // ============================================================
 const G3 = { available: typeof THREE !== 'undefined', built: false, renderer: null, aa: null, lost: false,
-  scene: null, camera: null, sun: null, stands: null, players: [], info: { calls: 0, tris: 0 }, focal: 1000, sway: 0, rise: 0, cssW: 1, cssH: 1, lastT: 0, camSnap: true };
+  scene: null, camera: null, sun: null, stadium: null, players: [], info: { calls: 0, tris: 0 }, focal: 1000, sway: 0, rise: 0, cssW: 1, cssH: 1, lastT: 0, camSnap: true };
 let K3 = null;   // three.js 임시 객체 (THREE가 있을 때만 생성)
 function k3() {
   if (K3) return K3;
@@ -1763,7 +1765,7 @@ function ensureScene3D() {
     gr.addColorStop(0, '#cbdaf5'); gr.addColorStop(0.58, '#eee5f1'); gr.addColorStop(1, '#fff0d9');
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
   });
-  Sc.fog = new THREE.Fog(0xf0e6e0, 48, 130);
+  Sc.fog = new THREE.Fog(0xe9e3f6, 60, 250);
   G3.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.3, 260);
   // 따뜻한 낮빛과 부드러운 보조광. 동적 조명 수는 기존과 동일하다.
   Sc.add(new THREE.HemisphereLight(0xf8f5dc, 0x60734d, 0.88));
@@ -1778,9 +1780,9 @@ function ensureScene3D() {
   const fill = new THREE.DirectionalLight(0xf6f2dd, 0.28);
   fill.position.set(0, 6, 16); fill.target.position.set(0, 1, -4);
   Sc.add(fill, fill.target);
-  // 바닥 · 코트
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), lam(0xb0c3a5));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.02, -12); ground.receiveShadow = true; Sc.add(ground);
+  // 코트 · 코트 둘레 바닥 (광고판까지)
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(21.4, 48.6), lam(AROUND));
+  apron.rotation.x = -Math.PI / 2; apron.position.set(0, -0.012, -8); apron.receiveShadow = true; Sc.add(apron);
   G3.courtTex = buildCourtTex();
   const court = new THREE.Mesh(new THREE.PlaneGeometry(18, 36), lam(0xffffff, { map: G3.courtTex }));
   court.rotation.x = -Math.PI / 2; court.position.set(0, 0, -C.net); court.receiveShadow = true; Sc.add(court);
@@ -1792,12 +1794,13 @@ function ensureScene3D() {
   buildFx3D(Sc);
 }
 
-// 코트 텍스처: 18m x 36m 판에 선을 그림 (윗변 = 먼 쪽)
+// 코트 텍스처: 18m x 36m 판에 선을 그림 (윗변 = 먼 쪽). 색은 빛을 받아 밝아질 것을 헤아려 조금 어둡게
+const AROUND = '#867dc0';
 function buildCourtTex() {
   const W = 1024, H = 2048, ppm = W / 18, d1 = C.net + 18;
   const X = x => (x + 9) * ppm, Y = d => (d1 - d) * ppm;
   return canvasTex(W, H, g => {
-    g.fillStyle = '#b8a0cf'; g.fillRect(0, 0, W, H);
+    g.fillStyle = AROUND; g.fillRect(0, 0, W, H);
     g.fillStyle = '#e5d4ad'; g.fillRect(X(-C.dblHalfW - 0.12), Y(C.len + 0.12), (2 * C.dblHalfW + 0.24) * ppm, (C.len + 0.24) * ppm);
     g.fillStyle = '#427c75'; g.fillRect(X(-C.dblHalfW), Y(C.len), 2 * C.dblHalfW * ppm, C.len * ppm);
     for (let band = 0; band < 8; band += 2) {
@@ -1849,75 +1852,22 @@ function buildNet3D(Sc) {
   sh.rotation.x = -Math.PI / 2; sh.position.set(0, 0.006, -(C.net + 0.4)); Sc.add(sh);
 }
 
-function buildStadium3D(Sc) {
-  // 둥근 나무 실루엣은 투명 텍스처 세 장으로 표현한다.
-  const treeTex = canvasTex(1024, 256, (g, w, h) => {
-    const rng = mulberry32(21);
-    for (let x = -40; x < w + 50; x += 38) {
-      const y = 100 + rng() * 48, r = 45 + rng() * 32;
-      g.fillStyle = '#506e50'; g.fillRect(x - 4, y + r * 0.5, 8, h);
-      g.fillStyle = ['#8bb6a2', '#b4c697', '#89aa9c', '#b8accd'][(rng() * 4) | 0];
-      g.beginPath(); g.ellipse(x, y, r * 0.78, r, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = 'rgba(209,220,161,0.16)'; g.beginPath(); g.ellipse(x - r * 0.15, y - r * 0.22, r * 0.48, r * 0.62, -0.3, 0, Math.PI * 2); g.fill();
-    }
-  });
-  const treesMat = basic(0xffffff, { map: treeTex, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide });
-  const backTrees = new THREE.Mesh(new THREE.PlaneGeometry(105, 23), treesMat);
-  backTrees.position.set(0, 10, -(C.len + 24)); Sc.add(backTrees);
-  for (const sx of [-1, 1]) {
-    const trees = new THREE.Mesh(new THREE.PlaneGeometry(70, 22), treesMat);
-    trees.rotation.y = sx * Math.PI / 2; trees.position.set(sx * 29, 9, -13); Sc.add(trees);
-  }
-  const crowd = canvasTex(1024, 512, (g, w, h) => {
-    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e7dff1'); gr.addColorStop(1, '#bcb4cf');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    const rows = 10, rh = h / rows;
-    for (let r = 0; r < rows; r++) {
-      g.fillStyle = 'rgba(73,73,40,0.16)'; g.fillRect(0, r * rh + rh * 0.84, w, rh * 0.16);
-      g.fillStyle = 'rgba(255,248,220,0.23)'; g.fillRect(0, r * rh, w, 3);
-    }
-    const rng = mulberry32(7), cols = ['#d7b274', '#f1e7d2', '#76988c', '#c88870', '#8d9a66', '#e3bd9c', '#8bafae'];
-    const skins = ['#f1c9a5', '#e3b086', '#8d5524', '#f7d7bd'];
-    for (let r = 0; r < rows; r++) for (let x = 12; x < w; x += rng() * 18 + 20) {
-      if (rng() < 0.25) continue;
-      const cy = r * rh + rh * 0.5 + (rng() - 0.5) * 6, rad = 5 + rng() * 2.5;
-      g.fillStyle = cols[(rng() * cols.length) | 0]; rr(g, x - rad, cy - rad * 0.2, rad * 2, rad * 1.8, rad * 0.5); g.fill();
-      g.fillStyle = skins[(rng() * skins.length) | 0]; circ(g, x, cy - rad * 0.6, rad * 0.75);
-    }
-  });
-  const crowdMat = rep => { const t = crowd.clone(); t.wrapS = THREE.RepeatWrapping; t.repeat.set(rep, 1); t.needsUpdate = true; return basic(0xffffff, { map: t }); };
-  const stands = new THREE.Group(); Sc.add(stands); G3.stands = stands;
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(80, 9), crowdMat(5));
-  back.rotation.x = -0.82; back.position.set(0, 3.4, -(C.len + 13)); stands.add(back);
-  for (const sx of [-1, 1]) {
-    const side = new THREE.Mesh(new THREE.PlaneGeometry(56, 9), crowdMat(3.5));
-    side.rotation.order = 'YXZ'; side.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2; side.rotation.x = -0.82;
-    side.position.set(sx * 18.5, 3.4, -14); stands.add(side);
-  }
-  // 광고판
-  const ad = canvasTex(512, 64, (g, w, h) => {
-    g.fillStyle = '#605788'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#c4b987'; g.fillRect(0, h - 3, w, 3); g.fillRect(0, 0, w, 3);
-    g.fillStyle = '#f6edd2'; g.font = `700 25px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('NOLJA  /  MONSTER RALLY', w / 2, h / 2);
-  });
-  const adMat = len => { const t = ad.clone(); t.wrapS = THREE.RepeatWrapping; t.repeat.set(len / 7, 1); t.needsUpdate = true; return basic(0xffffff, { map: t }); };
-  const backAd = new THREE.Mesh(new THREE.PlaneGeometry(35, 1), adMat(35)); backAd.position.set(0, 0.5, -(C.len + 6.3)); Sc.add(backAd);
-  for (const sx of [-1, 1]) {
-    const a = new THREE.Mesh(new THREE.PlaneGeometry(42, 1), adMat(42));
-    a.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2; a.position.set(sx * 11.5, 0.5, -12); Sc.add(a);
-  }
-  // 낮 경기장의 조명과 이펙트용 빛 텍스처
+function buildStadium3D(Sc) {   // 관중석 · 구경꾼 · 심판 · 볼키즈 · 하늘 (stadium.js)
+  if (N.court) { G3.stadium = N.court.make(C, PADS.tv); Sc.add(G3.stadium.root); }
+  // 필살 샷이 빛나는 그림
   G3.glowTex = canvasTex(128, 128, (g, w, h) => {
     const rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     rg.addColorStop(0, 'rgba(255,250,225,1)'); rg.addColorStop(0.25, 'rgba(255,245,210,0.55)'); rg.addColorStop(1, 'rgba(255,240,200,0)');
     g.fillStyle = rg; g.fillRect(0, 0, w, h);
   });
-  const poleMat = lam(0x365342), lampMat = lam(0xf1e4bf), poleGeo = new THREE.CylinderGeometry(0.12, 0.18, 15, 8), lampGeo = new THREE.BoxGeometry(2.2, 0.6, 0.3);
-  for (const [x, d] of [[-17, 35], [17, 35], [-21, 18], [21, 18]]) {
-    const pole = new THREE.Mesh(poleGeo, poleMat); pole.position.set(x, 7.5, -d); Sc.add(pole);
-    const lamp = new THREE.Mesh(lampGeo, lampMat); lamp.position.set(x, 15, -d); lamp.lookAt(0, 0, -12); Sc.add(lamp);
-  }
+}
+// 점수가 난 쪽 구경꾼이 신나 하고(멋진 공일수록 크게), 랠리가 길어질수록 모두 들썩. 심판은 딴 쪽을 가리키고 볼키즈는 공을 주우러 감
+function syncStadium(t, dt, bp) {
+  if (!G3.stadium) return;
+  const st = game.state, ct = t - game.crowdT, end = st === 'matchEnd', base = st === 'rally' ? clamp(0.05 + game.rally * 0.02, 0.05, 0.36) : 0.05, k = end ? 1 : ct >= 0 && ct < 2.6 ? Math.min(1, (2.6 - ct) / 1.4) : 0;
+  const ball = st === 'select' || end ? { x: 0, y: 1.1, z: -2.3 } : bp ? { x: bp.x, y: bp.z, z: -bp.y } : null;
+  G3.stadium.tick(dt, { ball, cheer: [0, 1].map(i => Math.max(base, game.fans[i] * k)), call: st === 'pointEnd' && ct > 0.25 && ct < 1.9 && !game.coop ? (game.fans[0] > game.fans[1] ? 1 : -1) : 0,
+    fetch: st === 'pointEnd' && ct > 0.5 && bp ? { x: bp.x, z: -bp.y } : null, party: end });
 }
 
 // ---------- 3D 캐릭터 (공용 모델 + 테니스 전용 스윙 궤적) ----------
@@ -2075,7 +2025,7 @@ function syncPlayer3D(p, t) {
 const PT_VS = `attribute float aSize; attribute float aAlpha; attribute vec3 aColor; uniform float uScale; varying float vA; varying vec3 vC;
 void main(){ vA = aAlpha; vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = max(1.5, aSize * uScale / max(0.5, -mv.z)); gl_Position = projectionMatrix * mv; }`;
 const PT_FS = `varying float vA; varying vec3 vC;
-void main(){ float d = length(gl_PointCoord - vec2(0.5)); if (d > 0.5) discard; gl_FragColor = vec4(vC, vA * smoothstep(0.5, 0.32, d)); }`;
+void main(){ float d = length(gl_PointCoord - vec2(0.5)); if (d > 0.5) discard; gl_FragColor = vec4(vC, vA * (1.0 - smoothstep(0.32, 0.5, d))); }`;
 function makePoints(n, additive) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
@@ -2093,6 +2043,9 @@ function buildBall3D(Sc) {
   Sc.add(G3.ball);
   G3.ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.13, 16), basic(0x000000, { transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
   G3.ballShadow.rotation.x = -Math.PI / 2; Sc.add(G3.ballShadow);
+  // 공 둘레: 짙은 테와 하얀 빛 (알록달록한 구경꾼 앞을 지나도 공이 눈에 띄게)
+  const rim = canvasTex(64, 64, g => { const rg = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [at, c] of [[0, 'rgba(58,38,104,0.9)'], [0.6, 'rgba(58,38,104,0.9)'], [0.68, 'rgba(255,255,255,0.75)'], [0.78, 'rgba(255,255,255,0.4)'], [1, 'rgba(255,255,255,0)']]) rg.addColorStop(at, c); g.fillStyle = rg; g.fillRect(0, 0, 64, 64); });
+  G3.ballRim = new THREE.Sprite(new THREE.SpriteMaterial({ map: rim, depthWrite: false, transparent: true })); G3.ballRim.visible = false; Sc.add(G3.ballRim);
   G3.ballGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: G3.glowTex, color: 0xfb923c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
   G3.ballGlow.visible = false; Sc.add(G3.ballGlow);
 }
@@ -2108,13 +2061,13 @@ function buildFx3D(Sc) {
 }
 function syncBall3D(bp) {
   const b = G3.ball, tr = G3.trail;
-  if (!bp) { b.visible = G3.ballShadow.visible = G3.ballGlow.visible = false; tr.geometry.setDrawRange(0, 0); return; }
-  b.visible = G3.ballShadow.visible = true;
+  if (!bp) { b.visible = G3.ballRim.visible = G3.ballShadow.visible = G3.ballGlow.visible = false; tr.geometry.setDrawRange(0, 0); return; }
+  b.visible = G3.ballRim.visible = G3.ballShadow.visible = true;
   b.position.set(bp.x, Math.max(0, bp.z) + 0.07, -bp.y);
   // 멀리 있어도 잘 보이도록 최소 크기 보장
   const depth = Math.max(0.5, K3.v.copy(b.position).sub(G3.camera.position).dot(K3.fwd));
-  const sc = clamp(4.5 / (0.1 * G3.focal / depth), 1, 2.6);
-  b.scale.setScalar(sc);
+  const sc = clamp(Math.max(4.5, G3.focal * 0.0043) / (0.1 * G3.focal / depth), 1, 3);
+  b.scale.setScalar(sc); G3.ballRim.position.copy(b.position); G3.ballRim.scale.setScalar(0.2 * sc / 0.52);
   G3.ballShadow.position.set(bp.x, 0.013, -bp.y); G3.ballShadow.scale.setScalar(sc);
   G3.ballShadow.material.opacity = clamp(0.45 - bp.z * 0.07, 0.1, 0.45);
   const s = game.state === 'serve' ? null : game.shot;
@@ -2195,8 +2148,7 @@ function sync3D() {
   for (const p of players) syncPlayer3D(p, t);
   syncBall3D(bp);
   syncFx3D(t);
-  const ct = t - game.crowdT;   // 점수 나면 관중 들썩
-  G3.stands.position.y = ct >= 0 && ct < 1.4 ? Math.abs(Math.sin(ct * 16)) * 0.18 * (1 - ct / 1.4) : 0;
+  syncStadium(t, dt, bp);
 }
 
 // 3D 위치 → HUD 가상 좌표

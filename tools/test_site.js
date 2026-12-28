@@ -54,6 +54,8 @@ console.log('\nTV 브라우저가 모르는 문법');
   const js = find(/\.(js|html)$/, [/\.at\(-?\w+\)/, /structuredClone/, /Object\.(hasOwn|groupBy)/, /\.findLast(Index)?\(/, /\.to(Sorted|Reversed|Spliced)\(/, /\.roundRect\(/, /static \{/, /AbortSignal\.(timeout|any)/, /randomUUID/, /Promise\.withResolvers/, /\.replaceChildren\(/, /createConicGradient/, /\.checkVisibility\(/, /Intl\.Segmenter/, /(show|toggle|hide)Popover/, /startViewTransition/, /\.with\(\d/, /Array\.fromAsync/]);
   const css = find(/\.(css|html)$/, [/:(has|is|where)\(/, /color-mix\(/, /@(container|layer|property)\b/, /[\s{;](inset|aspect-ratio|translate|rotate|scale):/, /[\s{;]&[\s:.]/, /:modal\b/, /[\s{;](margin|padding|inset)-(inline|block):/, /@media[^{]*[<>]=/, /\d(cqw|cqh|cqi|lh|svh|lvh)\b/, /[\s{;]mask(-image)?:/, /animation-timeline|@starting-style/]);
   assert(!js.length, `스크립트${js.length ? ' — ' + js.join(', ') : ''}`);
+  const back = all.filter(f => f.endsWith('.js')).flatMap(f => [...read(f).matchAll(/smoothstep\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,/g)].filter(m => +m[1] >= +m[2]).map(m => `${f}: ${m[0]}…`));
+  assert(!back.length, `셰이더의 smoothstep은 작은 끝부터 (거꾸로 쓰면 기기마다 다르게 나옴)${back.length ? ' — ' + back.join(' · ') : ''}`);
   assert(!css.length, `모양${css.length ? ' — ' + css.join(', ') : ''}`);
   const dvh = all.filter(f => f.endsWith('.css')).flatMap(f => read(f).split(/[{}]/).filter(b => /\ddvh/.test(b)).flatMap(b => { const d = b.split(';').map(x => x.trim()); return d.filter((x, i) => /\ddvh/.test(x) && !(i > 0 && /\dvh/.test(d[i - 1]) && d[i - 1].split(':')[0] === x.split(':')[0])).map(x => f + ': ' + x); }));
   assert(!dvh.length, `dvh 앞에는 옛 브라우저가 읽을 vh가 있음${dvh.length ? ' — ' + dvh.join(', ') : ''}`);
