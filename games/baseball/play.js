@@ -30,7 +30,7 @@
   class Play {
     constructor(o) {
       this.hit = o.hit; this.outs0 = o.outs || 0; this.rnd = o.rnd || Math.random; this.K = SKILL[clamp(o.skill === undefined ? 1 : o.skill, 0, 2)]; this.t = 0; this.done = false; this.events = []; this.result = null; this.lead = 0; this.endAt = 0; this.madeOuts = []; this.runs = [];
-      const p = this.hit.at(0); this.ball = { x: p.x, y: p.y, h: p.h, st: 'fly', by: -1, from: null }; this.men = POST.map(([x, y], i) => ({ i, x, y, dir: Math.atan2(-x, -y), run: 0, act: '', actT: -9, tx: x, ty: y, wait: this.K.react * (0.9 + this.rnd() * 0.25), speed: this.K.run[i > 5 ? 1 : 0] * (0.97 + this.rnd() * 0.06) }));
+      const p = this.hit.pos(0); this.ball = { x: p.x, y: p.y, h: p.h, st: 'fly', by: -1, from: null }; this.men = POST.map(([x, y], i) => ({ i, x, y, dir: Math.atan2(-x, -y), run: 0, act: '', actT: -9, tx: x, ty: y, wait: this.K.react * (0.9 + this.rnd() * 0.25), speed: this.K.run[i > 5 ? 1 : 0] * (0.97 + this.rnd() * 0.06) }));
       const man = (id, base, k) => ({ id, s: base * L, base, to: base, start: base, out: false, home: false, wait: k, nerve: 0.08 + this.rnd() * 0.42 - (this.rnd() < 0.12 ? 0.3 : 0), x: 0, y: 0, dir: 0, run: 0 });
       this.legs = [man(o.batter, 0, START), ...(o.runners || []).slice().sort((a, b) => b.base - a.base).map(r => man(r.id, r.base, 0.22))]; for (const r of this.legs) Object.assign(r, spot(r.s));
       this.plan(); this.send();
@@ -127,7 +127,7 @@
         if (u >= 1) { m.x = m.tx; m.y = m.ty; this.take(m, 0.8); this.say('pick', { by: m.i, x: B.x, y: B.y, h: 1, base: B.to }); this.judge(B.to); }
       }
       this.fielders(dt); this.runners(dt);
-      if (H.hr >= 0) { if (!this.endAt && this.over && (this.legs.every(r => r.home) || this.t > this.over + 9)) this.endAt = this.t + 0.4; }
+      if (H.hr >= 0) { if (!this.endAt && this.over && (this.legs.every(r => r.home) || this.t > this.over + 4.6)) this.endAt = this.t + 0.4; }
       else if (!this.endAt && (B.st === 'held' && !this.step1 && this.t > this.readyAt + 0.25 && this.legs.every(r => r.out || r.home || r.s >= r.to * L - 0.01)) || this.t > 20) this.endAt = this.t + 0.45;
       if (this.endAt && this.t >= this.endAt) this.finish();
     }

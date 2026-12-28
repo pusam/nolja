@@ -5,7 +5,7 @@
  *  진짜 야구장의 ⅔쯤 크기라, 화면에 보이는 거리는 BB.ball.show(m)로 진짜처럼 늘려서 보여 줌
  *
  *  fence(각도)       외야 담장까지의 거리 (각도 0 = 가운데, 오른쪽 +, 라디안. 파울 선은 ±45°)
- *  pitch({ kind, pow, x, h, from })   던진 공 하나: { T 방망이 앞까지 걸리는 시간, at(t) → { x, y, h }, kph, strike }
+ *  pitch({ kind, pow, x, h, from })   던진 공 하나: { T 방망이 앞까지 걸리는 시간, pos(t) → { x, y, h }, kph, strike }
  *      kind 'fast' 빠른 공 · 'slow' 느린 공 · 'left'/'right' 화면 왼쪽·오른쪽으로 휘는 공 · 'drop' 뚝 떨어지는 공
  *  contact({ dt, win, pow, loft, x, h, side, rnd })   휘두른 때(dt: 음수 = 빠름)로 { miss } | { foul, ev 세기, la 뜨는 각, sa 좌우 각, q 잘 맞은 정도, sweet }
  *  flight(맞은 공)   땅에 닿고 굴러 멈출 때까지의 길 { P: [x, y, h …], n, land 처음 땅에 닿는 칸, hr 담장을 넘는 칸, dist, … }
@@ -37,8 +37,8 @@
   };
   function pitch(o) {
     const K = KINDS[o.kind] || KINDS.fast, T = lerp(1.12, 0.64, clamp(o.pow, 0, 1)) * K.slow, S = o.from || [0.28, PARK.mound - 0.9, 1.42], tx = o.x || 0, th = o.h === undefined ? 0.8 : o.h, L = S[1] - PLANE;
-    const at = t => { const u = Math.max(0, t / T), w = Math.pow(u, K.late); return { x: S[0] + (tx - K.bend - S[0]) * u + K.bend * w, y: S[1] - L * u, h: Math.max(0.05, S[2] + (th + K.sink - S[2]) * u - K.sink * w) }; };
-    return { kind: K === KINDS.fast ? 'fast' : o.kind, name: K.name, T, at, x: tx, h: th, kph: Math.round(clamp(163 - (T - 0.6) * 78, 62, 165)), strike: Math.abs(tx) <= ZONE.x && th >= ZONE.lo && th <= ZONE.hi, bend: K.bend };
+    const pos = t => { const u = Math.max(0, t / T), w = Math.pow(u, K.late); return { x: S[0] + (tx - K.bend - S[0]) * u + K.bend * w, y: S[1] - L * u, h: Math.max(0.05, S[2] + (th + K.sink - S[2]) * u - K.sink * w) }; };
+    return { kind: K === KINDS.fast ? 'fast' : o.kind, name: K.name, T, pos, x: tx, h: th, kph: Math.round(clamp(163 - (T - 0.6) * 78, 62, 165)), strike: Math.abs(tx) <= ZONE.x && th >= ZONE.lo && th <= ZONE.hi, bend: K.bend };
   }
 
   // ---------- 방망이에 맞기 ----------
@@ -86,7 +86,7 @@
     const at = land >= 0 ? land : P.length / 3 - 1, carry = Math.hypot(P[at * 3], P[at * 3 + 1]);
     // 담장이 없었다면 떨어졌을 자리까지의 거리 (홈런 거리)
     let dist = carry; if (hr >= 0) { const j = hr; let x = P[j * 3], y = P[j * 3 + 1], h = P[j * 3 + 2], vx = (P[j * 3] - P[j * 3 - 3]) * 60, vy = (P[j * 3 + 1] - P[j * 3 - 2]) * 60, vh = (P[j * 3 + 2] - P[j * 3 - 1]) * 60; for (let i = 0; i < 900 && h > 0; i++) { const s = Math.hypot(vx, vy, vh), q = 1 - DRAG * s * dt; vx *= q; vy *= q; vh = vh * q - G * dt; x += vx * dt; y += vy * dt; h += vh * dt; } dist = Math.hypot(x, y); }
-    return { P, n: P.length / 3, land, hr, wall, stand, dist, carry, top, ...c, at(t) { const f = clamp(t / STEP, 0, this.n - 1.001), i = Math.floor(f), k = f - i, q = j => P[i * 3 + j] + (P[Math.min(this.n - 1, i + 1) * 3 + j] - P[i * 3 + j]) * k; return { x: q(0), y: q(1), h: q(2) }; } };
+    return { P, n: P.length / 3, land, hr, wall, stand, dist, carry, top, ...c, pos(t) { const f = clamp(t / STEP, 0, this.n - 1.001), i = Math.floor(f), k = f - i, q = j => P[i * 3 + j] + (P[Math.min(this.n - 1, i + 1) * 3 + j] - P[i * 3 + j]) * k; return { x: q(0), y: q(1), h: q(2) }; } };
   }
 
   BB.PARK = PARK; BB.BASES = BASES;

@@ -5,7 +5,6 @@
  *  몸짓은 '손과 발이 어디 있나'로만 적고, 팔꿈치와 무릎은 길이에 맞춰 저절로 정해짐 (그래서 방망이가 손을, 손이 조이콘을 그대로 따라감)
  *
  *  몸 기준 자리: +x 그 선수의 왼손 쪽 · +y 위 · +z 앞. 세상 자리: 야구장 (x 오른쪽, y 외야 쪽, h 높이) → three의 (x, h, -y)
- *  KIDS[n] { id, name [첫째 털, 둘째 털], desc, fur [[큰 색, 밝은 색], [ … ]] }
  *  kid(n) → 덩어리(BufferGeometry, 한 번만 만들어 둠)   new Body(n)  { mesh, set({ side 팀, alt 둘째 털, bat, glove }), place(x, y, h, dir), pose(배열), hand(왼/오) → 손 자리, tip() 방망이 끝 }
  *  POSE.xxx(…)  몸짓 배열  mix(a, b, k) 섞기 · mirror(a) 좌우 뒤집기
  * ============================================================ */
@@ -13,17 +12,7 @@
   'use strict';
   const BB = window.BB = window.BB || {}, THREE = window.THREE, { hex, u, V3 } = window.ND.gfx;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t, ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
-  const KIDS = [
-    { id: 'rabbit', name: ['보름', '초롱'], desc: '달에서 온 토끼. 보름달만 뜨면 공이 커 보인대요.', fur: [['#f4f1ff', '#ffd9e6'], ['#c89a72', '#ffe9d2']] },
-    { id: 'fox', name: ['노을', '서리'], desc: '해 질 녘 하늘빛 여우. 꼬리로 중심을 잡아요.', fur: [['#f2792f', '#fff1de'], ['#b9c6da', '#ffffff']] },
-    { id: 'bear', name: ['북두', '우박'], desc: '이마에 북두칠성이 반짝. 힘이 장사예요.', fur: [['#8a5a3c', '#e6c29a'], ['#e8edf6', '#fff8ea']] },
-    { id: 'cat', name: ['그믐', '단풍'], desc: '그믐달 무늬 고양이. 뜬공은 놓치지 않아요.', fur: [['#4a4668', '#cfc8ee'], ['#eaa45a', '#fff0d6']] },
-    { id: 'owl', name: ['새벽', '이슬'], desc: '밤눈이 밝은 부엉이. 변화구가 훤히 보여요.', fur: [['#6d5fb0', '#f1e3c8'], ['#2f9d92', '#e6f7e4']] },
-    { id: 'penguin', name: ['은하', '윤슬'], desc: '미끄러지듯 도루하는 펭귄. 슬라이딩이 특기!', fur: [['#2b3a78', '#f8fbff'], ['#4aa3df', '#ffffff']] },
-    { id: 'raccoon', name: ['자정', '모래'], desc: '한밤중에 가장 쌩쌩한 너구리.', fur: [['#7f8798', '#eceff6'], ['#c9ab7c', '#fbf2dc']] },
-    { id: 'dog', name: ['샛별', '구름'], desc: '공만 보면 신나는 강아지. 끝까지 달려요.', fur: [['#f2cf8f', '#fff6e2'], ['#dfe6f2', '#ffffff']] },
-  ];
-  const TEAMS = [{ name: '달님 팀', color: '#2f7dff', trim: '#ffe27a', pants: '#f3f6ff' }, { name: '별님 팀', color: '#ff4d74', trim: '#fff2b0', pants: '#fff4f1' }];
+  const { KIDS, TEAMS } = BB;
   const BONES = 16, HIP = 0, CHEST = 1, HEAD = 2, UAL = 3, FAL = 4, UAR = 5, FAR = 6, THL = 7, SHL = 8, THR = 9, SHR = 10, TAIL = 11, EYES = 12, EARS = 13, BAT = 14, GLOVE = 15;
   const ARM = [0.185, 0.2], LEG = [0.205, 0.205], SHOULDER = [0.185, 0.2, 0], THIGH = [0.095, -0.02, 0], CHEST_Y = 0.11, NECK_Y = 0.3, BAT_LEN = 0.78;
   // 색 종류: 0 그대로 · 1 팀 색 · 2 팀 둘째 색 · 3 털 · 4 밝은 털 · 5 빛남 · 6 바지 · 7 달 무늬 · 8 별 무늬
@@ -161,20 +150,24 @@ void main() {
   if (k > 0.5) { if (k < 1.5) q = uT1; else if (k < 2.5) q = uT2; else if (k < 3.5) q = uF1; else if (k < 4.5) q = uF2; else if (k < 5.5) glow = 1.0; else if (k < 6.5) q = uPants; else q = uT2; }
   vC = vec4(q, glow > 0.5 ? -1.0 : aP.y); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); if (k > 6.5 && abs(k - 7.0 - uSide) > 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
 }`;
-  const FRAG = `uniform vec3 uKey, uKey2, uUp, uDn, uKeyC, uKeyC2, uRim; uniform float uFlash; varying vec3 vN, vW; varying vec4 vC;
+  const FRAG = `uniform vec3 uKey, uKey2, uUp, uDn, uKeyC, uKeyC2, uRim; uniform float uFlash, uGhost; varying vec3 vN, vW; varying vec4 vC;
 void main() {
-  if (vC.a < -0.5) { gl_FragColor = vec4(vC.rgb, 1.0); return; } vec3 n = normalize(vN), v = normalize(cameraPosition - vW); float d = dot(n, uKey), e = dot(n, uKey2), f = 1.0 - max(dot(n, v), 0.0);
+  if (vC.a < -0.5) { gl_FragColor = vec4(vC.rgb, 1.0 - uGhost * 0.45); return; } vec3 n = normalize(vN), v = normalize(cameraPosition - vW); float d = dot(n, uKey), e = dot(n, uKey2), f = 1.0 - max(dot(n, v), 0.0);
   vec3 l = mix(uDn, uUp, n.y * 0.5 + 0.5) + uKeyC * (smoothstep(-0.12, 0.42, d) * 0.72 + 0.28 * max(d, 0.0)) + uKeyC2 * smoothstep(-0.05, 0.6, e);
-  vec3 c = vC.rgb * l; f *= f; c += uRim * f * f * (0.35 + 0.65 * max(n.y + 0.35, 0.0)) * 0.85; vec3 h = normalize(v + uKey); float s = pow(max(dot(n, h), 0.0), 38.0); c += vec3(1.0, 0.97, 0.9) * s * vC.a * 0.75; gl_FragColor = vec4(c + uFlash * vec3(0.5, 0.45, 0.25), 1.0);
+  vec3 c = vC.rgb * l; f *= f; c += uRim * f * f * (0.35 + 0.65 * max(n.y + 0.35, 0.0)) * 0.85; vec3 h = normalize(v + uKey); float s = pow(max(dot(n, h), 0.0), 38.0); c += vec3(1.0, 0.97, 0.9) * s * vC.a * 0.75; c += uFlash * vec3(0.5, 0.45, 0.25); float a = 1.0;
+  if (uGhost > 0.0) { float r = f * (0.86 + 0.14 * sin(vW.y * 130.0)); c = mix(c, c * 0.6 + vec3(0.25, 0.7, 1.0) * (0.1 + r), uGhost); a = mix(1.0, 0.16 + 0.6 * r, uGhost); }   // 홀로그램: 가장자리만 또렷
+  gl_FragColor = vec4(c, a);
 }`;
 
   const ZERO = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], T1 = I34(), T2 = I34(), A3 = [0, 0, 0], T3 = [0, 0, 0], PO = [0, 0, 0];
   class Body {
     constructor(n, o = {}) {
       this.n = n; this.B = new Float32Array(BONES * 12); this.V = Array.from({ length: BONES * 3 }, () => new THREE.Vector4()); this.root = I34(); this.M = Array.from({ length: BONES }, I34); this.P = P(); this.hands = [[0, 0, 0], [0, 0, 0]]; this.x = this.y = this.h = this.dir = 0; this.blink = Math.random() * 4;
-      this.uni = { uB: { value: this.V }, uT1: u(V3(1, 1, 1)), uT2: u(V3(1, 1, 1)), uF1: u(V3(1, 1, 1)), uF2: u(V3(1, 1, 1)), uPants: u(V3(1, 1, 1)), uSide: u(0), uFlash: u(0) }; this.mesh = new THREE.Mesh(kid(n), new THREE.ShaderMaterial({ uniforms: Object.assign({}, LIGHT, this.uni), vertexShader: VERT, fragmentShader: FRAG })); this.mesh.frustumCulled = false; this.set(Object.assign({ side: 0, alt: 0, bat: false, glove: true }, o));
+      this.uni = { uB: { value: this.V }, uT1: u(V3(1, 1, 1)), uT2: u(V3(1, 1, 1)), uF1: u(V3(1, 1, 1)), uF2: u(V3(1, 1, 1)), uPants: u(V3(1, 1, 1)), uSide: u(0), uFlash: u(0), uGhost: u(0) }; this.mesh = new THREE.Mesh(kid(n), new THREE.ShaderMaterial({ uniforms: Object.assign({}, LIGHT, this.uni), vertexShader: VERT, fragmentShader: FRAG })); this.mesh.frustumCulled = false; this.set(Object.assign({ side: 0, alt: 0, bat: false, glove: true }, o));
     }
     change(n) { if (n === this.n) return; this.n = n; this.mesh.geometry = kid(n); this.set({}); }
+    // 비쳐 보이게 (0 그대로 ~ 1 홀로그램): 다른 것을 다 그린 뒤, 깊이만 먼저 한 번 그리고 색을 입혀서 제 팔다리가 겹쳐 비치지 않게
+    ghost(k) { const on = k > 0.01, m = this.mesh.material; this.uni.uGhost.value = on ? k : 0; if (on && !this.pre) { const q = new THREE.ShaderMaterial({ uniforms: m.uniforms, vertexShader: VERT, fragmentShader: FRAG, colorWrite: false, transparent: true }); this.pre = new THREE.Mesh(this.mesh.geometry, q); this.pre.frustumCulled = false; this.pre.renderOrder = 7; this.mesh.add(this.pre); } if (this.pre) { this.pre.visible = on; this.pre.geometry = this.mesh.geometry; } if (m.transparent !== on) { m.transparent = on; m.depthFunc = on ? THREE.EqualDepth : THREE.LessEqualDepth; this.mesh.renderOrder = on ? 8 : 0; } }
     set(o) { Object.assign(this, o); const T = TEAMS[this.side], F = this.n < 0 ? ['#dfe6f5', '#ffffff'] : KIDS[this.n].fur[this.alt ? 1 : 0], put = (k, c) => this.uni[k].value.setRGB ? 0 : this.uni[k].value.set(...hex(c)); put('uT1', T.color); put('uT2', T.trim); put('uPants', T.pants); put('uF1', F[0]); put('uF2', F[1]); this.uni.uSide.value = this.side; return this; }
     place(x, y, h, dir) { this.x = x; this.y = y; this.h = h; this.dir = dir; const s = Math.sin(dir), c = Math.cos(dir), R = this.root; R[0] = -c; R[1] = 0; R[2] = s; R[3] = x; R[4] = 0; R[5] = 1; R[6] = 0; R[7] = h; R[8] = -s; R[9] = 0; R[10] = -c; R[11] = -y; return this; }
     pose(a, t = 0) {
@@ -197,5 +190,5 @@ void main() {
   }
 
   BB.kidDetail = k => { if (k === fine) return; fine = k; for (const o of [PRIM, made]) for (const n in o) { o[n].dispose(); delete o[n]; } };
-  Object.assign(BB, { KIDS, TEAMS, POSE, AT, Body, kid, mix, mirror, poseOf: P, LIGHT, BAT_LEN, ease });
+  Object.assign(BB, { POSE, AT, Body, kid, mix, mirror, poseOf: P, LIGHT, BAT_LEN, ease });
 })();

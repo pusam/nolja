@@ -282,5 +282,21 @@ void main() { float t = fract(aA.w + uTime * aB.w); vec3 p = aA.xyz + aB.xyz * t
     run(r, target) { r.setRenderTarget(target); r.render(this.scene, this.cam); }
   }
 
-  ND.gfx = { FONT, U, SKY, WALLS, NEON, SIGN, hex, rng, V3, u, canvas, texOf, noiseTex, windowTex, officeTex, signTex, neonText, roundBox, Strip, Bag, Glows, quads, Sprites, Pass, worldMat, glowMat, tube, flow, beams };
+  // ---------- 번짐 (센 그래픽에서만): 밝은 곳만 줄여 가며 흐리게 → 다시 더함 ----------
+  //  get(r, W, H) → { main 먼저 그릴 판, run(r, 렌즈가 벌어진 만큼 [위, 아래]) 번지게 해서 화면에 } · drop() 판을 치움 (화면 크기가 바뀌면 저절로 새로)
+  function bloom() {
+    let PP = null;
+    function get(r, W, H) {
+      const pr = r.getPixelRatio(), w = Math.max(16, Math.round(W * pr)), h = Math.max(16, Math.round(H * pr)); if (PP && PP.w === w && PP.h === h) return PP; if (PP) PP.dispose();
+      const rt = (a, b, o) => new THREE.WebGLRenderTarget(a, b, Object.assign({ type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }, o)), main = rt(w, h, { depthBuffer: true, samples: 4 }), lv = []; let a = w, b = h; for (let i = 0; i < 6; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); lv.push(rt(a, b)); }
+      const down = new Pass(`uniform sampler2D t; uniform vec2 px; uniform float first; void main() { vec3 c = texture2D(t, vUv).rgb * 4.0; c += texture2D(t, vUv + px).rgb + texture2D(t, vUv - px).rgb + texture2D(t, vUv + vec2(px.x, -px.y)).rgb + texture2D(t, vUv + vec2(-px.x, px.y)).rgb; c /= 8.0; if (first > 0.5) { c = min(c, vec3(6.0)); float l = max(c.r, max(c.g, c.b)); c *= smoothstep(0.72, 1.35, l); } gl_FragColor = vec4(c, 1.0); }`, { t: u(null), px: u(new THREE.Vector2()), first: u(0) });
+      const upP = new Pass(`uniform sampler2D t; uniform vec2 px; uniform float k; void main() { vec3 c = texture2D(t, vUv + vec2(-px.x * 2.0, 0.0)).rgb + texture2D(t, vUv + vec2(px.x * 2.0, 0.0)).rgb + texture2D(t, vUv + vec2(0.0, px.y * 2.0)).rgb + texture2D(t, vUv - vec2(0.0, px.y * 2.0)).rgb; c += (texture2D(t, vUv + px).rgb + texture2D(t, vUv - px).rgb + texture2D(t, vUv + vec2(px.x, -px.y)).rgb + texture2D(t, vUv + vec2(-px.x, px.y)).rgb) * 2.0; gl_FragColor = vec4(c / 12.0 * k, 1.0); }`, { t: u(null), px: u(new THREE.Vector2()), k: u(1) }, THREE.AdditiveBlending);
+      const mix = new Pass(`uniform sampler2D t, b; uniform float k; uniform vec4 fx; void main() { vec2 q = vUv, c0 = vec2(0.5, fx.y > 0.5 ? (q.y > 0.5 ? 0.75 : 0.25) : 0.5), o = (q - c0) * vec2(1.0, fx.y > 0.5 ? 2.0 : 1.0); float e = dot(o, o), z = (fx.y > 0.5 ? (q.y > 0.5 ? fx.x : fx.z) : fx.x) * e * 0.007; vec3 c = vec3(texture2D(t, q - o * z).r, texture2D(t, q).g, texture2D(t, q + o * z).b) + texture2D(b, q).rgb * k; float M = max(c.r, max(c.g, c.b)); c = mix(c / (1.0 + max(c - 0.8, 0.0) * 0.55), c / (1.0 + max(M - 0.8, 0.0) * 0.6), 0.7); c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.08); c *= 1.0 - e * 0.5; gl_FragColor = vec4(c, 1.0); }`, { t: u(null), b: u(null), k: u(0.62), fx: u(new THREE.Vector4()) });
+      return PP = { w, h, main, dispose() { main.dispose(); for (const l of lv) l.dispose(); for (const p of [down, upP, mix]) p.mat.dispose(); PP = null; },
+        run(r, kick) { const q = down.uniforms; let src = main; lv.forEach((l, i) => { q.t.value = src.texture; q.px.value.set(1 / src.width, 1 / src.height); q.first.value = i ? 0 : 1; down.run(r, l); src = l; }); r.autoClear = false; for (let i = lv.length - 1; i > 0; i--) { const z = upP.uniforms; z.t.value = lv[i].texture; z.px.value.set(1 / lv[i].width, 1 / lv[i].height); z.k.value = 0.9; upP.run(r, lv[i - 1]); } r.autoClear = true; const m = mix.uniforms; m.t.value = main.texture; m.b.value = lv[0].texture; m.fx.value.set(kick[0] || 0, kick.length > 1 ? 1 : 0, kick[1] || 0, 0); mix.run(r, null); } };
+    }
+    return { get, drop() { if (PP) PP.dispose(); } };
+  }
+
+  ND.gfx = { FONT, U, SKY, WALLS, NEON, SIGN, hex, rng, V3, u, canvas, texOf, noiseTex, windowTex, officeTex, signTex, neonText, roundBox, Strip, Bag, Glows, quads, Sprites, Pass, bloom, worldMat, glowMat, tube, flow, beams };
 })();
