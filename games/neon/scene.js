@@ -150,15 +150,20 @@ void main() {
 
   // ---------- 차 ----------
   const garage = [];
+  // 유령 차(o.ghost): 거울에 쓰던 그림틀로 깊이만 먼저 그리고 그 위에 비치는 껍데기를 그려서, 바퀴와 속이 겹쳐 보이지 않게. 다른 빛(10)보다 나중에
+  function haunt(c, on) {
+    const m = c.mesh.material, k = c.mirror.material; c.ghost = on; m.uniforms.uGhost.value = on ? 1 : 0; m.transparent = k.transparent = k.depthWrite = on; m.depthWrite = k.colorWrite = !on; c.mesh.renderOrder = on ? 15 : 0; c.mirror.renderOrder = on ? 14 : -5;
+    k.depthFunc = on ? THREE.LessEqualDepth : THREE.GreaterDepth; k.blending = on ? THREE.NormalBlending : THREE.AdditiveBlending;
+  }
   function setCars(list) {
     setup(); garage.forEach((c, i) => { if (i >= list.length) c.mesh.visible = c.mirror.visible = false; });
     S.cars = list.map((o, i) => {   // 차 그림틀은 한 번 만들면 계속 씀 (버리면 칠 셰이더를 다시 만드느라 멈칫함)
-      const model = ND.cars.model(o.model), was = garage[i]; if (was) { was.model = model; was.mesh.geometry = was.mirror.geometry = model.geo; was.mesh.visible = was.mirror.visible = true; was.mesh.material.uniforms.uPaint.value.set(...GX.hex(o.paint)); was.mesh.material.uniforms.uNeon.value.set(...GX.hex(o.neon)); was.neon = GX.hex(o.neon); was.paint = GX.hex(o.paint); was.st = null; return was; }
+      const model = ND.cars.model(o.model), was = garage[i]; if (was) { was.model = model; was.mesh.geometry = was.mirror.geometry = model.geo; was.mesh.visible = was.mirror.visible = true; was.mesh.material.uniforms.uPaint.value.set(...GX.hex(o.paint)); was.mesh.material.uniforms.uNeon.value.set(...GX.hex(o.neon)); was.neon = GX.hex(o.neon); was.paint = GX.hex(o.paint); was.st = null; if (!was.ghost !== !o.ghost) haunt(was, !!o.ghost); return was; }
       const mat = ND.cars.material(S.lite), mm = ND.cars.material(S.lite, true); mat.uniforms.uPaint.value.set(...GX.hex(o.paint)); mat.uniforms.uNeon.value.set(...GX.hex(o.neon));
       mm.uniforms = Object.assign({}, mat.uniforms, { uAlpha: u(0.3) }); mm.transparent = false;   // 비치는 재질이지만 길 바로 다음, 차·풍경보다 먼저 그려야 다른 차 몸통 위로 안 겹쳐 보임
       mm.depthWrite = false; mm.depthFunc = THREE.GreaterDepth; mm.blending = THREE.AdditiveBlending;
       const mesh = new THREE.Mesh(model.geo, mat), mirror = new THREE.Mesh(model.geo, mm); mirror.renderOrder = -5; for (const m of [mesh, mirror]) { m.matrixAutoUpdate = false; S.scene.add(m); }
-      return garage[i] = { i, model, mesh, mirror, neon: GX.hex(o.neon), paint: GX.hex(o.paint), F: [0, 0, -1], X: [1, 0, 0], Y: [0, 1, 0], P: [0, 0, 0], G: [0, 0, 0], FG: [0, 0, -1], XG: [1, 0, 0], dip: 0, fr: TR.newFrame(), fr2: TR.newFrame(), st: null };   // F·X·Y 차체, FG·XG 바닥에서 본 앞과 오른쪽, dip 길이 패인 정도
+      const c = garage[i] = { i, model, mesh, mirror, neon: GX.hex(o.neon), paint: GX.hex(o.paint), F: [0, 0, -1], X: [1, 0, 0], Y: [0, 1, 0], P: [0, 0, 0], G: [0, 0, 0], FG: [0, 0, -1], XG: [1, 0, 0], dip: 0, fr: TR.newFrame(), fr2: TR.newFrame(), st: null, ghost: false }; if (o.ghost) haunt(c, true); return c;   // F·X·Y 차체, FG·XG 바닥에서 본 앞과 오른쪽, dip 길이 패인 정도
     });
   }
   // 차 하나를 길 위에. 돌려주는 값은 월드 자리 (불꽃·카메라가 씀)
@@ -171,7 +176,7 @@ void main() {
     const L = Math.hypot(...F), Lx = Math.hypot(...X), Ly = Math.hypot(...Y); for (let k = 0; k < 3; k++) { F[k] /= L; X[k] /= Lx; Y[k] /= Ly; }
     c.mesh.matrix.set(X[0], Y[0], -F[0], c.P[0], X[1], Y[1], -F[1], c.P[1], X[2], Y[2], -F[2], c.P[2], 0, 0, 0, 1); c.mesh.matrixWorld.copy(c.mesh.matrix);
     // 거울: 길바닥을 사이에 두고 뒤집은 자리
-    const m = f.u, rf = v => { const d = 2 * (v[0] * m[0] + v[1] * m[1] + v[2] * m[2]); return [v[0] - m[0] * d, v[1] - m[1] * d, v[2] - m[2] * d]; }, x = rf(X), y = rf(Y), z = rf(F), h = st.h, w = st.twist || st.flip ? rf([c.P[0] - c.G[0], c.P[1] - c.G[1], c.P[2] - c.G[2]]) : [-m[0] * h, -m[1] * h, -m[2] * h]; c.mirror.matrix.set(x[0], y[0], -z[0], c.G[0] + w[0], x[1], y[1], -z[1], c.G[1] + w[1], x[2], y[2], -z[2], c.G[2] + w[2], 0, 0, 0, 1); c.mirror.matrixWorld.copy(c.mirror.matrix);
+    if (c.ghost) c.mirror.matrix.copy(c.mesh.matrix); else { const m = f.u, rf = v => { const d = 2 * (v[0] * m[0] + v[1] * m[1] + v[2] * m[2]); return [v[0] - m[0] * d, v[1] - m[1] * d, v[2] - m[2] * d]; }, x = rf(X), y = rf(Y), z = rf(F), h = st.h, w = st.twist || st.flip ? rf([c.P[0] - c.G[0], c.P[1] - c.G[1], c.P[2] - c.G[2]]) : [-m[0] * h, -m[1] * h, -m[2] * h]; c.mirror.matrix.set(x[0], y[0], -z[0], c.G[0] + w[0], x[1], y[1], -z[1], c.G[1] + w[1], x[2], y[2], -z[2], c.G[2] + w[2], 0, 0, 0, 1); } c.mirror.matrixWorld.copy(c.mirror.matrix);
     const q = c.mesh.material.uniforms; q.uRT.value.set(...f.t); q.uRR.value.set(...f.r); q.uRU.value.set(...f.u); q.uAt.value.set(TR.mod(st.s, S.tr.len), st.d, st.h, S.wallAt(st.s)); q.uK.value = S.tr.look[f.i]; q.uWheel.value.set(st.spin || 0, -(st.steer || 0) * 0.42, 0, 0); q.uBrake.value = st.brake || 0;
     return c;
   }
@@ -216,12 +221,20 @@ void main() {
     // 이 화면 차의 전조등 · 앞에 오는 네온 문
     const cu = ND.road.shared.uCar.value; cu[0].set(st ? TR.mod(st.s, tr.len) + 1 : 0, st ? st.d : 0, st ? Math.tan(st.yaw || 0) : 0, st ? 1 : 0); const o = view.other >= 0 ? S.cars[view.other].st : null; cu[1].set(o ? TR.mod(o.s, tr.len) + 1 : 0, o ? o.d : 0, o ? Math.tan(o.yaw || 0) : 0, o ? 0.8 : 0);
     const ahead = S.gates.map(g => ({ g, d: TR.mod(g.s - s0 + 8, tr.len) })).sort((a, b) => a.d - b.d).slice(0, 2), here = TR.mod(s0, tr.len); ahead.forEach(({ g, d }, k) => { ND.road.shared.uGate.value[k].set(here + d - 8, g.W, g.top, d < 300 ? 1 : 0); ND.road.shared.uGateC.value[k].set(...g.c); });
+    for (const c of S.cars) if (c.ghost) glimpse(c, view, cp);
     S.windU.uTravel.value = st ? st.s : 0; const pw = st ? clamp(((st.v || 0) - 52) / 40, 0, 1) * 0.6 + view.cs.kick * 0.7 : 0; S.windU.uPow.value = pw; S.wind.visible = pw > 0.02;
     r.setRenderTarget(target); r.render(S.scene, cam); S.info.calls += r.info.render.calls; S.info.tris += r.info.render.triangles;
   }
+  // 유령은 화면마다: 내 차와 겹치거나 카메라 바로 앞이면 옅게 (앞을 가리지 않게)
+  function glimpse(c, view, cp) {
+    const me = view.car >= 0 && S.cars[view.car] !== c ? S.cars[view.car] : null, far = p => Math.hypot(c.P[0] - p[0], c.P[1] - p[1], c.P[2] - p[2]), a = c.st && !c.st.hide ? (c.st.fade === undefined ? 1 : c.st.fade) * (me ? clamp((far(me.P) - 1.6) / 4, 0.1, 1) : 1) * clamp((far([cp.x, cp.y, cp.z]) - 3) / 4, 0, 1) : 0;
+    c.mesh.material.uniforms.uGhost.value = Math.max(a, 0.001); c.mesh.visible = c.mirror.visible = a > 0.02; return a;
+  }
+  // 차 위의 자리가 그 화면의 어디인가: [가로 0~1, 세로 0~1(위에서부터), 거리]. 카메라 뒤면 null
+  S.spot = (view, i, up) => { const c = S.cars[i], cam = view.cs.cam; if (!c || !c.st) return null; V.set(c.P[0], c.P[1] + up, c.P[2]); const d = V.distanceTo(cam.position); V.project(cam); return V.z > 1 || d < 2 ? null : [(V.x + 1) / 2, (1 - V.y) / 2, d]; };
   function effects() {   // 그림자 · 차 밑 네온 · 전조등과 미등의 번진 빛
     S.shade.begin(); S.glowQ.begin();
-    for (const c of S.cars) { if (!c.st || c.st.hide) continue; const k = 1 / (1 + c.st.h * 0.7), a = c.model.len / 2; S.shade.put(c, 0, 0, a * 1.22, 1.35, [0, 0, 0.01], 0.86 * k); S.glowQ.put(c, 0, 0, a * 1.75, 2.5, c.neon, 0.62 * k); for (const t of c.model.tail) S.glowQ.put(c, t[0], -t[2] - 1.6, 2.6, 0.85, [1, 0.05, 0.1], (0.13 + 0.6 * (c.st.brake || 0)) * k); if (c.jet) S.glowQ.put(c, 0, -a - 0.9, 2.3, 1.5, c.jet, 0.5 * c.jet[3] * k); }   // jet: 배기구 불길이 길에 비친 빛 (fx.js)
+    for (const c of S.cars) { if (!c.st || c.st.hide) continue; const k = 1 / (1 + c.st.h * 0.7), a = c.model.len / 2; if (c.ghost) { S.glowQ.put(c, 0, 0, a * 1.6, 2.1, c.neon, 0.3 * k * (c.st.fade === undefined ? 1 : c.st.fade)); continue; } S.shade.put(c, 0, 0, a * 1.22, 1.35, [0, 0, 0.01], 0.86 * k); S.glowQ.put(c, 0, 0, a * 1.75, 2.5, c.neon, 0.62 * k); for (const t of c.model.tail) S.glowQ.put(c, t[0], -t[2] - 1.6, 2.6, 0.85, [1, 0.05, 0.1], (0.13 + 0.6 * (c.st.brake || 0)) * k); if (c.jet) S.glowQ.put(c, 0, -a - 0.9, 2.3, 1.5, c.jet, 0.5 * c.jet[3] * k); }   // jet: 배기구 불길이 길에 비친 빛 (fx.js)
     S.shade.end(); S.glowQ.end();
   }
   // views: [{ cs, x, y, w, h (0~1, 아래에서부터), car, other }]

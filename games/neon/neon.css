@@ -62,20 +62,22 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .lobby .neon-courses .random-course { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 0 9px; min-height: 44px; padding: 7px 10px; }
 .random-course .icon { width: 21px; height: 21px; color: #7c5bd0; }
 .random-course.on .icon { color: #9ff3ff; }
-@media (min-width: 701px) {   /* 제목과 고르개를 한 줄에: 코스 두 줄이 한 화면에 들어오게 */
+@media (min-width: 960px) {   /* 제목과 고르개를 한 줄에: 코스 두 줄이 한 화면에 들어오게 (세워 든 태블릿은 칸이 좁아서 두 줄로) */
   .lobby .setup-fields .setup-group.lean > legend { float: left; width: auto; min-height: 40px; margin: 0 12px 0 0; }
   .lobby .setup-fields .lean > .level-options { justify-content: flex-end; min-height: 40px; margin: 0 0 8px; }
   .lobby .setup-fields .lean > .level-options .row { padding: 0 3px; }
-  .lobby .setup-fields .lean > .level-options button { min-height: 40px; }
+  .lobby .setup-fields .lean > .level-options button { min-height: 40px; padding: 7px 8px; }
   .lobby .lean > .mode-options, .lobby .lean > .field-hint { clear: both; }
   .lobby .setup-fields .lean > .field-hint { margin-top: 7px; }
   .lobby .lean > .win-options { clear: none; }
-  .lobby .setup-fields .lean > .win-options button { min-height: 42px; }
+  .lobby .setup-fields .lean > .win-options button { min-height: 42px; padding: 9px 3px; }
   .lobby .setup-fields .neon-courses button { min-height: 84px; padding: 7px 1px 6px; }
   .lobby .setup-fields .win-group.lean > legend { min-height: 44px; }
   .lobby #courseRow.neon-courses button.random-course { position: absolute; right: 0; bottom: calc(100% + 6px); flex-wrap: nowrap; min-height: 34px; padding: 3px 14px 3px 10px; border-radius: 18px; font-size: 13px; }
   .lobby .neon-courses .random-course > span { display: none; }
 }
+@media (min-width: 960px) and (max-width: 1279px) { html:not(.far) .lobby .lean > .level-options > span { display: none; } }   /* 좁으면 '상대'라는 말은 빼고 단추만 */
+@media (min-width: 960px) and (max-width: 1023px) { html:not(.far) .lobby .setup-fields .lean > .level-options button { padding: 7px 4px; } html:not(.far) .lobby .setup-fields .lean > .level-options .row { gap: 1px; } }
 .won { position: absolute; top: 4px; right: 4px; display: none; width: 20px; height: 20px; }
 .won .icon { width: 20px; height: 20px; fill: currentColor; stroke-width: 1.5; }
 .won-crown, [data-crown="1"] .won-cup { display: none; }
@@ -152,6 +154,13 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .result-list li.me { font-weight: 800; }
 .result-list li.p1 { box-shadow: inset 4px 0 0 #3688ff; }
 .result-list li.p2 { box-shadow: inset 4px 0 0 #fb729b; }
+.result-list li.spirit { box-shadow: inset 4px 0 0 #8fe9ff; color: #cdf4ff; }
+.splits { display: flex; flex-wrap: wrap; justify-content: center; max-width: 560px; margin: 10px auto 0; }
+.splits span { margin: 3px 5px; padding: 3px 12px; border-radius: 999px; background: #ffffff14; color: #cfc6f2; font-size: 14px; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.splits b { margin-left: 3px; color: #fff; }
+.splits em { margin-left: 3px; font-style: normal; font-weight: 800; }
+.splits .good { color: #7dffb0; }
+.splits .late { color: #ff9fb0; }
 .result-list li > i { width: 15px; height: 15px; border-radius: 50%; box-shadow: 0 0 0 2px #ffffff55; }
 .result-list b { color: #ffdc6b; }
 .result-list .tag { color: #b9b0df; font: 700 12px Arial, sans-serif; letter-spacing: .5px; }
@@ -301,6 +310,23 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .two .nh-end b { font-size: calc(96 * var(--u)); }
 .two .nh-end i { font-size: calc(42 * var(--u)); }
 
+/* 유령 차와 달릴 때: 등수 대신 몇 초 앞 · 뒤, 유령 위의 이름, 지도의 빈 동그라미 */
+.haunted .nh-place { padding-right: calc(22 * var(--u)); }
+.haunted .nh-place b { font-size: calc(84 * var(--u)); line-height: 1.3; }
+.haunted .nh-place span { margin-left: calc(12 * var(--u)); font-size: calc(36 * var(--u)); }
+.haunted.two .nh-place b { font-size: calc(62 * var(--u)); line-height: 1.4; }
+.haunted.two .nh-place span { font-size: calc(28 * var(--u)); }
+.haunted.two .nh-lap { top: calc(124 * var(--u)); }
+.haunted.two .nh-tag { left: calc(300 * var(--u)); }
+.haunted.two .nh-map { left: calc(400 * var(--u)); }
+.haunted.two.long .nh-map { left: calc(478 * var(--u)); }
+.nh.ahead .nh-place b, .nh.ahead .nh-place span { color: #7dffb0; }
+.nh.behind .nh-place b, .nh.behind .nh-place span { color: #ff9fb0; }
+.nh-ghost { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity .25s; will-change: transform; }
+.nh-ghost.on { opacity: .92; }
+.nh-ghost b { position: absolute; bottom: 0; left: 0; padding: calc(1 * var(--u)) calc(14 * var(--u)) calc(3 * var(--u)); border: calc(2 * var(--u)) solid #bff3ff; border-radius: calc(16 * var(--u)); background: rgba(16, 44, 74, .72); color: #dffaff; font-size: calc(27 * var(--u)); line-height: 1.3; white-space: nowrap; transform: translateX(-50%); }
+.nh-map s.spirit { top: calc(-12 * var(--u)); left: calc(-12 * var(--u)); width: calc(24 * var(--u)); height: calc(24 * var(--u)); background: none !important; box-shadow: inset 0 0 0 calc(5 * var(--u)) #bff3ff, 0 0 0 calc(2 * var(--u)) #0a0520; }
+
 .nh-place[data-go=up0] { animation: nh-up0 .5s; }
 .nh-place[data-go=up1] { animation: nh-up1 .5s; }
 .nh-place[data-go=down0] { animation: nh-down0 .4s; }
@@ -342,7 +368,7 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .far .lobby #courseRow button { min-height: 0; padding: 4px 1px 4px; }
 .far .lobby #courseRow.neon-courses button.random-course { min-height: 38px; padding: 2px 16px 2px 12px; border-radius: 19px; font-size: 18px; }
 .far .random-course .icon { width: 24px; height: 24px; }
-.far .lobby .setup-fields .lean > .level-options button { min-height: 42px; }
+.far .lobby .setup-fields .lean > .level-options button { min-height: 42px; padding: 7px 12px; }
 .far .lobby .setup-fields .lean > .field-hint { margin-top: 4px; }
 .far .lobby #lapRow button { min-height: 44px; }
 .far .lobby .setup-fields .win-group.lean > legend { min-height: 48px; }
@@ -359,6 +385,8 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .far .circuit-strip strong { font-size: 20px; }
 .far .neon-panel .result-list li { grid-template-columns: 58px 20px minmax(0, 1fr) auto 96px; padding: 5px 14px; font-size: 20px; }   /* far.css의 .result-list보다 세게 (색 칸이 하나 더 있음) */
 .far .neon-panel .result-list .time { font-size: 19px; }
+.far .splits { max-width: 660px; }
+.far .splits span { font-size: 17px; }
 .far .neon-panel .result-list .tag { font-size: 15px; }
 .far .neon-panel .cup-list li { grid-template-columns: 58px 20px minmax(0, 1fr) auto auto 116px; }
 .far .cup-list .races u { width: 27px; height: 27px; font-size: 16px; }

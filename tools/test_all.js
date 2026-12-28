@@ -1,6 +1,6 @@
 // 모든 테스트를 동시에: node tools/test_all.js  (올리기 전에 이것 하나면 됨)
 //  카트 테스트(tools/test_kart.js)는 길어서 구역 여섯 조각으로 떼어 같이 돌림. 시험 내용은 그 파일에 있는 그대로고, 구역 이름이 바뀌어 못 떼면 오류로 멈춤
-//  네온 드리프트 시험(tools/test_neon.js)은 a~f 여섯, 별밤 야구 시험(tools/test_baseball.js)은 a~f 여섯, 동물 운동회 시험(tools/test_field.js)은 a~d 넷, 하늘섬 골프 시험(tools/test_golf.js)은 a~e 다섯으로. 따로 돌리면 처음부터 끝까지 차례로
+//  네온 드리프트 시험(tools/test_neon.js)은 a~g 일곱, 별밤 야구 시험(tools/test_baseball.js)은 a~f 여섯, 동물 운동회 시험(tools/test_field.js)은 a~d 넷, 하늘섬 골프 시험(tools/test_golf.js)은 a~e 다섯으로. 따로 돌리면 처음부터 끝까지 차례로
 const fs = require('fs'), path = require('path'), os = require('os'), Module = require('module'), { spawn } = require('child_process');
 const KART = path.join(__dirname, 'test_kart.js');
 const SUITES = ['site', 'load', 'screen', 'launch', 'pads', 'couch', 'tv', 'motion', 'check', 'stickers', 'cup', 'names', 'tennis', 'bowling'];
@@ -46,7 +46,7 @@ function run(label, args) {
   });
 }
 (async () => {
-  const jobs = [...PARTS.map(k => [`카트 ${k}`, [__filename, '--kart', k]]), ...['b', 'c', 'e', 'f', 'a', 'd'].map(k => [`네온 ${k}`, [path.join(__dirname, 'test_neon.js'), k]]), ...['c', 'f', 'a', 'd', 'e', 'b'].map(k => [`야구 ${k}`, [path.join(__dirname, 'test_baseball.js'), k]]), ...['c', 'd', 'a', 'b'].map(k => [`운동회 ${k}`, [path.join(__dirname, 'test_field.js'), k]]), ...['c', 'a', 'd', 'b', 'e'].map(k => [`골프 ${k}`, [path.join(__dirname, 'test_golf.js'), k]]), ...SUITES.map(s => [s, [path.join(__dirname, `test_${s}.js`)]])];
+  const jobs = [...PARTS.map(k => [`카트 ${k}`, [__filename, '--kart', k]]), ...['b', 'c', 'e', 'f', 'a', 'd', 'g'].map(k => [`네온 ${k}`, [path.join(__dirname, 'test_neon.js'), k]]), ...['c', 'f', 'a', 'd', 'e', 'b'].map(k => [`야구 ${k}`, [path.join(__dirname, 'test_baseball.js'), k]]), ...['c', 'd', 'a', 'b'].map(k => [`운동회 ${k}`, [path.join(__dirname, 'test_field.js'), k]]), ...['c', 'a', 'd', 'b', 'e'].map(k => [`골프 ${k}`, [path.join(__dirname, 'test_golf.js'), k]]), ...SUITES.map(s => [s, [path.join(__dirname, `test_${s}.js`)]])];
   const width = Math.max(2, Math.min(jobs.length, (os.cpus().length || 4) - 1)), results = [];   // 컴퓨터를 다 쓰지 않게 하나는 남김
   await Promise.all(Array.from({ length: width }, async () => { while (jobs.length) { const [label, args] = jobs.shift(); results.push(await run(label, args)); } }));
   const bad = results.filter(r => !r.ok).length;

@@ -198,7 +198,7 @@
       defines: defines(lite, mirror),
       uniforms: {
         uTime: U.uTime, uSkyZ: U.uSkyZ, uSkyM: U.uSkyM, uSkyH: U.uSkyH, uSunC: U.uSunC, uSunD: U.uSunD, uFog: U.uFog, uStrip: U.uStrip, uLen: U.uLen, uStripH: U.uStripH, uLampC: U.uLampC, uLampGap: U.uLampGap, uAmb: U.uAmb,
-        uPaint: u(V3(1, 0, 0)), uNeon: u(V3(0, 1, 1)), uRT: u(V3(0, 0, -1)), uRR: u(V3(1, 0, 0)), uRU: u(V3(0, 1, 0)), uAt: u(new THREE.Vector4(0, 0, 0, 16)), uK: u(0), uWheel: u(new THREE.Vector4()), uBrake: u(0), uHeat: u(0), uAlpha: u(1), uPrize: u(0),
+        uPaint: u(V3(1, 0, 0)), uNeon: u(V3(0, 1, 1)), uRT: u(V3(0, 0, -1)), uRR: u(V3(1, 0, 0)), uRU: u(V3(0, 1, 0)), uAt: u(new THREE.Vector4(0, 0, 0, 16)), uK: u(0), uWheel: u(new THREE.Vector4()), uBrake: u(0), uHeat: u(0), uAlpha: u(1), uPrize: u(0), uGhost: u(0),
       },
       vertexShader: `attribute vec4 aC, aM; attribute vec3 aHub; uniform vec4 uWheel; varying vec3 vN, vP, vL; varying vec4 vC, vG; varying vec2 vM;${SKY}
 void main() {
@@ -209,7 +209,7 @@ void main() {
   }
   vL = p; vec4 w = modelMatrix * vec4(p, 1.0); vP = w.xyz; vN = mat3(modelMatrix) * n; vC = aC; vM = aM.xy; vec3 e = w.xyz - cameraPosition; float l = length(e); vG = vec4(fogCol(e / l), fogAmt(l)); gl_Position = projectionMatrix * viewMatrix * w;
 }`,
-      fragmentShader: `uniform vec3 uPaint, uNeon, uRT, uRR, uRU, uLampC, uAmb; uniform vec4 uAt; uniform float uK, uBrake, uHeat, uAlpha, uTime, uLampGap, uPrize; varying vec3 vN, vP, vL; varying vec4 vC, vG; varying vec2 vM;${SKY}${WALLS}
+      fragmentShader: `uniform vec3 uPaint, uNeon, uRT, uRR, uRU, uLampC, uAmb; uniform vec4 uAt; uniform float uK, uBrake, uHeat, uAlpha, uTime, uLampGap, uPrize, uGhost; varying vec3 vN, vP, vL; varying vec4 vC, vG; varying vec2 vM;${SKY}${WALLS}
 void main() {
   vec3 N = normalize(vN), E = normalize(vP - cameraPosition); if (dot(N, E) > 0.0) N = -N;
   vec3 R = reflect(E, N), r = vec3(dot(R, uRT), dot(R, uRR), dot(R, uRU)); float nu = dot(N, uRU), f = 1.0 + dot(N, E); f *= f * f * f;
@@ -235,6 +235,10 @@ void main() {
   if (vM.y > 1.9) c = vC.rgb * (0.75 + uBrake * 1.5) + vec3(0.25, 0.1, 0.1) * uBrake; else if (vM.y > 0.01) c = mix(vC.rgb, uNeon, step(1.5, vC.a)) * vM.y;
   c = mix(c, vG.rgb, vG.a * (vM.y > 0.01 ? 0.5 : 0.9));
   gl_FragColor = vec4(c, uAlpha);
+  if (uGhost > 0.0) {   // 유령 차: 속이 비치고 가장자리가 빛나는 껍데기 (아래로 흐르는 가는 줄)
+    float rim = 1.0 - abs(dot(N, E)), line = 0.88 + 0.12 * sin(vL.y * 38.0 + uTime * 6.0); vec3 g = mix(uNeon, vec3(0.75, 0.95, 1.0), 0.45);
+    c = g * (0.42 + 1.4 * rim * rim) * line; if (vM.y > 0.01) c = mix(c, gl_FragColor.rgb, 0.6); gl_FragColor = vec4(mix(c, vG.rgb, vG.a * 0.6), uGhost * (0.42 + 0.5 * rim + 0.2 * step(0.01, vM.y)));
+  }
 }` });
   }
 
