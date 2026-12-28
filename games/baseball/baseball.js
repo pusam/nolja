@@ -70,6 +70,7 @@ function update(dt) {
 }
 
 // ---------- 일어난 일 → 글씨 · 소리 · 떨림 ----------
+let outAt = -9;   // 심판이 마지막으로 "아웃!"을 외친 때 (수비가 잡은 순간 외쳤으면 판정 글씨 때 또 외치지 않게)
 const rumble = (p, amp, ms) => { if (!game.demo && (p === 0 || p === 1)) { JC.rumble(p, amp, ms); PADS.rumble(p, amp, ms); } };
 function react(e) {
   if (SC) SC.event(e, G); if (game.demo) return; const bp = G.batHuman, pp = G.pitHuman, k = e.k;
@@ -82,10 +83,10 @@ function react(e) {
   } else if (k === 'p:land') sfx('bounce', Math.hypot(e.x, e.y) < 40 ? 7 : 4); else if (k === 'p:wall') { sfx('wallHit'); if (bp >= 0) rumble(bp, 0.3, 90); }
   else if (k === 'p:hr') { sfx('jingle', true); sfx('cheer', 3.4); if (bp >= 0) rumble(bp, 0.8, 420); }
   else if (k === 'p:catch') { sfx('mitt', 0.5); if (bp >= 0 && pp < 0) sfx('groan'); else sfx('applause', 0.4); } else if (k === 'p:pick') sfx('mitt', 0.25); else if (k === 'p:throw') sfx('throw'); else if (k === 'p:drop') sfx('plop');
-  else if (k === 'p:safe') { sfx('slide'); sfx('applause', 0.5); } else if (k === 'p:out') sfx('mitt', 0.45); else if (k === 'lamp') sfx('itemBox');
+  else if (k === 'p:safe') { sfx('slide'); sfx('umpire', 'safe'); sfx('applause', 0.5); } else if (k === 'p:out') { if (e.how !== 'fly') sfx('mitt', 0.45); sfx('umpire', 'out'); outAt = clock; } else if (k === 'lamp') sfx('itemBox');
   else if (k === 'score') { sfx('point'); if (!G.derby) sfx('cheer', 1.6); drawBoard(); } else if (k === 'batter') drawBoard();
   else if (k === 'call') {
-    HUD.call(e.text, e.sub, e.cls, Math.max(0.7, e.sec - 0.15), clock); if (e.cls === 'strike') sfx('umpire', G.strikes); else if (e.cls === 'ball') sfx('tick'); else if (e.cls === 'out') { sfx('outCall'); if (bp >= 0 && pp < 0) sfx('groan'); } else if (e.cls === 'good') sfx('applause', 0.45);
+    HUD.call(e.text, e.sub, e.cls, Math.max(0.7, e.sec - 0.15), clock); if (e.cls === 'strike' || e.cls === 'ball' || e.cls === 'out' && clock - outAt > 3) sfx('umpire', e.cls); if (e.cls === 'out') { if (bp >= 0 && pp < 0) sfx('groan'); } else if (e.cls === 'good') sfx('applause', 0.45);
   } else if (k === 'swap') {
     drawBoard(); sfx('organ'); const s = e.side, now = `${G.inn}회 ${G.half ? '말' : '초'}`, sub = G.derby ? `남은 공 ${G.each - G.used[s]}개` : e.extra ? `연장 ${now} · 2루에 주자를 두고 시작해요` : e.mercy ? `${now} · 5점을 내서 공수 교대!` : `${now} · ${teamOf(s)} 공격`;
     HUD.big(two() ? `P${s + 1}가 칠 차례!`.replace('P1가', 'P1이') : s === 0 ? '우리가 칠 차례!' : '우리가 던질 차례!', sub, 's' + s, 2.1, clock);
@@ -246,7 +247,7 @@ function toggleHelp(i) { if ((game.state !== 'select' && !game.paused) || selCPU
 function renderHelp() { for (const i of [0, 1]) for (const id of ['selu', 'pauh']) { const b = $(id + i), on = settings.help[i]; b.textContent = `${id === 'pauh' ? `P${i + 1} ` : ''}아이 도움 ${on ? '켬' : '끔'}`; if (id === 'selu') b.dataset.key = PADS.helpKey(i, 'EO'[i]); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); b.classList.toggle('hidden', selCPU(i)); } }
 function selHint(i) {
   const { hold, pad } = PADS.grip(i), derby = settings.play === 'derby'; if (hold === 'joy') return sel[i].ready ? (derby ? '조이콘을 방망이처럼 두 손으로 잡아요' : '칠 때는 방망이처럼, 던질 때는 공처럼 휘둘러요') : '스틱으로 고르기 · 위 버튼 준비 · 아래 버튼 뒤로';
-  if (sel[i].ready) { const b = batRows(i), t = pitRows(i); return `치기 ${b[0][0]}${derby || two() === false && derby ? '' : ` · 던지기 ${t.slice(0, 2).map(r => `${r[0]} ${r[1]}`).join(' · ')}`}`; } if (pad) return PADS.padHint(pad); return PADS.keyHint(i === 0 ? '키보드 A·D로 고르고 W 준비' : '키보드 ←·→로 고르고 ↑ 준비');
+  if (sel[i].ready) { const b = batRows(i), t = pitRows(i); return `치기 ${b[0][0]}${derby ? '' : ` · 던지기 ${t.slice(0, 2).map(r => `${r[0]} ${r[1]}`).join(' · ')}`}`; } if (pad) return PADS.padHint(pad); return PADS.keyHint(i === 0 ? '키보드 A·D로 고르고 W 준비' : '키보드 ←·→로 고르고 ↑ 준비');
 }
 function renderSelect() {
   $('selc1').classList.toggle('hidden', !two());

@@ -6,8 +6,8 @@
  *  - 효과음: hit(세기, { spin, perfect, wrong, kind }) · bounce(속도 m/s) · net() · whoosh(세기) · toss() · squeak()
  *            point() · tick() · ready()
  *  - 관중:   ambience(켜기) 웅성거림 · applause(세기 0~1) 박수 · ooh() 감탄 · groan() 아쉬움 · cheer(초) 함성
- *            nature(종류) 카트 코스 주변 소리 'meadow' 새·산들바람 · 'beach' 파도·갈매기 · 'snow' 바람·풍경 · 'candy' 반짝반짝 · 'lava' 용암 부글부글·우르릉 · 'deep' 물방울 뽀글·고래 · 'space' 기지 기계 삐빅 · 'canyon' 협곡 바람·매·곡괭이 · 'city' 도시 차 소리·경적 · 'alley' 볼링장 (null이면 끔)
- *  - 음악:   music(켜기, 곡) 곡 'menu' 밝은 배경 음악 · 'race' 신나는 레이스 곡 · 코스 곡 'beach' 'snow' 'candy' 'lava' 'forest' 'coast' 'coaster' 'canyon' 'city' 'aurora' 'jungle' 'haunted' 'space' 'deep' 'sky' · 볼링 'bowling' · 네온 'garage' 'neon' 'sunset' 'frost' (계속 반복) · tempo(배) 빠르기
+ *            nature(종류) 카트 코스 주변 소리 'meadow' 새·산들바람 · 'beach' 파도·갈매기 · 'snow' 바람·풍경 · 'candy' 반짝반짝 · 'lava' 용암 부글부글·우르릉 · 'deep' 물방울 뽀글·고래 · 'space' 기지 기계 삐빅 · 'canyon' 협곡 바람·매·곡괭이 · 'city' 도시 차 소리·경적 · 'alley' 볼링장 · 'night' 여름밤 풀벌레·부엉이 (null이면 끔)
+ *  - 음악:   music(켜기, 곡) 곡 'menu' 밝은 배경 음악 · 'race' 신나는 레이스 곡 · 코스 곡 'beach' 'snow' 'candy' 'lava' 'forest' 'coast' 'coaster' 'canyon' 'city' 'aurora' 'jungle' 'haunted' 'space' 'deep' 'sky' · 볼링 'bowling' · 네온 'garage' 'neon' 'sunset' 'frost' · 야구 'baseball' 'starlight' (계속 반복) · tempo(배) 빠르기
  *            jingle(크게) 이겼을 때 짧은 축하
  *  - 카트:   engine(id, 속도 0~1.4, 부스트 0~1, 드리프트 0~1) 엔진·타이어 소리 (계속, engine(id, null)이면 끔) · enginesOff()
  *            countdown(숫자, 0이면 출발) · boost() · spark(단계) · itemBox() · roulette() · itemGet() · zap() · crash()
@@ -20,6 +20,8 @@
  *  - 네온:   motor(id, { rpm 0~1.1, load 0~1, boost, slide, wind, scrape 0~1, shift 기어 바뀜 }) 스포츠카 엔진·타이어·바람·긁힘 (계속, motor(id, null)이면 끔) · nitro() 니트로 "콰아"
  *  - 볼링:   roll(빠르기 m/s, 도랑) 공 굴러가는 소리 (계속, roll(null)이면 끔) · pin(세기) 핀 "딱" · pinCrash(세기) "와장창"
  *            bumper(세기) 범퍼 "퉁" · gutter() 도랑 "덜컹" · ballDrop() 공 내려놓기 "쿵" · sweep() 핀 정리 기계
+ *  - 야구:   bat(잘 맞은 정도, { sweet, foul }) 방망이 "딱!" · mitt(세기) 미트 "팡" · pitchOut(빠르기) 던짐 "슉" · swish(세기) 휘두름 "붕" · wallHit() 담장 "퉁" · slide() 슬라이딩 "촤악"
+ *            umpire('strike' · 'ball' · 'out' · 'safe') 심판 외침 · organ() 야구장 오르간 · firework(크기) 불꽃놀이 "펑 촤르르"
  * ============================================================ */
 (function () {
   'use strict';
@@ -225,6 +227,7 @@
       else if (kind === 'deep') bed(240, 0.8, 0.034, 'lowpass', 0.08, 0.012);                        // 깊은 바닷속 웅웅
       else if (kind === 'space') { bed(120, 0.9, 0.024, 'lowpass', 0.06, 0.006); bed(2100, 6, 0.0025, 'bandpass', 0.09, 0.0015); }   // 기지 기계 웅웅 + 아주 약한 전파 소리
       else if (kind === 'alley') { bed(560, 1.6, 0.012, 'bandpass', 0.15, 0.006); bed(130, 0.8, 0.02, 'lowpass', 0.06, 0.006); }   // 볼링장 웅성거림 + 낮게 웅웅
+      else if (kind === 'night') bed(260, 0.7, 0.012, 'lowpass', 0.06, 0.005);                       // 여름밤 공기
       nat.timer = setInterval(() => this.naturePump(), 120);
     },
     naturePump() {
@@ -276,6 +279,10 @@
         this.noise(t0 + roll, 0.4, 900, 0.7, 0.014, out, 'lowpass');
         if (Math.random() < 0.25) { const c = this.ctx, src = c.createBufferSource(), g = c.createGain(); src.buffer = this.clapBuf; g.gain.value = 0.05; src.connect(g).connect(out); src.start(t0 + roll + 0.5, Math.random() * 2); src.stop(t0 + roll + 1.6); }
         n.next = t + rnd(3.5, 7);
+      } else if (n.kind === 'night') {   // 풀벌레가 "귀뚤귀뚤", 가끔 멀리 부엉이 "부엉 부엉"
+        const f = rnd(3900, 4500); for (let i = 0, k = 2 + Math.floor(Math.random() * 3); i < k; i++) for (let j = 0; j < 3; j++) this.tone(t + i * 0.22 + j * 0.045, f, f * 0.98, 0.035, 0.008, 'sine', out, 0.006);
+        if (Math.random() < 0.08) for (const dt of [0.6, 0.95]) this.tone(t + dt, 400, 350, 0.26, 0.014, 'sine', out, 0.05);
+        n.next = t + rnd(1, 2.6);
       } else if (n.kind === 'meadow') {   // 새가 "짹짹" 두세 번 (가끔 "삐요" 내려오는 소리)
         const f0 = rnd(2600, 3400), k = 2 + Math.floor(Math.random() * 3);
         for (let i = 0; i < k; i++) this.tone(t + i * rnd(0.09, 0.14), f0 * rnd(0.95, 1.05), f0 * 1.3, 0.06, 0.026, 'sine', out);
@@ -417,6 +424,20 @@
         if (s === 4 || s === 12) { const g = v.calm ? 0.55 : 1; this.noise(t, 0.16, 1900, 0.6, 0.085 * g, out); this.noise(t + 0.02, 0.34, 3000, 0.5, 0.026 * g, out); this.tone(t, 215, 150, 0.1, 0.07 * g, 'triangle', out); }
         if (s % 4 === 2) this.noise(t, 0.08, 9000, 0.8, v.calm ? 0.01 : 0.024, out, 'highpass'); else if (s % 2 === 1 && !v.calm) this.noise(t, 0.02, 10000, 1, 0.013, out, 'highpass');
         if (bar === 7 && s >= 12 && !v.calm) this.noise(t, 0.09, 1500 + 250 * (s - 12), 0.8, 0.05, out);   // 여덟 마디 끝: 다시 처음으로 "두구두구"
+      } else if (song.style === 'ballpark') {   // 별밤 야구: 걷는 베이스 · 엇박 오르간 "짠" · 손뼉 · 살짝 절뚝이는 박자(스윙). calm: 손가락 튕기기와 포근하게 깔리는 화음
+        t += s % 4 === 2 ? q * 0.1 : s % 2 ? q * 0.06 : 0; const calm = song.v.calm, warm = this.warm(out);
+        if (s % 4 === 0 && (!calm || s % 8 === 0) || s === 14) { const n = s === 14 ? song.chords[(bar + 1) % song.chords.length].walk[0] - 1 : chord.walk[s >> 2]; this.tone(t, mtof(n), mtof(n), q * (s === 14 ? 0.35 : calm ? 1.5 : 0.8), s === 14 ? 0.12 : 0.2, 'triangle', out, 0.006); this.tone(t, mtof(n), mtof(n), q * 0.3, 0.05, 'sawtooth', warm, 0.004); }   // 마디 끝(14)엔 다음 으뜸음으로 반음 아래에서 미끄러짐
+        if (calm) {
+          if (s === 0) for (const n of chord.keys) this.tone(t, mtof(n), mtof(n), q * 3.8, 0.026, 'triangle', out, 0.3);
+          if (s === 4 || s === 12) { this.noise(t, 0.03, 2700, 7, 0.07, out); this.noise(t, 0.012, 5200, 2, 0.02, out); }
+          if (s % 2 === 0) this.noise(t, 0.05, 8000, 0.8, s % 4 ? 0.013 : 0.006, out, 'highpass');
+        } else {
+          if (s % 4 === 2) for (const n of chord.keys) { this.tone(t, mtof(n), mtof(n), 0.12, 0.034, 'square', warm); this.tone(t, mtof(n) * 2, mtof(n) * 2, 0.1, 0.012, 'sine', out); }
+          if (s === 0 || s === 8 || s === 11) this.tone(t, 120, 47, 0.12, 0.2, 'sine', out);
+          const clap = v => { this.noise(t, 0.07, 1500, 1.2, 0.07 * v, out); this.noise(t + 0.011, 0.06, 2400, 1.5, 0.04 * v, out); }; if (s === 4 || s === 12) { this.noise(t, 0.09, 1900, 0.8, 0.05, out); clap(0.7); }
+          if (bar % 4 === 3 && (s === 8 || s === 10 || s === 13 || s === 14)) clap(1);   // 네 마디마다 관중 손뼉 "짝짝 짝짝"
+          this.noise(t, 0.022, 9000, 0.8, s % 4 === 2 ? 0.024 : s % 2 ? 0.008 : 0.013, out, 'highpass');
+        }
       } else if (song.style === 'jungle') {   // 정글 유적: "둥 · 둥둥" 베이스 · 낮은·중간 탐탐 · 손뼉 · 엇박 마림바 화음 · 봉고 "톡" · 셰이커
         if (s === 0 || s === 3 || s === 6 || s === 10) { const n = chord.bass - 12; this.tone(t, mtof(n), mtof(n), q * 0.4, 0.2, 'triangle', out, 0.004); }
         if (s === 0 || s === 6 || s === 8) this.tone(t, 140, 70, 0.16, 0.2, 'sine', out);
@@ -507,6 +528,10 @@
           this.tone(t, f, f, d, 0.08, 'sine', out, 0.003);
           this.tone(t, f * 2, f * 2, d * 0.5, 0.025, 'triangle', out, 0.003);
           this.tone(t, f * 3.98, f * 3.98, 0.05, 0.008, 'sine', out, 0.002);
+        } else if (song.style === 'ballpark') {   // 야구장 오르간: 사인파 셋을 겹침 (살짝 어긋난 짝이 울렁울렁) · calm: 비브라폰과 따라오는 메아리
+          const d = Math.min(0.6, len * q / 4 + 0.08);
+          if (song.v.calm) { this.tone(t, f, f, d + 0.35, 0.085, 'sine', out, 0.003); this.tone(t, f * 4, f * 4, 0.07, 0.014, 'sine', out, 0.002); this.tone(t + q * 0.75, f, f, d + 0.1, 0.02, 'sine', out, 0.01); }
+          else { this.tone(t, f, f, d, 0.075, 'sine', out, 0.008); this.tone(t, f * 1.004, f * 1.004, d, 0.03, 'sine', out, 0.008); this.tone(t, f * 2, f * 2, d, 0.034, 'sine', out, 0.008); this.tone(t, f * 3, f * 3, d * 0.8, 0.014, 'sine', out, 0.008); this.tone(t, f / 2, f / 2, d, 0.02, 'square', this.warm(out), 0.008); }
         } else if (song.style === 'jungle') {   // 팬플루트: 살짝 아래에서 불어 올라가는 사인 + 숨소리 + 한 옥타브 위 톡
           const d = Math.min(0.5, len * q / 4 + 0.08);
           this.tone(t, f * 0.985, f, d, 0.08, 'sine', out, 0.03);
@@ -907,6 +932,57 @@
       this.tone(t, 70, 90, 1.4, 0.04, 'sawtooth');
       for (const dt of [0.42, 1.05, 1.4]) { this.tone(t + dt, 640, 520, 0.06, 0.05, 'square'); this.noise(t + dt, 0.04, 3000, 2, 0.04); }
     },
+    // ---------- 야구 ----------
+    bat(q = 0.8, o = {}) {   // 방망이에 맞음: 나무가 "딱!" 울리고 몸통이 "퉁". 제대로 맞으면 맑게 "따악~" 하고 밤하늘에 메아리 · 빗맞으면 얇게 "틱"
+      if (!this.live()) return;
+      const t = this.ctx.currentTime, k = clamp(q, 0.1, 1);
+      if (o.foul) { this.noise(t, 0.02, 2600, 1.2, 0.22); this.tone(t, 1500, 1150, 0.045, 0.16, 'triangle'); this.tone(t, 300, 160, 0.05, 0.12); return; }
+      const crack = (at, v) => { this.noise(t + at, 0.022, 3000, 0.9, 0.5 * v); this.tone(t + at, 1240, 980, 0.07, 0.34 * v, 'triangle'); this.tone(t + at, 690, 540, 0.1, 0.34 * v, 'triangle'); this.tone(t + at, 190, 75, 0.1, 0.3 * v); };
+      crack(0, 0.55 + 0.45 * k); if (o.sweet) { this.tone(t, 1760, 1740, 0.3, 0.1); crack(0.17, 0.16); crack(0.33, 0.07); }
+    },
+    mitt(p = 0.6) {   // 공이 미트에 "팡!" (빠를수록 크게)
+      if (!this.live()) return;
+      const t = this.ctx.currentTime, k = clamp(p, 0.1, 1);
+      this.noise(t, 0.05, 900, 0.8, 0.14 + 0.44 * k); this.tone(t, 230, 85, 0.1, 0.1 + 0.28 * k); this.tone(t, 540, 300, 0.05, 0.05 + 0.18 * k, 'triangle'); if (k > 0.6) this.noise(t, 0.015, 2800, 1, 0.14 * k);
+    },
+    pitchOut(p = 0.5) {   // 공이 손을 떠남 "슉" (빠를수록 날카롭게)
+      if (!this.live()) return;
+      const t = this.ctx.currentTime, k = clamp(p, 0, 1), f = this.noise(t, 0.3, 900 + 900 * k, 1.1, 0.05 + 0.08 * k); f.frequency.exponentialRampToValueAtTime(420, t + 0.28);
+    },
+    swish(p = 0.7) {   // 방망이가 바람을 가름 "붕"
+      if (!this.live()) return;
+      const t = this.ctx.currentTime, k = clamp(p, 0, 1), f = this.noise(t, 0.22, 320, 0.9, 0.12 + 0.26 * k); f.frequency.exponentialRampToValueAtTime(1200 + 800 * k, t + 0.11); f.frequency.exponentialRampToValueAtTime(400, t + 0.21); this.tone(t, 105, 62, 0.14, 0.07 * k);
+    },
+    wallHit() {   // 담장에 "퉁" + 철망 "차르르"
+      if (!this.live()) return;
+      const t = this.ctx.currentTime; this.tone(t, 130, 55, 0.22, 0.3); this.tone(t, 430, 290, 0.12, 0.16, 'triangle'); this.noise(t, 0.16, 320, 0.8, 0.24, null, 'lowpass'); for (const dt of [0.03, 0.07, 0.12, 0.18]) this.noise(t + dt, 0.03, 2400, 5, 0.05);
+    },
+    slide() {   // 흙먼지를 일으키며 "촤악"
+      if (!this.live()) return;
+      const t = this.ctx.currentTime, f = this.noise(t, 0.36, 2200, 0.6, 0.15, null, 'lowpass'); f.frequency.exponentialRampToValueAtTime(500, t + 0.33); this.noise(t + 0.02, 0.28, 4500, 0.8, 0.035);
+    },
+    // 심판 외침: 톱니파를 입 모양 둘(F1 · F2)로 걸러 말소리처럼. 마디 [시작, 길이, 목소리 높이 처음·끝, F1 처음·끝, F2 처음·끝, 크기] · 사이사이 'ㅅ·ㅌ·ㅋ'는 짧은 잡음 [시작, 길이, 높이, 크기]
+    umpire(what = 'strike') {
+      if (!this.live()) return;
+      const c = this.ctx, t = c.currentTime + 0.01, U = UMPIRE[what] || UMPIRE.strike;
+      for (const [at, dur, p0, p1, a0, a1, b0, b1, v] of U.voice) {
+        const o = c.createOscillator(), g = c.createGain(), t0 = t + at; o.type = 'sawtooth'; o.frequency.setValueAtTime(p0, t0); o.frequency.linearRampToValueAtTime(p1, t0 + dur);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(v, t0 + 0.02); g.gain.setValueAtTime(v, t0 + dur * 0.6); g.gain.linearRampToValueAtTime(0.0001, t0 + dur); g.connect(this.bus.sfx);
+        for (const [f0, f1, Q, k] of [[a0, a1, 5, 1], [b0, b1, 8, 0.7]]) { const f = c.createBiquadFilter(), m = c.createGain(); f.type = 'bandpass'; f.Q.value = Q; f.frequency.setValueAtTime(f0, t0); f.frequency.linearRampToValueAtTime(f1, t0 + dur); m.gain.value = k; o.connect(f).connect(m).connect(g); }
+        o.start(t0); o.stop(t0 + dur + 0.05);
+      }
+      for (const [at, dur, freq, v] of U.hiss) this.noise(t + at, dur, freq, 1, v, null, freq > 5000 ? 'highpass' : 'bandpass');
+    },
+    pipe(t, n, dur, v, out) { const f = mtof(n); this.tone(t, f, f, dur, v, 'sine', out, 0.01); this.tone(t, f * 2, f * 2, dur, v * 0.45, 'sine', out, 0.01); this.tone(t, f * 3, f * 3, dur * 0.8, v * 0.2, 'sine', out, 0.01); this.tone(t, f / 2, f / 2, dur, v * 0.3, 'triangle', out, 0.01); },   // 오르간 한 음
+    organ() {   // 야구장 오르간 "빠바밤 · 빠밤 · 빠밤~": 시작과 공수 교대 (우리만의 가락)
+      if (!this.live()) return;
+      const t = this.ctx.currentTime + 0.03, out = this.bus.music; for (const [at, n] of [[0, 65], [0.13, 69], [0.26, 72], [0.46, 70], [0.59, 74], [0.79, 72], [0.92, 77]]) this.pipe(t + at, n, 0.24, 0.11, out); for (const n of [65, 69, 72, 81]) this.pipe(t + 1.12, n, 0.8, 0.055, out);
+    },
+    firework(v = 0.6) {   // 불꽃놀이 "펑 · 촤르르": 멀리서 터지는 낮은 울림 + 흩어지며 타는 불티
+      if (!this.live()) return;
+      const t = this.ctx.currentTime, k = clamp(v, 0.05, 1); this.tone(t, 110, 38, 0.5, 0.3 * k); this.noise(t, 0.6, 420, 0.6, 0.28 * k, null, 'lowpass'); this.noise(t, 0.28, 950, 0.6, 0.26 * k);
+      for (let i = 0; i < 10; i++) this.noise(t + 0.16 + Math.random() * 0.75, 0.03, rnd(3000, 7000), 2.5, 0.12 * k * rnd(0.5, 1));
+    },
   };
   if (saved && typeof saved === 'object') for (const k of ['music', 'sfx', 'crowd']) if (Number.isFinite(saved[k])) A.vol[k] = clamp(saved[k], 0, 1);
 
@@ -1246,6 +1322,35 @@
     [[0, 76, 6], [8, 79, 3], [11, 76, 5]], [[0, 74, 6], [8, 71, 6]], [[0, 72, 6], [8, 76, 3], [11, 72, 5]], [[0, 74, 10]],
     [[0, 76, 6], [8, 79, 3], [11, 81, 5]], [[0, 79, 6], [8, 74, 6]], [[0, 77, 4], [4, 76, 4], [8, 74, 4], [12, 72, 4]], [[0, 71, 10], [12, 68, 4]],
   ];
+  // ---------- 별밤 야구 곡 ----------  walk: 한 마디 네 박을 걷는 베이스
+  const BASEBALL_CHORDS = [   // F-D7-Gm-C7-F-A7-B♭-C7: 불 켜진 야구장, 오르간이 통통
+    { bass: 41, keys: [60, 65, 69], walk: [41, 45, 48, 45] }, { bass: 38, keys: [60, 66, 69], walk: [38, 42, 45, 42] }, { bass: 43, keys: [62, 67, 70], walk: [43, 46, 50, 46] }, { bass: 36, keys: [58, 64, 67], walk: [36, 40, 43, 40] },
+    { bass: 41, keys: [60, 65, 69], walk: [41, 45, 48, 50] }, { bass: 45, keys: [61, 64, 67], walk: [45, 49, 52, 49] }, { bass: 46, keys: [62, 65, 70], walk: [46, 50, 53, 50] }, { bass: 36, keys: [58, 64, 67], walk: [48, 46, 43, 40] },
+  ];
+  const BASEBALL_MELODY = [
+    [[0, 77, 2], [3, 76, 1], [4, 77, 2], [8, 81, 2], [10, 79, 2], [12, 77, 3]],
+    [[0, 74, 2], [3, 78, 1], [4, 81, 4], [10, 79, 2], [12, 78, 4]],
+    [[0, 79, 2], [3, 78, 1], [4, 79, 2], [8, 82, 2], [10, 81, 2], [12, 79, 3]],
+    [[0, 76, 2], [3, 79, 1], [4, 82, 3]],
+    [[0, 77, 2], [3, 81, 1], [4, 84, 2], [8, 81, 2], [10, 84, 2], [12, 86, 3]],
+    [[0, 85, 4], [6, 81, 2], [8, 79, 2], [10, 76, 2], [12, 73, 4]],
+    [[0, 74, 2], [2, 77, 2], [4, 82, 3], [8, 81, 2], [10, 79, 2], [12, 77, 4]],
+    [[0, 79, 2], [2, 76, 2], [4, 72, 3]],
+  ];
+  const STARLIGHT_CHORDS = [   // Fmaj7-Dm7-Gm7-C7-Am7-D7-Gm7-C7: 불 꺼진 관중석에서 별 보기
+    { bass: 41, keys: [60, 64, 69], walk: [41, 48, 45, 48] }, { bass: 38, keys: [60, 65, 69], walk: [38, 45, 41, 45] }, { bass: 43, keys: [58, 62, 65], walk: [43, 50, 46, 50] }, { bass: 36, keys: [58, 62, 64], walk: [36, 43, 40, 43] },
+    { bass: 45, keys: [60, 64, 67], walk: [45, 52, 48, 52] }, { bass: 38, keys: [60, 66, 69], walk: [38, 45, 42, 45] }, { bass: 43, keys: [58, 62, 65], walk: [43, 50, 46, 50] }, { bass: 36, keys: [58, 64, 67], walk: [36, 43, 40, 43] },
+  ];
+  const STARLIGHT_MELODY = [
+    [[0, 84, 3], [3, 81, 3], [6, 77, 4], [12, 79, 2], [14, 81, 2]],
+    [[0, 82, 3], [3, 81, 3], [6, 77, 6], [14, 74, 2]],
+    [[0, 79, 3], [3, 82, 3], [6, 86, 4], [12, 84, 2], [14, 82, 2]],
+    [[0, 84, 6], [6, 79, 2], [8, 76, 6]],
+    [[0, 84, 3], [3, 88, 3], [6, 91, 4], [12, 89, 2], [14, 88, 2]],
+    [[0, 86, 3], [3, 84, 3], [6, 81, 6], [14, 78, 2]],
+    [[0, 79, 2], [2, 82, 2], [4, 86, 4], [8, 84, 2], [10, 82, 2], [12, 81, 4]],
+    [[0, 79, 4], [4, 76, 4], [8, 72, 6]],
+  ];
   // db: 곡마다 크기 맞춤. 귀에 들리는 크기를 재서 (A 보정 + 낮은 소리가 약한 TV 스피커) 곡끼리 같게 · 카트 엔진보다 8dB쯤 작게
   //     (맞추기 전엔 곡끼리 7dB 달라서 협곡·우주 곡은 엔진 소리에 묻혔음. 새 곡을 넣으면 'race'와 견주어 정하기)
   const SONGS = {
@@ -1272,6 +1377,14 @@
     sunset: { bpm: 122, db: 6.4, style: 'retro', chords: SUNSET_CHORDS, melody: SUNSET_MELODY, v: { arp: 0.022, up: 12, wave: 'triangle', lead: 'saw' } },
     frost: { bpm: 140, db: 2.6, style: 'retro', chords: FROST_CHORDS, melody: FROST_MELODY, v: { arp: 0.02, up: 24, wave: 'sine', lead: 'bell' } },
     garage: { bpm: 104, db: 8, style: 'retro', chords: GARAGE_CHORDS, melody: GARAGE_MELODY, v: { arp: 0.022, up: 12, wave: 'triangle', lead: 'saw', calm: true } },
+    baseball: { bpm: 128, db: 5, style: 'ballpark', chords: BASEBALL_CHORDS, melody: BASEBALL_MELODY, v: {} },
+    starlight: { bpm: 96, db: 4.5, style: 'ballpark', chords: STARLIGHT_CHORDS, melody: STARLIGHT_MELODY, v: { calm: true } },
+  };
+  const UMPIRE = {   // 심판이 외치는 말 (A.umpire)
+    strike: { voice: [[0.13, 0.17, 205, 235, 700, 820, 1200, 1280, 0.34], [0.3, 0.15, 235, 195, 520, 320, 1600, 2200, 0.3]], hiss: [[0, 0.09, 6000, 0.025], [0.1, 0.022, 2500, 0.05], [0.46, 0.03, 1800, 0.05]] },   // "스-뜨라익!"
+    ball: { voice: [[0.02, 0.3, 170, 138, 480, 430, 860, 780, 0.26]], hiss: [[0, 0.02, 400, 0.06]] },                                                                                                                  // "볼"
+    out: { voice: [[0, 0.2, 200, 218, 780, 700, 1250, 1150, 0.36], [0.2, 0.18, 218, 150, 480, 350, 950, 800, 0.3]], hiss: [[0.39, 0.025, 3000, 0.05]] },                                                              // "아웃!"
+    safe: { voice: [[0.1, 0.22, 205, 225, 560, 400, 1800, 2150, 0.34], [0.34, 0.1, 195, 160, 360, 330, 900, 850, 0.22]], hiss: [[0, 0.09, 6000, 0.025], [0.43, 0.06, 1500, 0.03]] },                                   // "세이프!"
   };
   A.SONGS = SONGS;   // (테스트에서 곡 목록 확인용)
 
