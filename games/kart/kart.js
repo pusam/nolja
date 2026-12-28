@@ -4143,7 +4143,7 @@ function buildScenery(Sc, th) {
   sp.push({ geo: box, matrix: partM(-5, 9.2, -29, -0.18, 0, 0, 74, 0.3, 10), color: roofC });
   for (const x of [-40, -5, 30]) sp.push({ geo: box, matrix: partM(x, 4.6, -33.6, 0, 0, 0, 0.5, 9.2, 0.5), color: cre });
   Sc.add(new THREE.Mesh(mergeGeoms(sp), G3.matLit));
-  buildFans(Sc, th, rng);
+  cosmeticBuild(() => buildFans(Sc, th, rng));
   // 출발 문 (기둥 둘 + 현수막)
   const banner = canvasTex(512, 64, (g, w, h) => {
     g.fillStyle = '#ed683a'; g.fillRect(0, 0, w, h);
