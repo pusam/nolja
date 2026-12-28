@@ -1,5 +1,5 @@
 /* ============================================================
- * 놀자 스티커북 — 여섯 게임에서 모은 스티커를 한눈에 (게임마다 한 줄, 열 장)
+ * 놀자 스티커북 — 일곱 게임에서 모은 스티커를 한눈에 (게임마다 한 줄, 열 장)
  *  - 위쪽: 오늘의 도전(누르면 그 게임으로)과 이번 주에 받은 도장
  *  - 아직 못 받은 것은 회색 그림자. 고르면(스틱 · 방향키 · 마우스) 아래 칸에 어떻게 받는지 나옴
  *  - 지난번에 본 뒤로 새로 받은 것에는 '새로!'
@@ -33,7 +33,7 @@
   const first = fresh.size ? STK.LIST.find(s => fresh.has(s.id)) : next || STK.LIST[0]; slots.find(el => el.dataset.id === first.id).dataset.first = ''; show(first.id);   // 새로 받은 것 · 다음에 받을 것부터
 
   couch.attach({ pads: true, skip: '.brand', layers: [{ el: document.querySelector('.book'), on: () => true, first: '[data-first]', auto: true, home: '#btnHome' }] });
-  const hint = () => { const held = pads.live().length || joycon.list.some(j => j.ok); $('bookHint').textContent = `${next ? '' : '와, 예순 장을 다 모았어요! 이제 놀자 박사예요. '}${held ? '스틱으로' : pads.tv ? '리모컨 방향키로' : '방향키나 마우스로'} 골라 보면 어떻게 받는지 나와요${held ? ' · ‘뒤로’ 버튼을 두 번 누르면 놀자 라운지' : ''}`; };
+  const hint = () => { const held = pads.live().length || joycon.list.some(j => j.ok); $('bookHint').textContent = `${next ? '' : '와, 일흔 장을 다 모았어요! 이제 놀자 박사예요. '}${held ? '스틱으로' : pads.tv ? '리모컨 방향키로' : '방향키나 마우스로'} 골라 보면 어떻게 받는지 나와요${held ? ' · ‘뒤로’ 버튼을 두 번 누르면 놀자 라운지' : ''}`; };
   hint(); joycon.on('change', hint); pads.on('change', hint);
   joycon.start();
   window.Nolja.ready = true;   // 끝까지 돌았음 (shared/load.js)

@@ -3,8 +3,8 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
-const PAGES = ['index.html', 'games/tennis/index.html', 'games/kart/index.html', 'games/bowling/index.html', 'games/neon/index.html', 'games/baseball/index.html', 'games/field/index.html', 'games/stickers/index.html', 'games/cup/index.html', 'games/check/index.html'];
-const SCRIPTS = { 'games/check/index.html': ['check.js'], 'games/stickers/index.html': ['book.js'], 'games/cup/index.html': ['board.js'], 'games/tennis/index.html': ['tennis.js', 'tennis-ui.js'], 'games/kart/index.html': ['kart.js', 'kart-ui.js'], 'games/bowling/index.html': ['bowling.js', 'bowling-ui.js'], 'games/neon/index.html': ['neon.js', 'hud.js', 'neon-ui.js'], 'games/baseball/index.html': ['baseball.js', 'hud.js', 'baseball-ui.js'], 'games/field/index.html': ['field.js', 'hud.js', 'field-ui.js'] };
+const PAGES = ['index.html', 'games/tennis/index.html', 'games/kart/index.html', 'games/bowling/index.html', 'games/neon/index.html', 'games/baseball/index.html', 'games/field/index.html', 'games/golf/index.html', 'games/stickers/index.html', 'games/cup/index.html', 'games/check/index.html'];
+const SCRIPTS = { 'games/check/index.html': ['check.js'], 'games/stickers/index.html': ['book.js'], 'games/cup/index.html': ['board.js'], 'games/tennis/index.html': ['tennis.js', 'tennis-ui.js'], 'games/kart/index.html': ['kart.js', 'kart-ui.js'], 'games/bowling/index.html': ['bowling.js', 'bowling-ui.js'], 'games/neon/index.html': ['neon.js', 'hud.js', 'neon-ui.js'], 'games/baseball/index.html': ['baseball.js', 'hud.js', 'baseball-ui.js'], 'games/field/index.html': ['field.js', 'hud.js', 'field-ui.js'], 'games/golf/index.html': ['golf.js', 'hud.js', 'golf-ui.js'] };
 let pass = 0, fail = 0;
 function assert(ok, msg) { if (ok) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg); } }
 const deployed = f => f === 'index.html' || f.startsWith('games/') || f.startsWith('shared/');   // tools/minipc-sync.sh가 올리는 자리
@@ -77,23 +77,23 @@ console.log('\n홈으로 돌아왔을 때');
     return first === '[data-first]' && marked.length === 1 && location.href === marked[0].href ? marked[0].dataset.name : '어긋남';
   };
   const bases = ['https://example.test/nolja/', 'https://example.test/', 'file:///C:/nolja/'], all = f => bases.every(f);
-  assert(cards.length === 6 && all(b => cards.every(([, href, name]) => open(href, b) === name && open(href + '?a=1', b) === name)), '하던 게임 칸이 골라져 있고 확인을 누르면 다시 그 게임');
+  assert(cards.length === 7 && all(b => cards.every(([, href, name]) => open(href, b) === name && open(href + '?a=1', b) === name)), '하던 게임 칸이 골라져 있고 확인을 누르면 다시 그 게임');
   fulls = 0; open('', bases[0]); assert(fulls === 1 && /<kbd>F<\/kbd> 전체화면/.test(html), '홈에서도 F를 누르면 전체화면 (한글 자판이어도)');
   writing = true; fulls = 0; const typed = open('', bases[0]); writing = false; assert(fulls === 0 && typed === '어긋남', '이름을 적는 동안에는 F도 확인도 안 먹음');
   const day = new Date(Date.now() - 5 * 3600000).toDateString(), text = () => note.innerHTML.replace(/<br>/g, ' / ').replace(/<[^>]+>/g, ''), see = wins => { kept = wins ? { 'nolja.versus': JSON.stringify({ day, wins }) } : {}; open('', bases[0]); return text(); };
-  const none = [see(null), see({ tennis: [0, 0] }), see({ archery: [3, 1] })], one = see({ bowling: [2, 1] }), three = see({ tennis: [2, 1], kart: [0, 3], bowling: [1, 0] }), six = see({ tennis: [2, 1], kart: [0, 3], bowling: [1, 0], neon: [1, 0], baseball: [3, 1], field: [0, 2] });
-  assert(none.every(t => t === '안내 글') && one === '오늘 둘의 대결 P1 2 : 1 P2 / 볼링 다음은 어떤 게임으로 붙어 볼까요?' && three === '오늘 둘의 대결 P1 3 : 4 P2 / 테니스 2 : 1 · 카트 0 : 3 · 볼링 1 : 0' && six === '오늘 둘의 대결 P1 7 : 7 P2 / 테니스 2 : 1 · 카트 0 : 3 · 볼링 1 : 0 · 네온 1 : 0 · 야구 3 : 1 · 운동회 0 : 2', `오늘 둘이 붙은 판이 있으면 안내 글 자리에 몇 대 몇 (${six})`);
+  const none = [see(null), see({ tennis: [0, 0] }), see({ archery: [3, 1] })], one = see({ bowling: [2, 1] }), three = see({ tennis: [2, 1], kart: [0, 3], bowling: [1, 0] }), every = see({ tennis: [2, 1], kart: [0, 3], bowling: [1, 0], neon: [1, 0], baseball: [3, 1], field: [0, 2], golf: [2, 1] });
+  assert(none.every(t => t === '안내 글') && one === '오늘 둘의 대결 P1 2 : 1 P2 / 볼링 다음은 어떤 게임으로 붙어 볼까요?' && three === '오늘 둘의 대결 P1 3 : 4 P2 / 테니스 2 : 1 · 카트 0 : 3 · 볼링 1 : 0' && every === '오늘 둘의 대결 P1 9 : 8 P2 / 테니스 2 : 1 · 카트 0 : 3 · 볼링 1 : 0 · 네온 1 : 0 · 야구 3 : 1 · 운동회 0 : 2 · 골프 2 : 1', `오늘 둘이 붙은 판이 있으면 안내 글 자리에 몇 대 몇 (${every})`);
   kept = { 'nolja.versus': JSON.stringify({ day, wins: { kart: [1, 0] } }) }; again(); const back = text(); kept = { 'nolja.versus': JSON.stringify({ day: '어제', wins: { kart: [1, 0] } }) }; again();
   assert(/P1 1 : 0 P2/.test(back) && text() === '안내 글', '뒤로 가기로 되살아난 홈도 새 점수 · 어제 점수는 안 나옴');
   const label = () => `${book.innerHTML.replace(/<svg[\s\S]*<\/svg>/, '').replace(/<[^>]+>/g, '')}${book.marks.new ? ' ●' : ''}`, put = (o, seen) => { kept = o ? { 'nolja.stickers': JSON.stringify(o), 'nolja.stickersSeen': String(seen) } : {}; }, L = [];
   put(null); open('', bases[0]); L.push(label()); put({ 't-ace': [1000, 0], 'k-gold': [3000, -1], '없는것': [9000, 0] }, 2000); again(); L.push(label()); put({ 't-ace': [1000, 0] }, 2000); again(); L.push(label());
-  assert(L.join() === '스티커북 0 / 60,스티커북 2 / 60 ●,스티커북 1 / 60' && /<svg class="stk"/.test(book.innerHTML) && book['aria-label'] === '스티커북. 60장 가운데 1장', `스티커북 단추: 모은 수와 새 스티커 표시, 되살아난 홈도 새로 셈 (${L.join(' · ')})`);
+  assert(L.join() === '스티커북 0 / 70,스티커북 2 / 70 ●,스티커북 1 / 70' && /<svg class="stk"/.test(book.innerHTML) && book['aria-label'] === '스티커북. 70장 가운데 1장', `스티커북 단추: 모은 수와 새 스티커 표시, 되살아난 홈도 새로 셈 (${L.join(' · ')})`);
   const STK = (shop => { new Function('window', read('shared/stickers.js'))(shop); return shop.Nolja.stickers; })({ Nolja: {} }), daily = v => { kept = v ? { 'nolja.daily': JSON.stringify(v) } : {}; again(); return `${tag.className}|${tag.innerHTML.replace(/<svg[\s\S]*?<\/svg>/, '').replace(/<\/small>/, ' · ').replace(/<(?!\/?i>)[^>]+>/g, '')}|${tag.on.dataset.name}|${tilesNow.filter(t => /오늘의 도전/.test(t['aria-label'])).length}${tilesNow.filter(t => t.marks.goal).map(t => t === tag.on).join()}`; };
-  const start = new Date(), off = [], aside = []; for (let i = 0; i < 36; i++) {   // 서른여섯 날이면 할 일이 한 바퀴. 괄호 속 말은 작은 둘째 줄로
+  const start = new Date(), off = [], aside = []; for (let i = 0; i < 42; i++) {   // 마흔두 날이면 할 일이 한 바퀴. 괄호 속 말은 작은 둘째 줄로
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i, 12), t = STK.today(d), [, head, note2] = t.text.match(/^(.+?)(?: \((.+)\))?$/), text = head + (note2 ? `<i>${note2}</i>` : ''); at = d.getTime(); if (note2) aside.push(t.text);
-    const T3 = [daily(null), daily({ d: t.day, n: t.need, ok: [t.day] })]; if (T3[0] !== `today-tag|오늘의 도전 · ${text}|${t.game.name}|1true` || T3[1] !== `today-tag done|오늘의 도전 성공! · ${text}|${t.game.name}|1true`) off.push(`${t.day} ${T3.join(' / ')}`);
+    const T3 = [daily(null), daily({ d: t.day, g: t.id, n: t.need, ok: [t.day] })]; if (T3[0] !== `today-tag|오늘의 도전 · ${text}|${t.game.name}|1true` || T3[1] !== `today-tag done|오늘의 도전 성공! · ${text}|${t.game.name}|1true`) off.push(`${t.day} ${T3.join(' / ')}`);
   }
-  at = Date.now(); assert(!off.length && aside.length, `오늘의 도전은 그 게임 카드에 쪽지로, 해내면 도장: 앞으로 서른여섯 날 모두 (괄호 있는 날 ${aside.length})${off.length ? ' — ' + off.slice(0, 3).join(' · ') : ''}`);
+  at = Date.now(); assert(!off.length && aside.length, `오늘의 도전은 그 게임 카드에 쪽지로, 해내면 도장: 앞으로 마흔두 날 모두 (괄호 있는 날 ${aside.length})${off.length ? ' — ' + off.slice(0, 3).join(' · ') : ''}`);
   const cupNow = c => { kept = c ? { 'nolja.cup': JSON.stringify(c) } : {}; again(); return `${arena.querySelector('b').textContent || '-'}|${/지금/.test(arena['aria-label'])}`; }, K = ['tennis', 'kart', 'bowling', 'neon', 'baseball'];
   const cups = [cupNow(null), cupNow({ list: [], won: {} }), cupNow({ list: ['kart', 'neon'], won: { kart: 1, neon: -1 } }), cupNow({ list: K, won: Object.fromEntries(K.map(k => [k, 0])) }), cupNow({ list: 'x' })];
   assert(cups.join() === '-|false,-|false,1 : 2|true,-|false,-|false', `놀자컵 단추: 하다 만 대회가 있을 때만 지금 점수 (${cups.join(' · ')})`);

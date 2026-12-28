@@ -1,8 +1,8 @@
 /* ============================================================
- * 놀자컵 대회 화면 — 점수판 · 종목 여섯 · 시상식 (규칙과 저장은 shared/cup.js)
+ * 놀자컵 대회 화면 — 점수판 · 종목 일곱 · 시상식 (규칙과 저장은 shared/cup.js)
  *  - 시작 전: 규칙을 알려 주고, '시작하기'면 첫 종목부터, 종목을 고르면 그 종목부터
  *  - 도중: 지금 점수 · 치른 종목에는 이긴 사람 · 남은 종목은 진 사람이 골라서 엶
- *  - 여섯 종목을 마치면: 이긴 친구가 커지고 우승컵과 색종이
+ *  - 일곱 종목을 마치면: 이긴 친구가 커지고 우승컵과 색종이
  *  - 얼굴 밑에는 그 자리에 앉은 컨트롤러 이름. 버튼을 누르면 그 얼굴이 통통 튀어서 누가 P1이고 누가 P2인지 앎. 'P1 ↔ P2'로 자리를 바꿈 (모든 게임에 같이 먹힘)
  *  얼굴은 테니스·카트에서 고른 친구 (shared/characters.js), 종목 그림은 스티커 그림 (shared/stickers.js)
  * ============================================================ */
@@ -19,9 +19,9 @@
   function say(c, done, champ) {
     if (done) {
       const [p, q, t] = CUP.cups(true), sum = p + q + t > 1 ? `<br><small>지금까지 우승 ${TAG[0]} ${p}번 · ${TAG[1]} ${q}번${t ? ` · 함께 ${t}번` : ''}</small>` : '';
-      return (champ < 0 ? '끝까지 똑같이 잘했어요. 우승컵도 함께 들어요!' : `여섯 종목 끝에 ${SUB[champ]} 우승컵을 들었어요!`) + sum;
+      return (champ < 0 ? '끝까지 똑같이 잘했어요. 우승컵도 함께 들어요!' : `일곱 종목 끝에 ${SUB[champ]} 우승컵을 들었어요!`) + sum;
     }
-    if (!c || !c.list.length) return '둘이서 여섯 게임을 짧게 한 판씩!<br>이기면 1점 · 비기면 둘 다 1점<br><b>마지막 종목은 2점!</b>';
+    if (!c || !c.list.length) return '둘이서 일곱 게임을 짧게 한 판씩!<br>이기면 1점 · 비기면 둘 다 1점<br><b>마지막 종목은 2점!</b>';
     const last = c.won[c.list[c.list.length - 1]], [a, b] = CUP.points(c), old = Date.now() - c.at > 6 * 3600000 ? '지난번에 하던 대회예요. ' : '', who = last < 0 ? '다음 종목은 같이 골라요' : `<b>${SUB[1 - last]}</b> 다음 종목을 골라요`;
     if (CUP.order(c).length > 1) return `${old}${who}`;
     const gap = Math.abs(a - b), lag = a < b ? 0 : 1;
@@ -82,7 +82,7 @@
   couch.attach({ pads: true, skip: '.brand', audio: A, tick: () => { A.init(); A.tick(); }, layers: [TAGS.layer, { el: document.querySelector('.cup'), on: () => true, first: '[data-first]', auto: true, home: '#btnHome' }] });
   const hint = () => {
     const held = pads.live().length || joycon.list.some(j => j.ok), c = CUP.read(), over = CUP.over(c), out = [];
-    if (!over) out.push(`${held ? '스틱으로' : pads.tv ? '리모컨 방향키로' : '방향키나 마우스로'} 종목을 골라요`); if (held) out.push('‘뒤로’ 버튼을 두 번 누르면 놀자 라운지'); if (!c || !c.list.length) out.push('여섯 종목을 다 하면 20분쯤 걸려요'); $('cupHint').textContent = out.join(' · ');
+    if (!over) out.push(`${held ? '스틱으로' : pads.tv ? '리모컨 방향키로' : '방향키나 마우스로'} 종목을 골라요`); if (held) out.push('‘뒤로’ 버튼을 두 번 누르면 놀자 라운지'); if (!c || !c.list.length) out.push('일곱 종목을 다 하면 20분 남짓 걸려요'); $('cupHint').textContent = out.join(' · ');
   };
   const both = () => { hint(); seats(); }; both(); joycon.on('change', both); pads.on('change', both);
   joycon.start(); party(now.done);

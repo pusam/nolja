@@ -22,9 +22,9 @@ a:focus-visible { outline: 3px solid var(--purple); outline-offset: 5px; }
 .club-status { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 6px; border: 0; border-radius: 12px; background: none; color: var(--muted); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .club-status svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .club-status b { padding: 3px 9px; border-radius: 9px; background: var(--lavender); color: #55477f; font-size: .92em; } .club-status:hover { color: var(--ink); } .club-status:hover b { background: #ddd3f3; }
 .far-toggle.name-open::after { content: none; }
-.how-link { display: inline-flex; align-items: center; gap: 14px; min-height: 44px; font-size: 14px; font-weight: 700; }
+.how-link { display: inline-flex; align-items: center; gap: 14px; min-height: 44px; font-size: 14px; font-weight: 700; white-space: nowrap; }
 .how-link:hover { color: var(--purple); }
-.far-toggle { min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.far-toggle { min-height: 40px; padding: 0 15px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .far-toggle::after { content: ' 끔'; }
 .far-toggle.on { border-color: #b9a9dc; background: var(--lavender); color: #4b3f70; }
 .far-toggle.on::after { content: ' 켬'; }
@@ -71,14 +71,16 @@ h1 { font-size: clamp(26px, 3vw, 38px); font-weight: 800; line-height: 1.35; let
 .game-card:hover .card-cta .icon { transform: translateX(4px); }
 .game-illustration { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; }
 .game-illustration svg { width: 112%; flex-shrink: 0; max-height: 230px; margin-left: 0; }
-/* 네온 드리프트 · 별밤 야구 · 동물 운동회: 아래에 나란한 그림 세 칸 (그림은 게임 속 장면). 글이 있는 왼쪽은 글이 잘 보이게 덮음 (운동회만 낮이라 밝게) */
-.scene-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+/* 네온 드리프트 · 별밤 야구 · 동물 운동회 · 하늘섬 골프: 아래에 나란한 그림 네 칸 (그림은 게임 속 장면). 글이 있는 왼쪽은 글이 잘 보이게 덮음 (운동회와 골프는 낮이라 밝게) */
+.scene-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .game-card.night { --card-bg: #140d33; --card-ink: #fff; --card-border: #35276a; --card-muted: #d3caf3; display: block; min-height: 0; } .game-card.park { --card-bg: #15113c; --card-border: #3a3484; }
-.night::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; background: radial-gradient(ellipse 66% 160% at 0% 100%, #140d33 26%, #140d33e0 56%, #140d3300 100%); } .park::before { background: radial-gradient(ellipse 58% 116% at 0% 100%, #15113c 26%, #15113ce0 60%, #15113c00 100%); }
+.night::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; background: linear-gradient(98deg, #140d33 10%, #140d33e6 36%, #140d3399 56%, #140d3300 80%); } .park::before { background: linear-gradient(98deg, #15113c 10%, #15113ce6 34%, #15113c80 54%, #15113c00 74%); }
+.night h2, .night p, .night .game-index { text-shadow: 0 0 14px var(--card-bg), 0 1px 4px var(--card-bg); }
 .game-card.night:hover { border-color: #ff5bb5; box-shadow: 0 9px 28px #5a2bb52e; } .game-card.park:hover { border-color: #ffd66b; }
-.night-art { position: absolute; top: 0; left: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 62% 60%; } .park .night-art { object-position: 50% 40%; } .sunny .night-art { object-position: 100% 50%; }
+.night-art { position: absolute; top: 0; left: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 56% 60%; } .park .night-art { object-position: 62% 40%; } .sunny .night-art, .isle .night-art { object-position: 100% 50%; }
 .game-card.sunny { --card-bg: #dff1ff; --card-ink: #1c3f73; --card-border: #b5d8ef; --card-muted: #41608a; } .sunny::before { background: linear-gradient(96deg, #e4f4ff 12%, #e4f4fff2 40%, #e4f4ffb3 54%, #e4f4ff00 72%); } .game-card.sunny:hover { border-color: #3f8cf0; box-shadow: 0 9px 28px #2b6ca326; }
-.night .game-copy { padding-right: 24px; } .night .card-tags { margin: 0; } .night .card-tags span { border-color: #ffffff3d; background: #ffffff1c; } .sunny .card-tags span { border-color: #1c3f7338; background: #ffffffb8; }
+.game-card.isle { --card-bg: #e9f6da; --card-ink: #1d5233; --card-border: #c3dfae; --card-muted: #456a4b; } .isle::before { background: linear-gradient(96deg, #effae2 12%, #effae2f2 40%, #effae2b3 54%, #effae200 72%); } .game-card.isle:hover { border-color: #4fae5c; box-shadow: 0 9px 28px #2f7a3a26; }
+.night .game-copy { padding-right: 24px; } .night .card-tags { margin: 0; } .night .card-tags span { border-color: #ffffff3d; background: #ffffff1c; } .sunny .card-tags span { border-color: #1c3f7338; background: #ffffffb8; } .isle .card-tags span { border-color: #1d523338; background: #ffffffb8; }
 .card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin-top: 14px; } .card-foot .card-cta { margin: 0; }
 @media (min-width: 901px) { .night .card-cta { display: none; } }   /* 칸이 좁아서 그림을 가림 (카드 전체가 단추) */
 .keyboard-hint { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 20px; color: var(--muted); font-size: 12px; margin: 23px 0 34px; min-height: 26px; }
@@ -109,7 +111,8 @@ kbd { font: inherit; border: 1px solid #d9d4e0; border-bottom-width: 2px; border
 .today-tag { position: absolute; top: 14px; right: 14px; z-index: 3; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 28px); padding: 5px 14px 5px 7px; border: 2px solid #f0c546; border-radius: 15px; background: #fff6d2; color: #4d3a0b; font-size: 14px; font-weight: 800; line-height: 1.3; letter-spacing: -.3px; box-shadow: 0 6px 16px rgba(50, 34, 4, .2); transform: rotate(1.5deg); }
 .today-tag small { display: block; color: #a26a00; font-size: 11px; font-weight: 800; letter-spacing: 0; } .today-tag i { display: block; color: #7a6228; font-size: .8em; font-style: normal; font-weight: 700; } .today-tag .stk { flex: none; display: block; width: 38px; height: auto; }
 .today-tag.done { border-color: #f1a3b5; background: #fff; color: #6b6474; } .today-tag.done small { color: #d23c5e; } .today-tag.done i { color: #8b8494; } .today-tag.done .stk { width: 46px; margin: -6px 0; }
-@media (min-width: 901px) { .night.goal .card-tags { visibility: hidden; } .night .today-tag { top: auto; right: auto; bottom: 11px; left: 16px; transform: rotate(-1deg); } .night .today-tag i { display: inline; margin-left: 7px; } }   /* 그림 세 칸은 좁아서 쪽지가 제목을 가림 → 아래 꼬리표 자리에 */
+.night.goal .card-tags, .night.goal .card-cta, .night.goal .game-copy > p { visibility: hidden; } .night .today-tag { top: auto; right: auto; bottom: 11px; left: 16px; transform: rotate(-1deg); } .night .today-tag i { display: inline; margin-left: 7px; }   /* 그림 칸은 쪽지가 제목이나 친구 얼굴을 가림 → 아래 글과 꼬리표 자리에 */
+@media (min-width: 1241px) { .night .card-tags span:nth-child(3) { display: none; } } @media (min-width: 901px) and (max-width: 1240px) { html:not(.far) .scene-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }   /* 넷이 나란할 때는 꼬리표 둘만 (그림을 가려서) · 좁은 창은 둘씩 두 줄 */
 @media (min-width: 1600px) {
   .today-tag { top: 18px; right: 18px; font-size: 16px; } .today-tag small { font-size: 12px; } .today-tag .stk { width: 44px; } .today-tag.done .stk { width: 54px; }
   .home { width: min(1568px, 100%); padding: 0 64px; }
@@ -117,6 +120,7 @@ kbd { font: inherit; border: 1px solid #d9d4e0; border-bottom-width: 2px; border
   .hero-desc, .game-card p { font-size: 15px; } .game-card { min-height: 240px; }
   .game-card h2 { font-size: 32px; } .game-copy { padding: 25px 0 25px 28px; }
 }
+@media (max-width: 1240px) { html:not(.far) .header-nav { gap: 20px; } html:not(.far) .cup-link + .book-link { margin-left: -10px; } html:not(.far) .club-status span { display: none; } }   /* 위쪽 메뉴가 넘치지 않게 이름표 단추만 남김 */
 @media (max-width: 1100px) {
   .home { padding: 0 32px; } .channels { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; } .scene-row { gap: 16px; }
   .hero-copy { padding-left: 24px; } .hero h2 { font-size: 42px; letter-spacing: -2px; }
@@ -173,7 +177,7 @@ kbd { font: inherit; border: 1px solid #d9d4e0; border-bottom-width: 2px; border
   .game-card h2 { font-size: 26px; margin-bottom: 8px; } .game-card p { font-size: 12px; }
   .game-illustration { position: relative; height: auto; width: auto; bottom: auto; right: auto; }
   .game-illustration svg { width: 125%; height: auto; margin: 30px 0 0; } .card-tags { gap: 4px; }
-  .night::before { background: linear-gradient(90deg, #140d33f2 0%, #140d33cc 45%, #140d3326 100%); } .park::before { background: linear-gradient(90deg, #15113cf2 0%, #15113cd9 42%, #15113c00 74%); } .sunny::before { background: linear-gradient(90deg, #e4f4fff2 0%, #e4f4ffd9 42%, #e4f4ff00 76%); } .night-art { object-position: 70% 60%; } .card-foot { margin-top: 17px; }
+  .night::before { background: linear-gradient(90deg, #140d33f2 0%, #140d33cc 45%, #140d3326 100%); } .park::before { background: linear-gradient(90deg, #15113cf2 0%, #15113cd9 42%, #15113c00 74%); } .sunny::before { background: linear-gradient(90deg, #e4f4fff2 0%, #e4f4ffd9 42%, #e4f4ff00 76%); } .isle::before { background: linear-gradient(90deg, #effae2f2 0%, #effae2d9 42%, #effae200 76%); } .night.goal .game-copy > p { visibility: visible; } .night-art { object-position: 70% 60%; } .card-foot { margin-top: 17px; }
   .card-tags span { font-size: 10px; padding: 5px 7px; } .card-cta { font-size: 12px; margin-top: 17px; }
   .keyboard-hint { gap: 12px; font-size: 10px; margin-bottom: 28px; } .selection-status { flex-basis: 100%; justify-content: center; }
   .club-lounge { padding: 25px 22px; gap: 24px; } .lounge-copy h2 { font-size: 22px; }

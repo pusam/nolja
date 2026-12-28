@@ -1,5 +1,5 @@
 /* ============================================================
- * 놀자 스티커북 — 게임을 하다 재미있는 일을 해내면 스티커를 한 장씩 모음 (여섯 게임 × 열 장) · 날마다 하나씩 '오늘의 도전'
+ * 놀자 스티커북 — 게임을 하다 재미있는 일을 해내면 스티커를 한 장씩 모음 (일곱 게임 × 열 장) · 날마다 하나씩 '오늘의 도전'
  *  - 게임: N.stickers.give('t-ace', 0)   처음 해낸 것이면 저장하고 화면에 알림(그림 + 소리). 두 번째부터는 스티커는 그대로고 '오늘의 도전'만 셈 → 해낼 때마다 한 번씩 부름. 새로 받았으면 true
  *      who 0~3 = P1~P4 · -1 = 혼자이거나 함께(누구인지 안 가림). 컴퓨터가 한 일이나 시범 경기에서는 부르지 않음
  *  - got() 모은 것 { 번호: [받은 때(ms), 누구] } · fresh() 스티커북을 닫은 뒤에 새로 받은 것의 번호들 · seen() 다 봤다고 적어 둠
@@ -8,7 +8,7 @@
  *  - 오늘의 도전: 날짜마다 정해진 일 하나(GOALS)를 그날 안에 정해진 만큼 해내면 도장. today() 오늘 것 { id, game, need, text, day, have, done } · week() 이번 주 이레 · streak() 며칠째 이어서 · stamp() 도장 그림
  *      그 게임을 열면 무엇인지 한 번 알려 주고, 해낼 때마다 give()가 셈. 첫 화면은 그 게임 카드에 쪽지를 붙임
  *  - 스티커북(games/stickers): GAMES를 그대로 늘어놓고 svg(번호, 받았나)로 그림
- *  - 저장: 'stickers' got()의 모양 그대로 · 'stickersSeen' 스티커북을 마지막으로 본 때 (그 뒤에 받은 것은 '새로!') · 'daily' { d 날짜, n 그날 몇 번 해냈나, ok 도장 받은 날들 }
+ *  - 저장: 'stickers' got()의 모양 그대로 · 'stickersSeen' 스티커북을 마지막으로 본 때 (그 뒤에 받은 것은 '새로!') · 'daily' { d 날짜, g 그날의 스티커 번호, n 몇 번 해냈나, ok 도장 받은 날들 }
  *  - 그림은 모두 여기서 만든 것: 모양(둥근 것 쉬움 · 꽃 보통 · 별 어려움) 위에 무늬 하나
  * ============================================================ */
 (function () {
@@ -60,9 +60,16 @@
     spoon: line('M22 78 52 48', '#fff', 7) + `<ellipse cx="62" cy="40" rx="19" ry="14" fill="#e9edf5" stroke="#fff" stroke-width="3" transform="rotate(-45 62 40)"/>` + dot(60, 32, 14, '#ffd54a') + path('M52 28a10 10 0 0 1 8-6', 'none', 'stroke="#fff" stroke-width="3.500" stroke-linecap="round"') + line('M77 23l5-5M80 34h7M69 17l1-7', '#ffe14d', 3.500),
     baton: `<g transform="rotate(-38 50 50)">${box(18, 42, 64, 16, 8, '#ff5f6e')}${box(30, 42, 7, 16, 0, '#fff')}${box(63, 42, 7, 16, 0, '#fff')}${line('M25 46h48', '#fff', 2.500, 'stroke-opacity=".6"')}</g>` + line('M22 40 34 29M17 57l9-8M66 72l12-11M75 82l8-7', '#ffe14d', 4.500),
     first: `<g transform="rotate(-10 50 50)">${dot(50, 50, 28, '#fff', 'stroke="#c22f6a" stroke-width="5"')}${word('1등', 60, 28, '#c22f6a')}</g>` + star(24, 26, 6, '#ffe14d') + star(78, 30, 5, '#ffe14d') + star(72, 80, 6, '#ffe14d'),
+    golf: dot(50, 50, 24, '#fff') + [[43, 37], [53, 34], [62, 40], [36, 47], [47, 46], [57, 49], [67, 51], [41, 58], [52, 60], [62, 62], [47, 69]].map(([x, y]) => dot(x, y, 2.600, '#c3cce0')).join(''),
+    pole: '<ellipse cx="50" cy="76" rx="31" ry="10" fill="#9be276"/><ellipse cx="50" cy="75" rx="8.500" ry="3.200" fill="#2c4a2b"/>' + line('M50 75V20', '#fff', 4.500) + path('M52 19c9 5 16-3 26 2l-7 9 7 9c-10-5-17 3-26-2z', '#ff5f6e'),
+    club: line('M50 22v52', '#fff', 5) + line('M50 14v18', '#26365c', 7) + path('M45 71h9c12 0 19 5 19 13H50c-6 0-7-7-5-13z', '#ffd54a', 'stroke="#fff" stroke-width="2.500" stroke-linejoin="round"'),
+    bird: path('M33 52 15 42l3 12-9 7 23-1z', '#ffab2e') + '<ellipse cx="49" cy="52" rx="23" ry="17" fill="#ffd54a"/>' + dot(66, 40, 13, '#ffd54a') + path('M77 35l13 5-13 6z', '#ff7a3d') + dot(70, 38, 2.600, '#2b2340') + path('M37 50C24 36 30 20 40 14c9 9 15 22 12 35z', '#ff9d2e', 'stroke="#fff" stroke-width="2.500" stroke-linejoin="round"'),
+    eagle: path('M50 42C41 27 25 21 8 25c5 4 7 8 7 12 4 0 7 2 8 6 4-1 7 1 9 5 4-1 7 1 9 5l9 11 9-11c2-4 5-6 9-5 2-4 5-6 9-5 1-4 4-6 8-6 0-4 2-8 7-12-17-4-33 2-42 17z', '#9a6440', 'stroke="#fff" stroke-width="2.500" stroke-linejoin="round"') + path('M43 58h14l5 17-6-3-6 6-6-6-6 3z', '#fff', 'stroke="#fff" stroke-width="2" stroke-linejoin="round"') + dot(50, 38, 11, '#fff') + path('M46 42h8l-4 9z', '#ffd54a') + dot(45.500, 36, 2.300, '#2b2340') + dot(54.500, 36, 2.300, '#2b2340'),
+    isle: path('M17 55h66L68 77 54 89 37 79z', '#8d74c4') + path('M54 89 60 55h23L68 77z', '#6f59a5') + path('M13 53c4-9 70-9 74 0 0 6-74 6-74 0z', '#9be276'),
     mitt: path('M27 50c-1-13 4-25 10-25 4 0 5 3 6 7 0-6 3-11 7-11s6 5 6 10c1-5 4-8 8-7s6 6 5 13c5-1 8 4 6 11-3 14-12 29-26 29-13 0-21-12-22-27z', '#b9713a') + path('M35 53c4-6 24-8 30-3-1 10-7 18-15 18s-14-6-15-15z', '#8f5226') + at(51, 51, 0.560, 15, '%B%'),
   };
   G.mitt = G.mitt.replace('%B%', G.stitch);
+  const small = (x, y, s) => at(x, y, s, 0, G.golf), ringO = '<ellipse cx="52" cy="49" rx="19" ry="28" fill="none" stroke="#efeafb" stroke-width="12"/><ellipse cx="52" cy="49" rx="19" ry="28" fill="none" stroke="#b3a6d8" stroke-width="12" stroke-dasharray="2 11.300"/>';
   const pins = at(35, 52, 0.620, -14, G.pin) + at(65, 52, 0.620, 14, G.pin);
   const count = n => word(n, 60, n.length > 2 ? 27 : 33, '#fff', 'stroke="#fff" stroke-width="1.200"') + star(50, 26, 7, '#ffe14d') + star(32, 74, 5, '#ffe14d') + star(68, 74, 5, '#ffe14d');
 
@@ -134,8 +141,19 @@
     ['f-day', 2, '#d9527f', '손등에 1등 도장', '여섯 종목 운동회에서 우승하기', G.first],
     ['f-long', 3, '#b2542a', '줄넘기 대장', '긴 줄넘기를 이어서 스물다섯 번 넘기', G.rope + word('25', 58, 28) + star(50, 70, 7, '#ffe14d')],
     ['f-sweep', 3, '#1f4e9c', '운동회의 왕', '한 종목도 안 내주고 운동회에서 우승하기', at(50, 37, 0.62, 0, G.crown) + word('7 : 0', 78, 24, '#fff')],
+    // 하늘섬 골프
+    ['g-par', 1, '#3f9d5a', '파 성공!', '정해진 타수(파) 안에 넣기', at(43, 48, 0.95, 0, G.pole) + line('M57 60l9 10 17-24', '#ffe14d', 7.500)],
+    ['g-near', 1, '#e0526e', '깃발에 딱', '깃발 1m 안에 공을 붙이기', '<ellipse cx="50" cy="68" rx="33" ry="15" fill="#9be276" stroke="#fff" stroke-width="3"/><ellipse cx="50" cy="68" rx="19" ry="8" fill="none" stroke="#fff" stroke-width="3"/>' + line('M50 68V19', '#fff', 4.500) + path('M52 18c8 5 14-3 23 2l-6 8 6 8c-9-5-15 3-23-2z', '#ffd54a') + small(63, 68, 0.36)],
+    ['g-bunker', 1, '#c07f2e', '모래 탈출', '모래에서 쳐서 바로 그린에 올리기', path('M14 80c5-15 17-22 36-22s31 7 36 22z', '#ffe3a3') + path('M38 60c-2-9-8-15-14-18M50 57c0-9-2-16-5-22M61 60c3-7 9-12 16-14', 'none', 'stroke="#ffe3a3" stroke-width="5" stroke-linecap="round"') + small(60, 28, 0.62) + [[31, 31], [41, 24], [76, 35], [83, 49], [21, 53]].map(([x, y]) => dot(x, y, 2.800, '#fff4d6')).join('')],
+    ['g-win', 1, '#3a63c9', '섬에서 이겼다', '하늘섬 골프에서 상대를 이기기', at(50, 55, 0.86, 40, G.club) + at(50, 55, 0.86, -40, `<g transform="translate(100 0) scale(-1 1)">${G.club}</g>`) + small(50, 27, 0.5)],
+    ['g-birdie', 2, '#2a9d94', '버디', '정해진 타수보다 하나 적게 넣기', at(50, 45, 0.98, 0, G.bird) + small(53, 79, 0.36)],
+    ['g-long', 2, '#2f8fb5', '시원한 장타', '한 번에 200m 넘게 날려 잔디 길에 올리기', line('M17 57 38 48M22 40l18-7M31 25l12-4', '#ffe14d', 4.500) + small(65, 36, 0.78) + word('200', 82, 27)],
+    ['g-ring', 2, '#6a55b8', '돌고리 통과', '초승달섬의 돌고리 사이로 공을 날리기', line('M52 53 73 36', '#ffe14d', 5) + ringO + line('M15 73C28 70 41 62 52 53', '#ffe14d', 5) + small(77, 32, 0.42)],
+    ['g-nine', 2, '#4a7fd0', '아홉 섬 여행', '아홉 섬을 한 바퀴 다 돌기', at(50, 57, 0.92, 0, G.isle) + at(70, 38, 0.5, 0, G.pole.replace(/<ellipse[^>]+>/g, '')) + at(38, 36, 1, 0, word('9', 64, 42, '#fff'))],
+    ['g-eagle', 3, '#2f3f8f', '이글', '정해진 타수보다 둘 적게 넣기', at(50, 50, 0.8, 0, G.eagle) + small(50, 83, 0.24)],
+    ['g-ace', 3, '#c22f55', '홀인원!', '단 한 번에 쳐서 넣기', at(50, 48, 0.8, 0, G.pole) + at(60.500, 28.500, 0.34, 0, word('1', 62, 62)) + small(37, 45, 0.36) + line('M23 58c1-9 5-14 9-16', '#ffe14d', 4) + star(74, 60, 6, '#ffe14d') + star(29, 71, 5, '#ffe14d')],
   ].map(([id, shape, color, name, how, art]) => ({ id, shape, color, name, how, art }));
-  const GAMES = [['t', 'tennis', '몬스터 테니스'], ['k', 'kart', '몬스터 카트'], ['b', 'bowling', '몬스터 볼링'], ['n', 'neon', '네온 드리프트'], ['s', 'baseball', '별밤 야구'], ['f', 'field', '동물 운동회']].map(([key, folder, name]) => ({ key, folder, name, list: LIST.filter(s => s.id[0] === key) }));
+  const GAMES = [['t', 'tennis', '몬스터 테니스'], ['k', 'kart', '몬스터 카트'], ['b', 'bowling', '몬스터 볼링'], ['n', 'neon', '네온 드리프트'], ['s', 'baseball', '별밤 야구'], ['f', 'field', '동물 운동회'], ['g', 'golf', '하늘섬 골프']].map(([key, folder, name]) => ({ key, folder, name, list: LIST.filter(s => s.id[0] === key) }));
   const BY = {}; for (const s of LIST) BY[s.id] = s;
 
   // ---------- 그리기: 흰 테두리를 두른 모양 + 색 + 무늬. 아직 못 받은 것은 회색 그림자만 ----------
@@ -171,16 +189,17 @@
     n: [['n-nitro', 2, '니트로를 가득 채워 두 번 쓰기'], ['n-trick', 3, '공중 묘기 세 번 하기'], ['n-drift', 1, '슈퍼 드리프트 하기'], ['n-wisp', 1, '한옥마을에서 도깨비불 다섯 모으기'], ['n-trick', 5, '공중 묘기 다섯 번 하기'], ['n-nitro', 4, '니트로를 가득 채워 네 번 쓰기']],
     s: [['s-hit', 3, '안타 세 개 치기'], ['s-homer', 1, '홈런 치기'], ['s-out', 2, '삼진 두 번 잡기'], ['s-derby', 1, '더비에서 홈런 다섯 개 치기'], ['s-hit', 5, '안타 다섯 개 치기'], ['s-homer', 3, '홈런 세 개 치기 (더비도 돼요)']],
     f: [['f-win', 2, '운동회 종목 두 번 이기기'], ['f-rope', 1, '긴 줄넘기 이어서 열 번 넘기'], ['f-hurdle', 1, '허들을 하나도 안 넘어뜨리기'], ['f-spoon', 1, '공 안 떨어뜨리고 숟가락 달리기'], ['f-gourd', 1, '박을 먼저 터뜨리기'], ['f-win', 3, '운동회 종목 세 번 이기기']],
+    g: [['g-near', 1, '깃발 1m 안에 공 붙이기'], ['g-long', 1, '한 번에 200m 넘게 날리기'], ['g-birdie', 1, '버디 하기 (한 타 적게 넣기)'], ['g-par', 3, '세 홀을 파 안에 넣기 (정해진 타수)'], ['g-win', 1, '골프 한 판 이기기 (컴퓨터도 좋아요)'], ['g-birdie', 2, '버디 두 번 하기 (한 타 적게 넣기)']],
   };
   const two = n => (n < 10 ? '0' : '') + n, dayKey = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, shift = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), mod = (a, b) => ((a % b) + b) % b;
   let memo = null;   // 저장이 막힌 브라우저에서도 이 페이지에서는 이어 셈
-  function marks() { const v = load('daily'), a = { d: typeof v.d === 'string' ? v.d : '', n: v.n > 0 ? Math.floor(v.n) : 0, ok: Array.isArray(v.ok) ? v.ok.filter(q => /^\d{4}-\d\d-\d\d$/.test(q)) : [] }; return memo && (memo.d > a.d || (memo.d === a.d && memo.n > a.n)) ? memo : a; }
+  function marks() { const v = load('daily'), a = { d: typeof v.d === 'string' ? v.d : '', g: typeof v.g === 'string' ? v.g : '', n: v.n > 0 ? Math.floor(v.n) : 0, ok: Array.isArray(v.ok) ? v.ok.filter(q => /^\d{4}-\d\d-\d\d$/.test(q)) : [] }; return memo && (memo.d > a.d || (memo.d === a.d && (memo.g !== a.g || memo.n > a.n))) ? memo : a; }
   function today(date = new Date()) {
-    const day = dayKey(date), i = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(2026, 0, 1)) / 864e5), game = GAMES[mod(i, GAMES.length)], list = GOALS[game.key], [id, need, text] = list[mod(Math.floor(i / GAMES.length), list.length)], v = marks(), done = v.ok.includes(day);
-    return { id, game, need, text, day, have: done ? need : v.d === day ? Math.min(v.n, need) : 0, done };
+    const day = dayKey(date), i = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(2026, 0, 1)) / 864e5), n = GAMES.length, game = GAMES[mod(i + (n % 7 ? 0 : Math.floor(i / 7)), n)], list = GOALS[game.key], [id, need, text] = list[mod(Math.floor(i / n), list.length)], v = marks(), done = v.ok.includes(day);   // 게임이 일곱이면 요일마다 늘 같은 게임이 되니(주말에만 하는 집은 두 게임뿐) 한 주에 하나씩 밀어 줌 · g가 없거나 다르면(새 게임이 늘어 그날 도전이 바뀌었으면) 처음부터 셈
+    return { id, game, need, text, day, have: done ? need : v.d === day && v.g === id ? Math.min(v.n, need) : 0, done };
   }
   function count1(id) {   // 오늘의 도전에 해당하는 일이면 하나 셈. 다 했으면 도장
-    const g = today(); if (id !== g.id || g.done) return; const v = marks(), n = g.have + 1, done = n >= g.need; memo = { d: g.day, n, ok: done ? v.ok.concat(g.day).slice(-400) : v.ok }; if (S) S.set('daily', memo);
+    const g = today(); if (id !== g.id || g.done) return; const v = marks(), n = g.have + 1, done = n >= g.need; memo = { d: g.day, g: g.id, n, ok: done ? v.ok.concat(g.day).slice(-400) : v.ok }; if (S) S.set('daily', memo);
     if (done) say(`오늘의 도전 성공! 도장 쾅${streak() > 1 ? ` · ${streak()}일째 이어서` : ''}`, stamp(), 3600, true); else if (g.need < 6 || n % 5 === 0) say(`오늘의 도전 ${n} / ${g.need}`, svg(id), 1900);
   }
   const week = (date = new Date()) => { const ok = marks().ok, from = shift(date, -mod(date.getDay() - 1, 7)), now = dayKey(date); return ['월', '화', '수', '목', '금', '토', '일'].map((name, i) => { const day = dayKey(shift(from, i)); return { name, day, done: ok.includes(day), today: day === now, later: day > now }; }); };

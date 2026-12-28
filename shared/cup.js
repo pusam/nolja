@@ -1,8 +1,8 @@
 /* ============================================================
- * 놀자컵 — 둘이서 여섯 게임을 짧게 한 판씩 이어서 겨루는 대회 (대회 화면은 games/cup/)
- *  - 이기면 1점, 비기면 둘 다 1점, 마지막 종목은 2점. 여섯 종목을 마치면 점수가 높은 사람이 우승 (같으면 공동 우승)
+ * 놀자컵 — 둘이서 일곱 게임을 짧게 한 판씩 이어서 겨루는 대회 (대회 화면은 games/cup/)
+ *  - 이기면 1점, 비기면 둘 다 1점, 마지막 종목은 2점. 일곱 종목을 마치면 점수가 높은 사람이 우승 (같으면 공동 우승)
  *  - 종목은 그 게임을 #cup을 달고 엶 → 메뉴를 건너뛰고 바로 캐릭터 고르기로. 짧은 규칙은 이 판에만 쓰고 저장하지 않음 (평소 설정은 그대로)
- *  - 진행 상황은 이 기기에: store 'cup' { won: { 게임: 0 P1 · 1 P2 · -1 비김 }, list: [치른 차례], at, six } · 'cups' [P1 우승, P2 우승, 공동 우승] · 'cupsBy' { 이름표: 우승 }
+ *  - 진행 상황은 이 기기에: store 'cup' { won: { 게임: 0 P1 · 1 P2 · -1 비김 }, list: [치른 차례], at, seven } · 'cups' [P1 우승, P2 우승, 공동 우승] · 'cupsBy' { 이름표: 우승 }
  *
  *  대회 화면:  EVENTS · read() · start() · drop() · points(c) · champ(c) · order(c) · href(게임)
  *  게임:       const TOUR = N.cup && N.cup.enter('tennis', settings, k => KEYS[k]);   놀자컵으로 들어온 판이 아니면 null
@@ -21,15 +21,16 @@
     { key: 'neon', name: '네온 드리프트', rule: '밤길 두 바퀴 먼저 달리기', icon: 'n-nitro', set: () => ({ mode: '2p', laps: 2, cup: 0, random: false, course: Math.floor(Math.random() * 6) }) },
     { key: 'baseball', name: '별밤 야구', rule: '한 회씩 던지고 치기', icon: 's-homer', set: () => ({ mode: '2p', play: 'match', innings: 1 }) },
     { key: 'field', name: '동물 운동회', rule: '뽑힌 세 종목 겨루기', icon: 'f-win', set: () => ({ mode: '2p', play: 'day' }) },   // 세 종목만 치르는 짧은 운동회 (games/field/rules.js의 Day short)
+    { key: 'golf', name: '하늘섬 골프', rule: '깃발에 가까이 붙이기', icon: 'g-near', set: () => ({ mode: '2p', play: 'near' }) },
   ];
   const of = key => EVENTS.find(e => e.key === key), known = v => v === 0 || v === 1 || v === -1;
 
   function read() {   // 진행 중이거나 방금 끝난 대회. 없거나 이상하면 null
     const c = S.get('cup', null); if (!c || typeof c !== 'object' || !Array.isArray(c.list) || !c.won || typeof c.won !== 'object') return null;
-    const list = c.list.filter((k, i) => of(k) && known(c.won[k]) && c.list.indexOf(k) === i), won = {}; for (const k of list) won[k] = c.won[k]; if (list.length === 5 && !c.six) return null;   // 다섯 게임이던 때에 이미 끝난 대회
+    const list = c.list.filter((k, i) => of(k) && known(c.won[k]) && c.list.indexOf(k) === i), won = {}; for (const k of list) won[k] = c.won[k]; if ((list.length === 5 && !c.six && !c.seven) || (list.length === 6 && !c.seven)) return null;   // 다섯 게임 · 여섯 게임이던 때에 이미 끝난 대회
     return { list, won, at: +c.at || 0 };
   }
-  const save = c => { c.at = Date.now(); c.six = true; S.set('cup', c); return c; };
+  const save = c => { c.at = Date.now(); c.seven = true; S.set('cup', c); return c; };
   const over = c => !!c && c.list.length === EVENTS.length;
   const points = c => { const p = [0, 0]; if (c) c.list.forEach((k, i) => { const n = i === EVENTS.length - 1 ? LAST : 1; for (const w of [0, 1]) if (c.won[k] !== 1 - w) p[w] += n; }); return p; };
   const champ = c => { const [a, b] = points(c); return a > b ? 0 : b > a ? 1 : -1; };
