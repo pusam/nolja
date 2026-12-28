@@ -2,85 +2,30 @@
 // 길 모양·달리기 규칙·컴퓨터 차·경기 흐름·기록·키보드·게임패드·조이콘·계기판·난이도(사람 흉내)·아이 도움·소리, 막 누르기를 확인.  실행: node tools/test_neon.js
 //  test_all.js는 넷으로 나눠 동시에: node tools/test_neon.js a (규칙·흐름·입력·소리) · b (난이도: 처음인 사람·보통·아이 도움) · c (난이도: 잘하는 사람) · d (그림)
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const root = path.join(__dirname, '..'), noop = () => {};
+const { CLOCK, sound, rng, page, pad } = require('./fake.js'), root = path.join(__dirname, '..'), noop = () => {};
 const files = ['shared/store.js', 'shared/audio.js', 'shared/joycon.js', 'shared/pads.js', 'games/neon/track.js', 'games/neon/drive.js', 'games/neon/hud.js', 'games/neon/neon.js'];
 const drawn = ['gfx', 'land', 'cars', 'road', 'city', 'coast', 'aurora', 'scene', 'fx'].map(n => `games/neon/${n}.js`), read = f => new vm.Script(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });   // 그림 코드
 const scripts = files.map(read), drawScripts = () => ['shared/vendor/three.min.js', ...files.slice(0, -2), ...drawn, ...files.slice(-2)].map(read);
 console.log('문법 OK');
 const part = process.argv[2] || '', on = p => !part || part === p;
 let bad = 0, good = 0; const assert = (c, msg) => { if (!c) { bad++; process.exitCode = 1; console.log('❌ ' + msg); } else { good++; console.log('✅ ' + msg); } };
-const near = (a, b, e) => Math.abs(a - b) <= e, deg = a => Math.sin(a * Math.PI / 180), rng = s => () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-
-// ---------- 가짜 소리 장치: 값이 NaN이거나 시간이 음수, 지수 변화가 0 이하면 기록 ----------
-const sound = { nodes: 0, live: 0, bad: [] };
-let clockNow = 1;
-function param(name) { const p = { value: 0, cancelScheduledValues: () => p }, check = kind => (v, t) => { if (!Number.isFinite(v) || !Number.isFinite(t) || t < 0 || (kind === 'exp' && v <= 0)) sound.bad.push(`${name}.${kind}(${v}, ${t})`); return p; }; p.setValueAtTime = check('set'); p.linearRampToValueAtTime = check('lin'); p.exponentialRampToValueAtTime = check('exp'); p.setTargetAtTime = check('target'); return p; }
-function node(params = []) { sound.nodes++; const n = { connect: x => x, disconnect: noop, start: (t = 0) => { sound.live++; if (!Number.isFinite(t) || t < 0) sound.bad.push('start ' + t); }, stop: (t = 0) => { sound.live--; if (!Number.isFinite(t) || t < 0) sound.bad.push('stop ' + t); } }; for (const k of params) n[k] = param(k); return n; }
-class FakeAudio {
-  constructor() { this.sampleRate = 8000; this.state = 'running'; this.destination = node(); this.t0 = clockNow; }
-  get currentTime() { return Math.max(0, clockNow - this.t0); }
-  createGain() { return node(['gain']); } createOscillator() { return node(['frequency', 'detune']); } createBiquadFilter() { return node(['frequency', 'Q', 'gain']); } createBufferSource() { return node(['playbackRate']); } createDynamicsCompressor() { return node(['threshold', 'ratio', 'attack', 'release', 'knee']); }
-  createBuffer(ch, len, rate) { const d = new Float32Array(len); return { length: len, sampleRate: rate, duration: len / rate, getChannelData: () => d }; }
-  resume() { this.state = 'running'; return Promise.resolve(); } suspend() { this.state = 'suspended'; return Promise.resolve(); }
-}
-
-// ---------- 가짜 그래픽 장치 ----------
-//  그리라고 받은 것을 하나씩 살펴서 이상하면 bad에 적음: 망가진 숫자 · 셰이더에 적혔는데 안 준 값 · 없는 점 자료 · 배열 밖을 가리키는 번호. live는 아직 안 치운 모양·칠·그림 · list는 방금 그린 것들 (진짜처럼 화면 밖은 뺌)
-function fakeGPU(THREE) {
-  const eye = new THREE.Frustum(), PV = new THREE.Matrix4(), g = { bad: [], list: [], live: { geo: new Set(), mat: new Set(), tex: new Set() }, calls: 0, tris: 0, draws: 0 }, said = new Set(), shaders = new WeakMap(), looked = new WeakMap(), bad = m => { if (!said.has(m)) { said.add(m); g.bad.push(m); } }, hold = (k, o) => { if (!g.live[k].has(o)) { g.live[k].add(o); o.addEventListener('dispose', () => g.live[k].delete(o)); } };
-  const fine = v => (v === null || v === undefined || typeof v === 'boolean' ? true : typeof v === 'number' ? Number.isFinite(v) : v.isTexture ? (v.onTarget || hold('tex', v), true) : v.elements ? v.elements.every(Number.isFinite) : Array.isArray(v) || ArrayBuffer.isView(v) ? Array.from(v).every(fine) : ['x', 'y', 'z', 'w', 'r', 'g', 'b'].every(k => v[k] === undefined || Number.isFinite(v[k])));
-  // 셰이더 글: 적어 둔 이름과 쓰는 이름이 맞나 · 괄호 짝 · smoothstep의 두 끝이 거꾸로가 아닌가 (거꾸로면 기기마다 다르게 나옴)
-  const clean = (s, defs = {}) => { const on = [], out = []; for (const l of s.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '').split('\n')) { const [, what, name] = /^\s*#(ifdef|ifndef|else|endif)\b\s*(\w*)/.exec(l) || []; if (what === 'else') on.push(!on.pop()); else if (what === 'endif') on.pop(); else if (what) on.push(name in defs === (what === 'ifdef')); else if (on.every(Boolean)) out.push(l); } return out.join('\n'); }, decl = (s, kind) => { const m = new Map(); for (const [, type, names] of s.matchAll(new RegExp(`\\b${kind}\\s+(?:(?:low|medium|high)p\\s+)?(\\w+)\\s+([^;]+);`, 'g'))) for (const n of names.split(',')) m.set(n.trim().replace(/\[.*/, ''), type); return m; };
-  function shader(mat) {
-    const V = clean(mat.vertexShader, mat.defines), F = clean(mat.fragmentShader, mat.defines), vu = decl(V, 'uniform'), fu = decl(F, 'uniform'), vv = decl(V, 'varying'), fv = decl(F, 'varying'), at = decl(V, 'attribute'); for (const [n, t] of fv) if (vv.get(n) !== t) bad(`셰이더: varying ${t} ${n}이 앞뒤가 다름`);
-    for (const [s, u, v] of [[V, vu, vv], [F, fu, fv]]) {
-      for (const [n] of s.matchAll(/\b[uv][A-Z]\w*\b/g)) if (!u.has(n) && !v.has(n) && !new RegExp(`\\b(?:float|int|bool|vec[234]|mat[234])\\b[^;(){}]*\\b${n}\\b`).test(s)) bad(`셰이더: ${n}을 적어 두지 않고 씀`);
-      for (const [all, a, b] of s.matchAll(/smoothstep\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,/g)) if (+a >= +b) bad(`셰이더: ${all} 두 끝이 거꾸로`); for (const p of ['()', '{}', '[]']) if (s.split(p[0]).length !== s.split(p[1]).length) bad(`셰이더: ${p} 짝이 안 맞음 (${s.trim().slice(0, 60)})`);
-    }
-    return { uni: new Map([...vu, ...fu]), at: [...at.keys(), 'position', ...(/\bnormal\b/.test(V) ? ['normal'] : []), ...(/\buv\b/.test(V) ? ['uv'] : [])] };
-  }
-  g.Renderer = class {
-    constructor({ canvas }) { Object.assign(this, { domElement: canvas, capabilities: { isWebGL2: true, getMaxAnisotropy: () => 16 }, extensions: { has: () => true }, info: { render: { calls: 0, triangles: 0 }, memory: {}, programs: [] }, autoClear: true, pr: 1 }); for (const k of ['setSize', 'setViewport', 'setScissor', 'setScissorTest', 'setClearColor', 'clear', 'dispose', 'forceContextLoss']) this[k] = noop; }
-    getPixelRatio() { return this.pr; } setPixelRatio(v) { this.pr = v; } setRenderTarget(t) { if (t) { t.texture.onTarget = true; hold('tex', t); } }
-    render(scene, cam) {
-      const R = this.info.render; R.calls = R.triangles = 0; g.draws++; if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld(); if (!cam.parent && cam.matrixWorldAutoUpdate) cam.updateMatrixWorld(); if (!fine(cam.matrixWorld) || !fine(cam.projectionMatrix)) bad('카메라 자리가 망가짐'); eye.setFromProjectionMatrix(PV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); g.list = [];
-      scene.traverseVisible(o => {
-        if (!o.isMesh && !o.isLine && !o.isPoints || o.frustumCulled && !eye.intersectsObject(o)) return; const m = o.material, q = o.geometry; if (m.visible === false) return; hold('geo', q); hold('mat', m); const cut = Object.keys(m.defines || {}).join(); let sh = shaders.get(m); if (!sh || sh.cut !== cut) shaders.set(m, sh = Object.assign(m.isShaderMaterial ? shader(m) : { uni: new Map(), at: ['position'] }, { cut })); const label = `${o.name || m.type} [${[...sh.uni.keys()].slice(0, 5).join(' ')}]`;
-        for (const k of sh.at) if (!q.attributes[k]) bad(`${label}: 점 자료 ${k}이 없음`); for (const [n, t] of sh.uni) { const v = m.uniforms[n]; if (!v) bad(`${label}: ${n} 값을 안 줌`); else if (/^sampler/.test(t) && !v.value) bad(`${label}: ${n}에 그림이 없음`); else if (!fine(v.value)) bad(`${label}: ${n} 값이 망가짐`); } if (!fine(o.matrixWorld)) bad(`${label}: 자리가 망가짐`);
-        const P = q.attributes.position; if (!P) return; for (const k in q.attributes) { const a = q.attributes[k]; if (looked.get(a) === a.version) continue; looked.set(a, a.version); const l = a.array; if (l && l.BYTES_PER_ELEMENT === 4) for (let i = 0; i < l.length; i++) if (!Number.isFinite(l[i])) { bad(`${label}: 점 자료 ${k}에 망가진 숫자`); break; } }
-        const I = q.index; if (I && looked.get(I) !== I.version) { looked.set(I, I.version); let top = 0; for (let i = 0; i < I.count; i++) if (I.array[i] > top) top = I.array[i]; if (top >= P.count) bad(`${label}: 없는 점 ${top}번을 가리킴`); } const n = Math.min(I ? I.count : P.count, q.drawRange.count) * (o.isInstancedMesh ? o.count : 1); if (n > 0) { R.calls++; R.triangles += n / 3; g.list.push(o); }
-      }); g.calls = Math.max(g.calls, R.calls); g.tris = Math.max(g.tris, R.triangles);
-    }
-  };
-  return g;
-}
-// 그림을 그리는 종이: 무엇을 그리라고 해도 받아 주기만 함
-const paper = (w = 300, h = 150) => { const c = { width: w, height: h, style: {}, addEventListener: noop, setAttribute: noop }, img = (a, b, x, y) => ({ data: new Uint8ClampedArray((y === undefined ? a * b : x * y) * 4), width: y === undefined ? a : x, height: y === undefined ? b : y }), own = { canvas: c }, g = new Proxy(own, { get: (t, k) => (k in t ? t[k] : /ImageData$/.test(k) && !/^put/.test(k) ? img : k === 'measureText' ? s => ({ width: String(s).length * 20 }) : /Gradient$/.test(k) ? () => ({ addColorStop: noop }) : noop), set: (t, k, v) => { t[k] = v; return true; } }); c.getContext = () => g; return c; };
+const near = (a, b, e) => Math.abs(a - b) <= e, deg = a => Math.sin(a * Math.PI / 180);
 
 // ---------- 게임 한 벌 켜기 (난수·시계를 고정) ----------
 function boot({ seed = 0x2468ace1, store = {}, audio = false, draw = false } = {}) {
-  const els = {}, errors = [], events = {}, st = {}, M = Object.create(Math); M.random = rng(seed); for (const k in store) st['nolja.' + k] = JSON.stringify(store[k]);
-  const mk = (id, many = {}) => {
-    const cls = new Set(['pause', 'result', 'hidWarn', 'select'].includes(id) ? ['hidden'] : []), kids = {}, e = { id, style: { setProperty: noop }, dataset: {}, value: '', checked: false, textContent: '', innerHTML: '', tagName: 'DIV', hidden: false, addEventListener: noop, blur: noop, replaceWith: noop, prepend: noop, setAttribute: noop,
-      get className() { return [...cls].join(' '); }, set className(v) { cls.clear(); for (const c of v.split(/\s+/)) if (c) cls.add(c); }, classList: { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c), toggle: (c, f) => { const on = f === undefined ? !cls.has(c) : !!f; on ? cls.add(c) : cls.delete(c); return on; } },
-      querySelector: s => kids[s] || (kids[s] = mk(s, many)), querySelectorAll: s => { const n = many[s] ? many[s](e) : 0; kids[s] = kids[s] || []; while (kids[s].length < n) { const k = mk(s, many); k.parentNode = mk('부모'); kids[s].push(k); } return kids[s].slice(0, n); } };
-    return e;
-  };
   // 계기판이 찾는 칸: 사람 수만큼의 화면(.nh) · 니트로 세 칸 · 지도의 차 점 여섯
-  const hud = { '.nh': e => (e.innerHTML.match(/class="nh p/g) || []).length, '.nh-nitro u': () => 3, s: () => 6 }, el = id => els[id] || (els[id] = mk(id, id === 'neonHud' ? hud : {}));
-  const courseBtns = ['0', '1', '2', 'cup'].map(c => { const b = mk('코스 단추'); b.dataset.course = c; return b; });   // 메뉴의 코스 단추 넷
-  let pads = []; const raf = [], sb = { __ND_HEADLESS: !draw, Math: M, ...(audio ? { AudioContext: FakeAudio } : {}), document: { getElementById: el, createElement: t => (t === 'canvas' ? paper() : mk('')), querySelectorAll: s => (s === '#courseRow button' ? courseBtns : []), body: mk('body'), addEventListener: noop, documentElement: {}, fullscreenElement: null, hidden: false }, navigator: { getGamepads: () => pads }, performance: { now: () => clockNow * 1000 }, requestAnimationFrame: f => { if (f.name !== 'frame') raf.push(f); }, localStorage: { getItem: k => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); } }, innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 1, console: { log: noop, warn: noop, error: (...a) => errors.push(a.map(x => x && x.stack || String(x)).join(' ')) }, setTimeout: noop, setInterval: noop, clearTimeout: noop, clearInterval: noop, location: { protocol: 'https:' }, addEventListener: (n, f) => { (events[n] || (events[n] = [])).push(f); } };
-  sb.window = sb; vm.createContext(sb); let gpu = null; for (const s of draw ? drawScripts() : scripts) { s.runInContext(sb); if (draw && !gpu) sb.THREE.WebGLRenderer = (gpu = fakeGPU(sb.THREE)).Renderer; }
+  const hud = { '.nh': e => (e.innerHTML.match(/class="nh p/g) || []).length, '.nh-nitro u': () => 3, s: () => 6 }, lists = {}, P = page({ flag: '__ND_HEADLESS', seed, store, audio, draw, many: { neonHud: hud }, lists }), { sb, el, errors, events, st, raf, fire } = P;
+  const courseBtns = lists['#courseRow button'] = ['0', '1', '2', 'cup'].map(c => { const b = P.mk('코스 단추'); b.dataset.course = c; return b; });   // 메뉴의 코스 단추 넷
+  const gpu = P.load(draw ? drawScripts() : scripts);
   sb.Nolja.joycon.wheel = true;   // 페이지(neon-ui.js)처럼 조이콘을 가로로 쥐는 게임
-  const N = sb.__ND, fire = (type, code, more) => { for (const f of events[type] || []) f({ code, key: code, repeat: false, preventDefault: noop, target: null, ...more }); };
-  const X = { N, courseBtns, gpu, ND: sb.ND, TK: sb.ND.track, D: sb.ND.drive, JC: N.joycon, A: sb.Nolja.audio, sb, el, errors, st, events, setPads: p => { pads = p; }, down: c => fire('keydown', c), up: c => fire('keyup', c), tap: c => { fire('keydown', c); fire('keyup', c); }, open: id => !el(id).classList.contains('hidden'),
-    step(dt = 1 / 60) { clockNow += dt; N.update(dt); N.hudFrame(); }, run(sec, each) { for (let k = Math.round(sec * 60); k > 0; k--) { X.step(1 / 60); if (each && each() === false) return true; } return false; }, until: (f, sec) => X.run(sec, () => !f()),
-    paint(n = 1) { while (n--) for (const f of raf.splice(0)) f(clockNow * 1000); },   // 다음 그림 차례를 기다리던 일
+  const N = sb.__ND;
+  const X = { N, courseBtns, gpu, ND: sb.ND, TK: sb.ND.track, D: sb.ND.drive, JC: N.joycon, A: sb.Nolja.audio, sb, el, errors, st, events, setPads: P.setPads, down: c => fire('keydown', c), up: c => fire('keyup', c), tap: c => { fire('keydown', c); fire('keyup', c); }, open: id => !el(id).classList.contains('hidden'),
+    step(dt = 1 / 60) { CLOCK.now += dt; N.update(dt); N.hudFrame(); }, run(sec, each) { for (let k = Math.round(sec * 60); k > 0; k--) { X.step(1 / 60); if (each && each() === false) return true; } return false; }, until: (f, sec) => X.run(sec, () => !f()),
+    paint(n = 1) { while (n--) for (const f of raf.splice(0)) f(CLOCK.now * 1000); },   // 다음 그림 차례를 기다리던 일
     race(mode = '1p', more = {}) { Object.assign(N.settings, { mode, laps: 2, level: 1, help: [false, false], autoGas: true }, more); N.startRace(); X.until(() => N.game.state === 'race', 8); return N.cars; } };
   return X;
 }
 const joy = (kind = 'R', player = 0) => { const jc = { ok: true, kind, player, seat: player, accel: { x: 0, y: 0, z: 1 }, hold: 0, stick: { x: 2048, y: 2048 }, tilt: a => { jc.accel = { x: (kind === 'L' ? 1 : -1) * deg(a), y: 0, z: Math.cos(a * Math.PI / 180) }; } }; return jc; };
-const pad = (index = 0, id = 'Xbox Wireless Controller (STANDARD GAMEPAD)') => { const p = { index, id, mapping: 'standard', connected: true, timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), set: (i, on) => { p.buttons[i].pressed = !!on; p.buttons[i].value = on ? 1 : 0; } }; return p; };
 
 const Z = boot(), { ND, TK, D } = Z;
 
@@ -279,7 +224,7 @@ if (on('a')) {
   const X = boot({ audio: true, store: { 'neon.mode': '2p' } }), { N, A } = X; let song = 'x', motors = new Set(); const music = A.music, motor = A.motor; A.music = function (on, s) { music.call(this, on, s); song = on ? s : null; }; A.motor = function (id, o) { if (o) motors.add(id); else motors.delete(id); return motor.call(this, id, o); };
   X.down('KeyW'); X.up('KeyW'); X.run(0.2); assert(song === 'garage', '메뉴에서는 차고 곡'); const heard = []; for (const course of [0, 1, 2]) { X.race('2p', { course }); X.run(0.5, () => { A.pump(); }); heard.push(song); } assert(heard.join() === 'neon,sunset,frost', '코스마다 다른 곡'); assert(motors.size === 2, '엔진 소리는 사람 차마다 하나씩');
   const c = N.human(0); c.nitro = 3; X.down('ControlLeft'); X.down('KeyD'); X.down('Space'); X.run(2.5, () => { A.pump(); }); for (const k of ['ControlLeft', 'KeyD', 'Space']) X.up(k); N.pause(); X.run(0.1); assert(song === null && motors.size === 0 && !Object.keys(A.mot || {}).length, '일시정지: 곡도 엔진도 멈춤'); N.resume(); X.run(0.1); assert(song === 'frost' && motors.size === 2, '이어 달리면 다시'); N.toMenu(); X.run(0.1); assert(motors.size === 0 && song === 'garage', '메뉴로 가면 엔진이 꺼짐');
-  for (const s of ['neon', 'sunset', 'frost', 'garage']) { A.music(true, s); for (let i = 0; i < 400; i++) { clockNow += 0.05; A.pump(); } } A.music(false); for (const o of [{ rpm: 0, load: 0 }, { rpm: 1.2, load: 1, boost: 1, slide: 1, wind: 1.2, scrape: 1 }, { rpm: 0.5, load: 0.5, shift: true }, { rpm: NaN }, null]) { clockNow += 0.1; motor.call(A, 'n0', o); } A.nitro(); assert(!sound.bad.length, `곡 넷과 엔진·니트로 소리의 값이 모두 멀쩡함 (소리 조각 ${sound.nodes}개)${sound.bad.length ? ' — ' + sound.bad.slice(0, 3).join(', ') : ''}`); assert(!X.errors.length, '오류 없음' + X.errors.slice(0, 1));
+  for (const s of ['neon', 'sunset', 'frost', 'garage']) { A.music(true, s); for (let i = 0; i < 400; i++) { CLOCK.now += 0.05; A.pump(); } } A.music(false); for (const o of [{ rpm: 0, load: 0 }, { rpm: 1.2, load: 1, boost: 1, slide: 1, wind: 1.2, scrape: 1 }, { rpm: 0.5, load: 0.5, shift: true }, { rpm: NaN }, null]) { CLOCK.now += 0.1; motor.call(A, 'n0', o); } A.nitro(); assert(!sound.bad.length, `곡 넷과 엔진·니트로 소리의 값이 모두 멀쩡함 (소리 조각 ${sound.nodes}개)${sound.bad.length ? ' — ' + sound.bad.slice(0, 3).join(', ') : ''}`); assert(!X.errors.length, '오류 없음' + X.errors.slice(0, 1));
 }
 
 // ---------- 11. 막 누르기 ----------
@@ -300,7 +245,7 @@ if (on('a')) {
 if (on('d')) console.log('\n[12] 그림 (가짜 그래픽 장치)');
 if (on('d')) {
   const X = boot({ draw: true, audio: true, seed: 31, store: { 'neon.mode': '2p', quality: 'high' } }), { N, gpu } = X, SC = X.ND.scene, G = N.game, live = () => { const on = new Set(); SC.scene.traverse(o => { if (o.geometry) on.add(o.geometry); }); return `${[...gpu.live.geo].filter(g => !on.has(g)).length}·${gpu.live.tex.size}`; }; let oops = '', where = '';   // live: 장면에서 떨어졌는데 안 치운 모양 · 살아 있는 그림
-  const frames = (n, dt = 1 / 30) => { for (let i = 0; i < n && !oops; i++) try { clockNow += dt; N.update(dt); N.render(dt); N.hudFrame(); } catch (e) { oops = `${where}: ${(e.stack || String(e)).split('\n').slice(0, 3).join(' ')}`; } };
+  const frames = (n, dt = 1 / 30) => { for (let i = 0; i < n && !oops; i++) try { CLOCK.now += dt; N.update(dt); N.render(dt); N.hudFrame(); } catch (e) { oops = `${where}: ${(e.stack || String(e)).split('\n').slice(0, 3).join(' ')}`; } };
   const prize = () => { let on = null; SC.scene.traverseVisible(o => { const q = o.isMesh && o.material.uniforms; if (q && q.uPrize && q.uPrize.value) on = q.uPaint.value.toArray().map(v => v.toFixed(1)).join(); }); return on; };
   // 메뉴 시범 → 차 고르기 → 출발 전 → 경주(니트로·드리프트·벽) → 골인 → 결과. order: 들어오는 차례
   const most = [];

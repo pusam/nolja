@@ -93,6 +93,15 @@
     return t => { const a = th(t) * deg, c = Math.cos(a), n = Math.sin(a), right = [-U[0] * n, -c, -U[2] * n], up = [U[0] * c, -n, U[2] * c];
       return { top: kind === 'L' ? right.map(v => -v) : right, face: N, p: up.map((v, i) => r * v + (i === 2 ? 1 : 0)) }; };
   }
-  const api = { reports, sample, bowl, tennis, overhead, wheel, GYRO, ACC };
+  // 야구 방망이: 앞(TV, 0°)에 투수. 옆으로 서서 어깨 위에 세웠다가 휘두르면 맞는 순간(tc초, v도/초) 방망이는 몸 앞 = 오른손이면 오른쪽(-90°)으로 뻗음. hand: 1 오른손 · -1 왼손
+  //  back 맞는 자리에서 뒤로 얼마나 돌려 두나 · past 지나쳐 도는 각도 · load 치기 전에 더 빼는 각도(도)와 빼는 빠르기 loadV · up0 세워 둔 높이(도) · low 맞을 때 높이 · rise 맞은 뒤 높이(올려 치기)
+  function bat(hand, tc, { v = 1300, back = 110, past = 110, load = 25, loadV = 160, hold = 0.12, up0 = 55, low = -8, rise = 20 } = {}) {
+    const D = 1.5 * (back + load + past) / v, u0 = (back + load) / (back + load + past), sm = u => u * u * (3 - 2 * u); let k = 0.5; for (let i = 0; i < 40; i++) k -= (sm(k) - u0) / Math.max(0.3, 6 * k * (1 - k));   // 맞는 자리를 지나는 때
+    const t1 = tc - k * D, t2 = t1 + D, T = Math.max(0.1, 1.5 * load / loadV), t0 = t1 - hold - T, az = seg([[0, -back], [t0, -back], [t0 + T, -back - load], [t1, -back - load], [t2, past], [t2 + 0.9, -back]]), el = seg([[0, up0], [t1 - 0.4 * hold, up0], [t1 + 0.42 * (tc - t1), low], [tc, low + 0.25 * (rise - low)], [t2, rise], [t2 + 0.9, up0]]);
+    const f = t => { const a = hand * (az(t) - 90), e = el(t), top = aim(a, e); return { top, face: aim(a, e + 90), p: [0.35 * top[0], 0.35 * top[1], 1.1 + 0.3 * top[2]] }; }; return Object.assign(f, { from: t0, end: t2 + 0.9 });
+  }
+  // 야구 던지기: 가슴 앞(20°)에서 팔을 위로 해서 뒤(200°)로 젖혔다가 앞으로 뿌림. tc 가장 빠른 순간, v 그때 빠르기, wind 젖히는 데 걸리는 시간
+  function pitch(tc, { v = 1300, wind = 0.55, hold = 0.05, tilt = 20 } = {}) { const D = 1.5 * 220 / v, t1 = tc - D / 2; return Object.assign(overhead([[0, 20], [t1 - hold - wind, 20], [t1 - hold, 200], [t1, 200], [t1 + D, -20], [t1 + D + 0.8, 20]], { tilt }), { from: t1 - hold - wind, end: t1 + D + 0.8 }); }
+  const api = { reports, sample, bowl, tennis, overhead, wheel, bat, pitch, GYRO, ACC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.JoySim = api;
 })(typeof window !== 'undefined' ? window : globalThis);
