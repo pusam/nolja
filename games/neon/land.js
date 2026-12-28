@@ -33,7 +33,7 @@
       const at = (a, b) => H[Math.min(nz - 1, Math.max(0, b)) * nx + Math.min(nx - 1, Math.max(0, a))], gx = (at(i + 1, j) - at(i - 1, j)) / (2 * C), gz = (at(i, j + 1) - at(i, j - 1)) / (2 * C), l = Math.hypot(gx, 1, gz), k = j * nx + i, ny = 1 / l, li = Math.max(0, (-gx * sun.x + sun.y + -gz * sun.z) / l), c = o.color(info[k], ny, H[k]), s = o.sun || L.sunC, am = o.amb || L.amb;
       for (let q = 0; q < 3; q++) col[k * 3 + q] = c[q] * (am[q] * (0.75 + 0.5 * ny) + s[q] * li);
     }
-    const T = 12; for (let b = 0; b < nz - 1; b += T) for (let a = 0; a < nx - 1; a += T) {
+    const T = 24; for (let b = 0; b < nz - 1; b += T) for (let a = 0; a < nx - 1; a += T) {
       const w = Math.min(T, nx - 1 - a), h = Math.min(T, nz - 1 - b), P = [], A = [], Q = [], I = []; let top = -1e9;
       for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { const k = (b + j) * nx + a + i; P.push(x0 + (a + i) * C, H[k], z0 + (b + j) * C); A.push(col[k * 3], col[k * 3 + 1], col[k * 3 + 2], 1); Q.push(0, 0, 0, 0); top = Math.max(top, H[k]); }
       if (top < (o.sea === undefined ? -1e9 : o.sea) - 0.5) continue;

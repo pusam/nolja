@@ -272,11 +272,12 @@ void main() { float t = fract(aA.w + uTime * aB.w); vec3 p = aA.xyz + aB.xyz * t
   }
 
   // ---------- 화면 전체에 그리는 일 (번짐 등) ----------
+  let sheet = null;   // 화면을 덮는 세모 하나를 모두 같이 씀 (화면 크기가 바뀔 때마다 새로 만들면 쌓임)
   class Pass {
     constructor(frag, uniforms, blending) {
       this.uniforms = uniforms; this.mat = new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, blending: blending || THREE.NoBlending, transparent: !!blending, vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 vUv; ' + frag });
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-      const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(m); this.cam = new THREE.Camera();
+      if (!sheet) { sheet = new THREE.BufferGeometry(); sheet.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); }
+      const m = new THREE.Mesh(sheet, this.mat); m.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(m); this.cam = new THREE.Camera();
     }
     run(r, target) { r.setRenderTarget(target); r.render(this.scene, this.cam); }
   }
