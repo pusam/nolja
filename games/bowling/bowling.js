@@ -597,6 +597,7 @@ function finishParty(t) {   // 핀 잔치: 한 번 굴려 몇 개나
   const p = cur(), all = pinsIn(ROWS[game.frame]), n = pins.filter(q => q.st !== 'up' && q.i < all).length, gutterBall = ball.gutT >= 0 && ball.hitT < 0, got = pins[gold].st !== 'up', plus = got ? ` · 금핀 +${goldFor(game.frame)}점` : '';
   for (const q of pins) if (q.st === 'up') q.res = 99;   // 다 센 뒤에는 더 안 넘어지게
   p.frames[game.frame] = [n, got ? 1 : 0]; game.lastKnock = n; game.frameOver = game.newRack = true;
+  if (got) stick('b-gold', p); if (n === all) stick('b-all', p);
   if (n === all) {
     p.streak++; p.strikes++; game.stats.strikes++; sfx.strike(p.streak + 1); confetti(true); rumbleHuman(0.9, 500);
     showMsg('몽땅!', '#ffd84d', `${n}개 모두 쓰러뜨려서 두 배 · ${2 * n}점${plus}`, true);
@@ -1641,7 +1642,7 @@ function wideTexture() {   // 핀 잔치의 넓은 레인: 판자 · 무지개 �
     g.fillStyle = 'rgba(60,30,90,0.28)'; g.fillRect(0, 0, w, Z(LANE.deck - 3.6)); g.fillStyle = '#231a28'; g.fillRect(0, h - 4, w, 4);   // 핀이 서는 쪽은 짙게 · 파울 라인
   });
 }
-function carpetTexture() {   // 옛날 볼링장 카펫: 짙은 보라에 색색 도형
+function wideCarpet() {   // 핀 잔치 길 옆 카펫: 짙은 보라에 색색 도형
   return canvasTex(256, 256, (g, w, h) => {
     const rng = mulberry32(41); g.fillStyle = '#2b1a52'; g.fillRect(0, 0, w, h); g.lineWidth = 5; g.lineCap = 'round';
     for (let i = 0; i < 13; i++) {   // 가장자리에 걸치면 반대쪽에도 그려서 이어지게
@@ -1887,7 +1888,7 @@ function buildWide() {
   const g = G3.wide = new THREE.Group(), put = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; }, flat = -Math.PI / 2, box = (x, y, z) => new THREE.BoxGeometry(x, y, z), D = LANE.deck, U = g.userData;
   U.lane = put(new THREE.PlaneGeometry(2, D), new THREE.MeshPhongMaterial({ map: wideTexture(), color: 0xe6e0ee, shininess: 90, specular: 0x1e1a17 }), 0, 0, -D / 2, flat);
   put(new THREE.PlaneGeometry(LANE.spacing * 3, 6), new THREE.MeshPhongMaterial({ map: wideApproach(), shininess: 50, specular: 0x333333 }), 0, 0.002, 3, flat);
-  const carpet = U.carpet = carpetTexture(), side = lam(0xffffff, { map: carpet }); carpet.wrapS = carpet.wrapT = THREE.RepeatWrapping; carpet.repeat.set(1, D / 0.8);
+  const carpet = U.carpet = wideCarpet(), side = lam(0xffffff, { map: carpet }); carpet.wrapS = carpet.wrapT = THREE.RepeatWrapping; carpet.repeat.set(1, D / 0.8);
   U.sides = [-1, 1].map(s => ({ s, gut: put(G3.gutGeo, G3.gutMat, 0, 0, -D / 2, flat), kick: put(box(0.04, 0.42, 3.9), G3.kickMat, 0, 0.21, -(D - 1.75)), floor: put(new THREE.PlaneGeometry(1, D), side, 0, 0.04, -D / 2, flat), glow: put(box(0.045, 0.03, D - 0.2), basic(0xff5fb0), 0, 0.05, -D / 2) }));
   // 핀 위에 걸린 깃발 줄
   const F = 26, tri = new THREE.BufferGeometry(), K = k3(), fl = new THREE.InstancedMesh(tri, basic(0xffffff, { side: THREE.DoubleSide }), F); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.085, 0, 0, 0.085, 0, 0, 0, -0.2, 0]), 3)); tri.setIndex([0, 2, 1]);
@@ -2075,13 +2076,14 @@ function syncPins(t, dt) {
   const hideAll = game.state === 'select' || game.state === 'end', next = sw && sw.newPhase && (!wide || game.sweep.fresh), n = pins.length, mark = wide ? gold : -1;
   if (G3.goldAt !== mark) { G3.goldAt = mark; for (let i = 0; i < set.instanceMatrix.count; i++) set.setColorAt(i, K.col.set(i === mark ? 0xffb81f : 0xffffff)); set.instanceColor.needsUpdate = true; }
   for (let i = 0; i < n; i++) {
-    let x, y, z, ang = 0, ax = 0, az = 1, vis, blob;
+    let x, y, z, ang = 0, ax = 0, az = 1, vis, blob, big = 1;
     if (next) { const s = SPOTS[i]; x = s.x; z = s.z; y = wide ? rainY(sw.u, z) : sw.u < 1.4 ? sw.table - 0.45 : 0; vis = y >= 0; blob = vis && y < 0.05; }   // 새 핀 (보통은 판이 내려놓고 올라감)
     else {
       const p = pins[i]; x = p.x; y = p.y; z = p.z; ax = p.dx; az = p.dz; vis = !hideAll && p.st !== 'off'; blob = vis && p.st === 'up';
       if (sw && vis) {
         if (game.newRack || p.st !== 'up') {   // 쓸려 감
-          if (sw.u > 0.45) { z = Math.max(z, sw.barZ + 0.07 + (p.st === 'up' ? 0 : Math.max(0, -p.dz) * PIN.body)); if (z > LANE.deck + 0.05) vis = false; }   // 막대 쪽으로 누운 핀은 머리까지 막대 뒤로
+          if (z < LANE.len - 0.85) big = clamp((0.45 - sw.u) / 0.2, 0, 1);   // 막대가 내려오는 자리(len - 0.35)보다 한참 앞에 혼자 있던 금핀이나 굴러 나온 핀: 막대 앞에 불쑥 나타나지 않게 스르르 사라짐
+          else if (sw.u > 0.45) { z = Math.max(z, sw.barZ + 0.07 + (p.st === 'up' ? 0 : Math.max(0, -p.dz) * PIN.body)); if (z > LANE.deck + 0.05) vis = false; }   // 막대 쪽으로 누운 핀은 머리까지 막대 뒤로
           blob = false;
         } else { y += sw.lift; blob = sw.lift < 0.02; }
       }
@@ -2090,7 +2092,7 @@ function syncPins(t, dt) {
         else { ang = p.th; y += PIN.rl * Math.sin(p.th) * (p.st === 'gone' ? 0.6 : 1); }
       }
     }
-    pinAt(set, i, x, y, z, ang, ax, az, vis ? 1 : 0);
+    pinAt(set, i, x, y, z, ang, ax, az, vis ? big : 0);
     G3.pinBlobs.setMatrixAt(i, K.m.compose(K.v.set(x, 0.002, -z), K.q.identity(), K.s.setScalar(blob ? 1 : 0)));
   }
   set.count = G3.pinBlobs.count = n; set.instanceMatrix.needsUpdate = G3.pinBlobs.instanceMatrix.needsUpdate = true;

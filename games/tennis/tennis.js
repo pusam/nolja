@@ -675,7 +675,7 @@ function endPoint(winner, text, color, line = '') {
   game.longest = Math.max(game.longest, game.rally);
   game.log.push({ winner, text, rally: game.rally, kind: game.shot ? game.shot.kind : '' });
   if (game.log.length > 2000) game.log.shift();
-  if (!isCPU(winner) && game.shot && game.shot.hitter === winner) { if (game.shot.kind === 'serve') stick('t-ace', winner); else if (game.shot.kind === 'smash') stick('t-smash', winner); }
+  if (!isCPU(winner) && game.shot && game.shot.hitter === winner) { if (game.shot.kind === 'serve') stick('t-ace', winner); else if (game.shot.kind === 'smash') stick('t-smash', winner); if (text === '위너!') stick('t-winner', winner); }
   // 박자를 못 맞춰 한 점도 못 따고 네 번(한 게임짜리 경기는 세 번) 잃으면 '아이 도움'이 있다고 알려 줌 (한 경기에 한 번)
   const lost = 1 - winner; game.slip[winner] = 0;
   if ((text === '빠름!' || text === '늦음!') && !isCPU(lost) && !helped(lost) && ++game.slip[lost] >= (settings.gamesToWin === 1 ? 3 : 4) && !game.told) {
@@ -684,6 +684,7 @@ function endPoint(winner, text, color, line = '') {
   const pts = game.points; pts[winner]++;
   game.gameWon = -1;
   if (pts[winner] >= 4 && pts[winner] - pts[1 - winner] >= 2) {
+    if (!pts[1 - winner] && !isCPU(winner)) stick('t-love', winner);
     game.games[winner]++; game.points = [0, 0]; game.gameWon = winner;
     game.server = 1 - game.server;
   }

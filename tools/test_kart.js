@@ -2195,6 +2195,7 @@ console.log('\n[37] 스티커북');
   const [me, you] = [KT.humanKart(0), KT.humanKart(1)], cpu = karts.find(k => k.human < 0); G.only = [me, you];
   const slide = level => { placeK(me, 40, 0, 25); me.drift = { dir: 1, charge: KT.DRIFT[level].charge + 0.01, level }; run(0.1); return seen(); }, s1 = slide(1), s2 = slide(2), s3 = slide(3); assert(!s1 && !s2 && s3 === 'k-drift 0', `가장 센 터보까지 모아야 미끄럼 박사 (${s3})`);
   KT.hitBy(cpu, me, 'zap'); KT.hitBy(me, me, 'bomb'); const no = seen(); KT.hitBy(you, cpu, 'zap'); const hit = seen(); assert(!no && hit === 'k-item 1', `내 아이템으로 남을 맞히면 명중 (${hit})`);
+  for (const k of [me, cpu]) Object.assign(k, { shieldT: 5, immuneT: 0, spinT: 0, starT: 0, ghostT: 0, planeT: 0 }); const safe = [KT.spinOut(me, 'ball'), KT.spinOut(cpu, 'ball')].join(), shield = seen(); placeK(me, 40, 0, 20); Object.assign(me, { air: true, rampAir: true, trick: true, vy: -2, y: me.y + 0.05 }); run(0.2); const jump = seen(); placeK(me, 40, 0, 20); Object.assign(me, { air: true, rampAir: true, trick: false, vy: -2, y: me.y + 0.05 }); run(0.2); const plain = seen(); assert(safe === 'block,block' && shield === 'k-shield 0' && jump === 'k-trick 0' && !plain, `보호막이 막아 주면 · 트릭을 하고 내려앉으면 (${shield} · ${jump})`);
   KT.REC.trophy = {}; G.finishOrder.length = 0; KT.finishKart(you); const first = seen(); KT.finishKart(me); const second = seen(); assert(first === '기록 1 1' && second === '기록 0 1', `골인하면 트로피를 적은 다음에 셈 (${first} → ${second})`);
   // 그랑프리 마지막 코스가 끝나면 컵 트로피까지
   S.gp = 1; KT.toMenu(); KT.openSelect(); KT.selReady(0, true); KT.selReady(1, true); run(20, () => { if (G.state === 'race') return false; }); KT.gp.race = 3; KT.gp.scored = 2; KT.gp.pts = karts.map(k => (k.human === 1 ? 26 : 1)); KT.REC.trophy = {}; got.length = 0; KT.finishKart(KT.humanKart(1)); KT.finishKart(KT.humanKart(0)); run(20, () => { if (G.state === 'result') return false; });
@@ -2211,8 +2212,8 @@ console.log('\n[38] 둘이 할 때 많이 뒤처지면 조금 빨라짐');
   const gap = (m, who = a, other = b) => { other.prog = 300; who.prog = 300 - m; run(3); return [who.speedMul, other.speedMul].map(v => +v.toFixed(3)).join(); };
   const near = gap(30), mid = gap(67), far = gap(400), flip = gap(400, b, a); assert(near === '1,1' && mid === '1.03,1' && far === '1.06,1' && flip === '1.06,1', `40m 안은 그대로, 멀수록 많아야 6%까지, 앞선 사람은 그대로 (30m ${near} · 67m ${mid} · 400m ${far} · 바뀌면 ${flip})`);
   // 그렇게 달린 바퀴는 기록으로 안 셈
-  const lap = towed => { KT.REC[0] = { lap: 0, race: {} }; a.finished = false; a.newLap = false; a.towed = towed; a.lap = a.lapMax = 1; a.lapT0 = KT.T() - G.goT - 20; KT.lapUp(a); return [KT.REC[0].lap > 0, a.towed].join(); }, no = lap(true), yes = lap(false);
-  assert(no === 'false,false' && yes === 'true,false', `밀어 준 바퀴는 최고 바퀴로 안 적고, 다음 바퀴부터는 다시 적음 (${no} → ${yes})`);
+  const lap = towed => { KT.REC[0] = { lap: 0, race: {} }; a.finished = false; a.newLap = false; a.bestLap = 0; a.towed = towed; a.lap = a.lapMax = 1; a.lapT0 = KT.T() - G.goT - 20; KT.lapUp(a); return [KT.REC[0].lap > 0, a.bestLap > 0, a.towed].join(); }, no = lap(true), yes = lap(false);
+  assert(no === 'false,false,false' && yes === 'true,true,false', `밀어 준 바퀴는 최고 바퀴로 안 적고, 다음 바퀴부터는 다시 적음 (${no} → ${yes})`);
   b.finished = true; const wait = gap(400, a, b); b.finished = false; startRace('1p'); skipCountdown(); const me = KT.humanKart(0); G.only = []; for (const k of karts) k.prog = k === me ? 10 : 600; run(2); const solo = me.speedMul; assert(wait.startsWith('1.06') && solo === 1, `먼저 들어온 사람을 뒤쫓는 동안에도 · 혼자 할 때는 없음 (${wait} · ${solo})`);
   KT.REC[0] = { lap: 0, race: {} }; G.only = null; S.mode = '2p'; KT.toMenu(); run(0.2);
 }

@@ -91,7 +91,7 @@ input[type=range], input[type=checkbox] { accent-color: #6a2fd6; }
 .steer-meter { position: relative; flex: 1; min-width: 80px; height: 8px; border-radius: 6px; background: linear-gradient(90deg, #f3c5dd, #e6e1f3 50%, #bfeaf4); }
 .steer-meter::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: #998fb5; }
 .steer-meter i { position: absolute; top: 50%; left: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #6a2fd6; box-shadow: 0 1px 4px #33245a45; }
-.joy-map { margin: 0 0 16px; }
+.keyboard-guide > .joy-map { margin: 0 0 16px; }
 
 /* ---------- 까만 유리 (차 고르기 · 일시정지 · 결과) ---------- */
 #selWhere { font-weight: inherit; color: var(--nd-cyan); }

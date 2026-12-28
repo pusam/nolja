@@ -20,7 +20,7 @@
   'use strict';
   const ND = window.ND = window.ND || {}, TR = ND.track, { clamp, sample } = TR;
   const K = { ASSIST: 0.3, GRAV: 25, CARL: 4.5, CARW: 2.0, EDGE: 1.02, MINI: [0.9, 1.9], MINIT: [0.55, 1.05], PADT: 1.0, NMAX: 3, SLIPT: 0.55, EASE: 0.79, HAND: 0.2, AGAIN: 5 };
-  const TRAP = { WARN: 1.3, HOT: 1.0, AGAIN: 2.5, SLOW: 0.66, HELP: 0.9, HOP: 5.2 }, WISP = { BACK: 6, FILL: 0.10, MAX: 32 };
+  const TRAP = { WARN: 1.3, HOT: 1.0, AGAIN: 2.5, SLOW: 0.66, HELP: 0.9, HOP: 5.2 }, WISP = { BACK: 6, FILL: 0.09, MAX: 32, R: 2.4 };
   const TRICK = { ASK: 0.45, LEFT: 0.3, FLIP: 0.5, SPIN: 0.66, BOOST: 1.0, FILL: 0.22, ALL: [1, -1, 2, -2, 3, -3] };
   const heat = (tr, z, now) => TR.mod(now - tr.t0 + z.o, z.T) - TRAP.WARN, hotIn = (tr, z, a, b) => { const h = heat(tr, z, a); return h < TRAP.HOT && h + b - a > 0 || h + b - a > z.T; };   // 솟은 지 몇 초 (-면 알리는 중) · a~b초 사이에 뜨거운 때가 있나
 
@@ -117,7 +117,7 @@
         if (out < 2.3 && e < 1.6 && now - c.dareT > 3) { c.dareT = now; c.nitro = Math.min(K.NMAX, c.nitro + 0.16 * sp.fill); say('near', c, 2, -1); }   // 바로 옆을 스쳐 지나감
       }
       if (c.human >= 0 && !c.done && c.h < 1.8) for (const w of tr.wisps) {
-        if (Math.abs(TR.mod(q - w.s + 9, tr.len) - 9) > 2.4 || Math.abs(c.d - w.d) > 1.75 || now - w.at[c.human] < WISP.BACK) continue;
+        if (Math.abs(TR.mod(q - w.s + 9, tr.len) - 9) > 2.4 || Math.abs(c.d - w.d) > WISP.R || now - w.at[c.human] < WISP.BACK) continue;
         w.at[c.human] = now; c.wispN = now - c.wispT < 1.2 ? c.wispN + 1 : 1; c.wispT = now; c.nitro = Math.min(K.NMAX, c.nitro + WISP.FILL * sp.fill); say('wisp', c, c.wispN, w.i);
       }
       // 몸 기울기 (보이는 것만)

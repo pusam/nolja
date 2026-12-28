@@ -1,12 +1,14 @@
 /* ============================================================
- * 놀자 스티커북 — 게임을 하다 재미있는 일을 해내면 스티커를 한 장씩 모음 (다섯 게임 × 여덟 장)
- *  - 게임: N.stickers.give('t-ace', 0)   처음 해낸 것이면 저장하고 화면에 알림(그림 + 소리). 두 번째부터는 아무 일도 없어서 자주 불러도 됨. 새로 받았으면 true
+ * 놀자 스티커북 — 게임을 하다 재미있는 일을 해내면 스티커를 한 장씩 모음 (다섯 게임 × 열 장) · 날마다 하나씩 '오늘의 도전'
+ *  - 게임: N.stickers.give('t-ace', 0)   처음 해낸 것이면 저장하고 화면에 알림(그림 + 소리). 두 번째부터는 스티커는 그대로고 '오늘의 도전'만 셈 → 해낼 때마다 한 번씩 부름. 새로 받았으면 true
  *      who 0~3 = P1~P4 · -1 = 혼자이거나 함께(누구인지 안 가림). 컴퓨터가 한 일이나 시범 경기에서는 부르지 않음
  *  - got() 모은 것 { 번호: [받은 때(ms), 누구] } · fresh() 스티커북을 닫은 뒤에 새로 받은 것의 번호들 · seen() 다 봤다고 적어 둠
  *  - look(알릴까, 누구) 적힌 기록(트로피·최고 기록)으로 해낸 것이 분명한 스티커를 챙겨 줌. 돌려주는 값: 새로 챙긴 수
  *      이 파일이 실릴 때 조용히 한 번(스티커북이 생기기 전부터 놀던 사람 것), 게임은 기록을 적은 바로 뒤에 알리면서 부름
+ *  - 오늘의 도전: 날짜마다 정해진 일 하나(GOALS)를 그날 안에 정해진 만큼 해내면 도장. today() 오늘 것 { id, game, need, text, day, have, done } · week() 이번 주 이레 · streak() 며칠째 이어서 · stamp() 도장 그림
+ *      그 게임을 열면 무엇인지 한 번 알려 주고, 해낼 때마다 give()가 셈. 첫 화면은 그 게임 카드에 쪽지를 붙임
  *  - 스티커북(games/stickers): GAMES를 그대로 늘어놓고 svg(번호, 받았나)로 그림
- *  - 저장: 'stickers' got()의 모양 그대로 · 'stickersSeen' 스티커북을 마지막으로 본 때 (그 뒤에 받은 것은 '새로!')
+ *  - 저장: 'stickers' got()의 모양 그대로 · 'stickersSeen' 스티커북을 마지막으로 본 때 (그 뒤에 받은 것은 '새로!') · 'daily' { d 날짜, n 그날 몇 번 해냈나, ok 도장 받은 날들 }
  *  - 그림은 모두 여기서 만든 것: 모양(둥근 것 쉬움 · 꽃 보통 · 별 어려움) 위에 무늬 하나
  * ============================================================ */
 (function () {
@@ -62,47 +64,57 @@
     ['t-nice', 1, '#8f79dc', '나이스 샷', '박자를 딱 맞춰 치기', G.ball + spark(72, 28, 10) + spark(28, 70, 7)],
     ['t-rally', 1, '#58b98a', '열다섯 번 랠리', '공 하나로 열다섯 번 주고받기', at(50, 40, 0.78, 0, G.ball) + word('15', 79, 24)],
     ['t-ace', 1, '#4a8fe0', '번개 서브', '상대가 못 받는 서브 넣기', G.bolt],
+    ['t-winner', 1, '#2f9fb5', '위너!', '못 받을 곳으로 쳐서 점수 내기', line('M27 79V31h48', '#fff', 5) + at(62, 57, 0.62, 0, G.ball) + line('M36 77c3-8 7-12 12-14', '#ffe14d', 4.5) + spark(41, 45, 8, '#ffe14d')],
     ['t-smash', 2, '#f0843c', '스매시!', '높이 뜬 공을 내리꽂아 점수 내기', path(spikes(50, 50, 32, 19, 9), '#ffe14d') + at(50, 50, 0.62, 0, G.ball)],
     ['t-special', 2, '#6a4bc4', '필살 샷', '랠리를 오래 이어 필살 샷 치기', at(50, 48, 1, 0, G.flame) + at(50, 62, 0.42, 0, G.ball)],
     ['t-team', 2, '#ff9db2', '찰떡궁합', '함께 랠리에서 모두 예순 번', face(34, 52, 17, '#7db8ff') + face(66, 52, 17, '#ffd27a') + at(50, 26, 0.4, 0, G.heart)],
+    ['t-love', 2, '#a83a78', '러브 게임', '한 점도 안 주고 한 게임 따기', at(50, 51, 1.08, 0, G.heart) + word('0', 63, 32)],
     ['t-hundred', 3, '#e0526e', '백 번의 랠리', '함께 랠리에서 공 하나로 백 번', count('100')],
     ['t-champ', 3, '#3d3b8f', '코트의 왕', 'CPU ‘어려움’을 이기기', at(50, 61, 0.78, 38, G.racket) + at(50, 30, 0.5, 0, G.crown)],
     // 카트
     ['k-start', 1, '#5577dd', '로켓 출발', '출발 숫자 1이 뜰 때 가속 버튼 꾹 누르기', at(50, 50, 0.96, 38, G.rocket)],
     ['k-drift', 1, '#6b7280', '미끄럼 박사', '길게 미끄러져 가장 센 터보 쓰기', G.skid],
     ['k-item', 1, '#3fae9b', '명중!', '아이템으로 앞차 맞히기', G.target],
+    ['k-shield', 1, '#3b84cc', '방울 보호막', '방울 보호막으로 공격 막기', dot(50, 50, 27, '#9be7ff', 'fill-opacity=".5" stroke="#fff" stroke-width="4"') + star(50, 52, 12, '#ffe14d') + line('M31 42a21 21 0 0 1 12-12', '#fff', 5)],
     ['k-gold', 2, '#4b9b57', '첫 금메달', 'CPU와 달려서 1등 하기', G.medal],
     ['k-cup', 2, '#c9632f', '그랑프리 우승', '그랑프리 컵에서 종합 1등', G.cup + spark(76, 62, 8) + spark(25, 66, 6)],
     ['k-trip', 2, '#7f9c4a', '여덟 코스 여행', '코스 여덟 곳에서 트로피 받기', G.map],
+    ['k-trick', 2, '#cf6a2c', '점프 트릭', '점프대에서 날아올라 트릭 하기', path('M25 77h38V59z', '#fff') + at(56, 38, 0.6, 52, G.rocket) + line('M26 50c1-10 6-17 13-20', '#ffe14d', 4.5) + spark(77, 60, 8, '#ffe14d')],
     ['k-crown', 3, '#9b3fa8', '카트의 왕', 'CPU ‘어려움’에서 1등 하기', G.crown],
     ['k-world', 3, '#253a7a', '모든 코스 정복', '열여섯 코스 모두에서 트로피 받기', G.globe],
     // 볼링
     ['b-spare', 1, '#4aa3b8', '스페어', '남은 핀을 두 번째 공으로 다 넘기기', at(42, 50, 0.72, -12, G.pin) + line('M66 26 50 78', '#ffe14d', 8)],
     ['b-strike', 1, '#e0526e', '스트라이크!', '첫 공으로 열 개를 다 넘기기', G.strike + spark(50, 22, 9, '#ffe14d') + spark(78, 50, 9, '#ffe14d') + spark(50, 78, 9, '#ffe14d') + spark(22, 50, 9, '#ffe14d')],
     ['b-hundred', 1, '#6f8f3e', '백 점', '열 프레임을 치고 100점 넘기', count('100')],
+    ['b-gold', 1, '#7d5a1e', '금핀 찾기', '핀 잔치에서 금핀 맞히기', at(50, 50, 0.92, 0, G.pin.replace('#fffaf0', '#ffd54a').replace('#ff5f6e', '#fff4c4')) + spark(26, 36, 9) + spark(75, 45, 8) + spark(29, 67, 6)],
     ['b-split', 2, '#5b6bd0', '떨어진 핀 잡기', '멀리 떨어져 남은 핀을 다 넘기기', at(28, 52, 0.6, -10, G.pin) + at(72, 52, 0.6, 10, G.pin) + line('M41 52h18M54 46l6 6-6 6M46 46l-6 6 6 6', '#ffe14d', 4)],
     ['b-clean', 2, '#3f9d78', '도랑 없는 한 판', '범퍼 없이 열 프레임 동안 도랑에 안 빠뜨리기', at(50, 50, 0.84, 0, G.pin) + spark(26, 34, 10, '#ffe14d') + spark(75, 42, 8, '#ffe14d') + spark(29, 68, 7, '#ffe14d') + spark(72, 70, 9, '#ffe14d')],
     ['b-turkey', 2, '#b8562f', '터키', '스트라이크 세 번 연속', at(28, 58, 0.46, 0, G.strike) + at(50, 42, 0.56, 0, G.strike) + at(72, 58, 0.46, 0, G.strike) + star(50, 73, 7, '#ffe14d')],
+    ['b-all', 2, '#b93a86', '몽땅!', '핀 잔치에서 핀을 하나도 안 남기기', path(spikes(50, 52, 36, 23, 12), '#ff9d2e') + at(25, 52, 0.46, -34, G.pin) + at(75, 52, 0.46, 34, G.pin) + at(50, 42, 0.5, -4, G.pin) + star(37, 76, 5, '#fff') + star(63, 76, 5, '#fff')],
     ['b-150', 3, '#4a3b9b', '백오십 점', '열 프레임을 치고 150점 넘기', count('150')],
     ['b-200', 3, '#a82f55', '이백 점', '열 프레임을 치고 200점 넘기', count('200')],
     // 네온 드리프트
     ['n-nitro', 1, '#2a1b63', '니트로 슝', '니트로를 가득 모아 쓰기', G.bottle],
     ['n-drift', 1, '#5a1f7a', '반짝 드리프트', '길게 미끄러져 불꽃 색을 끝까지 바꾸기', G.skid],
     ['n-duel', 1, '#17406b', '옆자리 대결', '둘이 화면을 나눠 끝까지 달리기', at(38, 42, 0.62, 0, G.neonCar) + at(62, 66, 0.62, 0, G.neonCar.replace(/#ff3fa4/g, '#ffd54a'))],
+    ['n-trick', 1, '#46239c', '공중 묘기', '점프대에서 휙 돌고 내려앉기', path('M22 78h28l19-14z', '#46f0ff') + at(54, 45, 0.7, -22, G.neonCar) + line('M24 46c1-13 9-21 20-23M44 23l-9-3M44 23l-6 7', '#ffe14d', 4.5)],
     ['n-trip', 2, '#1d1650', '밤길 여행', '코스 세 곳에서 트로피 받기', G.night],
     ['n-gold', 2, '#0f6f7a', '네온 금메달', '컴퓨터와 달려서 1등 하기', G.medal],
     ['n-record', 2, '#8a1f6b', '바람보다 빠르게', '가장 빠른 한 바퀴 기록을 새로 쓰기', G.neonCar + spark(74, 26, 9, '#ffe14d') + spark(28, 28, 7, '#8ef4ff')],
+    ['n-wisp', 2, '#123c5e', '도깨비불 다섯', '도깨비불 다섯 개를 이어서 모으기', G.flame.replace('#ff7a3d', '#46d3ff').replace('#ffe27a', '#eafcff') + dot(45, 60, 2.8, '#123c5e') + dot(56, 60, 2.8, '#123c5e') + line('M46.5 66q4 3 8 0', '#123c5e', 2.4) + at(24, 36, 0.24, 0, G.flame.replace('#ff7a3d', '#8ef4ff').replace('#ffe27a', '#fff')) + at(77, 38, 0.24, 0, G.flame.replace('#ff7a3d', '#8ef4ff').replace('#ffe27a', '#fff'))],
     ['n-cup', 3, '#3a1a8c', '밤길 컵 우승', '네온 컵이나 별빛 컵에서 종합 1등', G.cup + spark(76, 62, 8, '#8ef4ff') + spark(25, 66, 6, '#ff7ab8')],
     ['n-crown', 3, '#8c1450', '밤길의 왕', '컴퓨터 ‘어려움’에서 1등 하기', G.crown],
     // 별밤 야구
     ['s-hit', 1, '#2f7a4f', '첫 안타', '공을 쳐서 1루에 살아 나가기', at(57, 55, 0.95, 0, G.bat) + at(33, 33, 0.55, 0, G.stitch)],
     ['s-homer', 1, '#22307e', '홈런!', '담장 밖으로 넘기기', at(58, 44, 0.95, 0, G.moon) + line('M22 82 35 68', '#8ef4ff', 6) + at(42, 61, 0.56, 0, G.stitch)],
     ['s-out', 1, '#c0503a', '삼진 아웃', '던져서 삼진 잡기', G.mitt],
+    ['s-duo', 1, '#2b6ca3', '둘이 한 팀', '둘이 한 팀으로 컴퓨터를 이기기', at(35, 58, 0.7, -10, G.mitt) + at(68, 47, 0.78, 6, G.bat) + star(44, 25, 8, '#ffe14d')],
     ['s-derby', 2, '#d08a1e', '더비 스타', '홈런 더비에서 홈런 다섯 개', star(50, 52, 27, '#fff') + at(50, 53, 0.62, 0, G.stitch)],
     ['s-double', 2, '#3b7fb0', '한 번에 둘', '던져서 병살 잡기', at(36, 42, 0.62, 0, G.stitch) + at(64, 62, 0.62, 0, G.stitch) + line('M62 26q12 4 12 16M38 78q-12-4-12-16', '#ffe14d', 5)],
     ['s-back', 2, '#4c2a8a', '뒤집기 한 판', '지고 있다가 점수를 뒤집어 이기기', G.fire],
+    ['s-zero', 2, '#84305a', '완봉승', '한 점도 안 주고 이기기', at(50, 50, 1.1, 0, G.stitch) + word('0', 64, 38, '#84305a')],
     ['s-slam', 3, '#157a6e', '만루 홈런', '주자가 가득 찼을 때 홈런', G.bases],
-    ['s-ace', 3, '#1b2560', '별밤의 에이스', '컴퓨터 ‘어려움’을 이기기', at(50, 57, 0.86, 0, G.bat) + at(50, 57, 0.86, 90, G.bat) + star(50, 30, 12, '#ffe14d')],
+    ['s-ace', 3, '#1b2560', '별밤의 에이스', '혼자서 컴퓨터 ‘어려움’을 이기기', at(50, 57, 0.86, 0, G.bat) + at(50, 57, 0.86, 90, G.bat) + star(50, 30, 12, '#ffe14d')],
   ].map(([id, shape, color, name, how, art]) => ({ id, shape, color, name, how, art }));
   const GAMES = [['t', 'tennis', '몬스터 테니스'], ['k', 'kart', '몬스터 카트'], ['b', 'bowling', '몬스터 볼링'], ['n', 'neon', '네온 드리프트'], ['s', 'baseball', '별밤 야구']].map(([key, folder, name]) => ({ key, folder, name, list: LIST.filter(s => s.id[0] === key) }));
   const BY = {}; for (const s of LIST) BY[s.id] = s;
@@ -120,16 +132,42 @@
   let have = null;   // 이 페이지에서 벌써 아는 것 (경기 중에 자주 불러도 저장소를 안 뒤지게. 저장이 막힌 브라우저에서도 한 번만 알림)
   function got() { const v = load('stickers'), out = {}; for (const s of LIST) { const q = v[s.id]; if (Array.isArray(q) && q[0] > 0) out[s.id] = [q[0], [0, 1, 2, 3].includes(q[1]) ? q[1] : -1]; } return out; }
   function give(id, who = -1, quiet) {
-    if (!BY[id]) return false; if (!have) have = new Set(Object.keys(got())); if (have.has(id)) return false; have.add(id); const all = got(); if (all[id]) return false;   // 다른 탭에서 받았을 수도
+    if (!BY[id]) return false; if (!quiet) count1(id); if (!have) have = new Set(Object.keys(got())); if (have.has(id)) return false; have.add(id); const all = got(); if (all[id]) return false;   // 다른 탭에서 받았을 수도
     all[id] = [Date.now(), who]; if (S) S.set('stickers', all); if (!quiet) tell(id, who); return true;
   }
   const line1 = []; let telling = false;   // 한꺼번에 여러 장을 받으면 한 장씩 차례로
-  function tell(id, who) { line1.push([id, who]); if (!telling) next(); }
+  const tell = (id, who) => say(`${who >= 0 ? `P${who + 1} ` : ''}새 스티커! ${BY[id].name}`, svg(id), 3600, true);
+  function say(text, art, ms, loud) { line1.push([text, art, ms, loud]); if (!telling) next(); }
   function next() {
-    const q = line1.shift(); telling = !!q; if (!q) return; const s = BY[q[0]], C = N.couch, A = N.audio, el = C && C.toast ? C.toast(`${q[1] >= 0 ? `P${q[1] + 1} ` : ''}새 스티커! ${s.name}`, 3600) : null;
-    if (el) { el.classList.add('sticker'); el.insertAdjacentHTML('afterbegin', svg(s.id)); } if (A && A.sticker) A.sticker(); setTimeout(next, 3900);
+    const q = line1.shift(); telling = !!q; if (!q) return; const C = N.couch, A = N.audio, el = C && C.toast ? C.toast(q[0], q[2]) : null;
+    if (el) { el.classList.add('sticker'); el.insertAdjacentHTML('afterbegin', q[1]); } if (q[3] && A && A.sticker) A.sticker(); setTimeout(next, q[2] + 300);
   }
   const seenAt = () => { const v = S && S.get('stickersSeen', 0); return v > 0 ? v : 0; }, fresh = () => { const all = got(), t = seenAt(); return Object.keys(all).filter(id => all[id][0] > t); }, seen = () => { if (S) S.set('stickersSeen', Date.now()); };
+
+  // ---------- 오늘의 도전: 날마다 게임을 바꿔 가며 하나 (모두 혼자서, 처음인 사람도 한두 판이면 할 만한 것). [스티커 번호, 몇 번, 할 일] ----------
+  const GOALS = {
+    t: [['t-nice', 10, '나이스 샷 열 번 치기'], ['t-winner', 1, '못 받을 곳으로 쳐서 위너 내기'], ['t-rally', 1, '공 하나로 열다섯 번 주고받기'], ['t-special', 1, '필살 샷 치기'], ['t-ace', 1, '상대가 못 받는 서브 넣기'], ['t-smash', 1, '스매시로 점수 내기']],
+    k: [['k-item', 2, '아이템으로 앞차 두 번 맞히기'], ['k-trick', 3, '점프해서 트릭 세 번 하기'], ['k-start', 1, '로켓 출발 하기'], ['k-drift', 1, '가장 센 터보 쓰기'], ['k-item', 3, '아이템으로 앞차 세 번 맞히기'], ['k-start', 2, '로켓 출발 두 번 하기']],
+    b: [['b-strike', 2, '스트라이크 두 번 치기 (핀 잔치 말고요)'], ['b-gold', 2, '핀 잔치에서 금핀 두 개 맞히기'], ['b-spare', 2, '스페어 두 번 하기 (핀 잔치 말고요)'], ['b-gold', 4, '핀 잔치에서 금핀 네 개 맞히기'], ['b-strike', 3, '스트라이크 세 번 치기 (핀 잔치 말고요)'], ['b-spare', 1, '스페어 하기 (핀 잔치 말고요)']],
+    n: [['n-nitro', 2, '니트로를 가득 채워 두 번 쓰기'], ['n-trick', 3, '공중 묘기 세 번 하기'], ['n-drift', 1, '슈퍼 드리프트 하기'], ['n-wisp', 1, '한옥마을에서 도깨비불 다섯 모으기'], ['n-trick', 5, '공중 묘기 다섯 번 하기'], ['n-nitro', 4, '니트로를 가득 채워 네 번 쓰기']],
+    s: [['s-hit', 3, '안타 세 개 치기'], ['s-homer', 1, '홈런 치기'], ['s-out', 2, '삼진 두 번 잡기'], ['s-derby', 1, '더비에서 홈런 다섯 개 치기'], ['s-hit', 5, '안타 다섯 개 치기'], ['s-homer', 3, '홈런 세 개 치기 (더비도 돼요)']],
+  };
+  const two = n => (n < 10 ? '0' : '') + n, dayKey = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, shift = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), mod = (a, b) => ((a % b) + b) % b;
+  let memo = null;   // 저장이 막힌 브라우저에서도 이 페이지에서는 이어 셈
+  function marks() { const v = load('daily'), a = { d: typeof v.d === 'string' ? v.d : '', n: v.n > 0 ? Math.floor(v.n) : 0, ok: Array.isArray(v.ok) ? v.ok.filter(q => /^\d{4}-\d\d-\d\d$/.test(q)) : [] }; return memo && (memo.d > a.d || (memo.d === a.d && memo.n > a.n)) ? memo : a; }
+  function today(date = new Date()) {
+    const day = dayKey(date), i = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(2026, 0, 1)) / 864e5), game = GAMES[mod(i, GAMES.length)], list = GOALS[game.key], [id, need, text] = list[mod(Math.floor(i / GAMES.length), list.length)], v = marks(), done = v.ok.includes(day);
+    return { id, game, need, text, day, have: done ? need : v.d === day ? Math.min(v.n, need) : 0, done };
+  }
+  function count1(id) {   // 오늘의 도전에 해당하는 일이면 하나 셈. 다 했으면 도장
+    const g = today(); if (id !== g.id || g.done) return; const v = marks(), n = g.have + 1, done = n >= g.need; memo = { d: g.day, n, ok: done ? v.ok.concat(g.day).slice(-400) : v.ok }; if (S) S.set('daily', memo);
+    if (done) say(`오늘의 도전 성공! 도장 쾅${streak() > 1 ? ` · ${streak()}일째 이어서` : ''}`, stamp(), 3600, true); else if (g.need < 6 || n % 5 === 0) say(`오늘의 도전 ${n} / ${g.need}`, svg(id), 1900);
+  }
+  const week = (date = new Date()) => { const ok = marks().ok, from = shift(date, -mod(date.getDay() - 1, 7)), now = dayKey(date); return ['월', '화', '수', '목', '금', '토', '일'].map((name, i) => { const day = dayKey(shift(from, i)); return { name, day, done: ok.includes(day), today: day === now, later: day > now }; }); };
+  function streak(date = new Date()) { const ok = new Set(marks().ok); let n = 0, d = ok.has(dayKey(date)) ? date : shift(date, -1); while (ok.has(dayKey(d))) { n++; d = shift(d, -1); } return n; }   // 오늘 아직 안 했으면 어제까지
+  const stamp = () => `<svg class="stk" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><g transform="rotate(-9 50 50)">${path(petals(37, 14), '#fff', 'stroke="#e2496b" stroke-width="5"')}${dot(50, 50, 32, 'none', 'stroke="#e2496b" stroke-width="2.5"')}${word('참', 40, 19, '#e2496b')}${word('잘했어요', 60, 15, '#e2496b')}${star(36, 73, 4, '#e2496b')}${star(50, 75, 4, '#e2496b')}${star(64, 73, 4, '#e2496b')}</g></svg>`;
+  // 오늘의 도전이 있는 게임을 열면 무엇인지 한 번 (놀자컵으로 들어온 판이면 말 안 함)
+  function remind() { const g = today(), at = window.location || {}; if (g.done || /^#cup/.test(at.hash || '') || !String(at.pathname || '').includes(`/games/${g.game.folder}/`)) return; say(`오늘의 도전${g.have ? ` ${g.have} / ${g.need}` : ''} · ${g.text}`, svg(g.id), 5200); }
 
   // ---------- 적힌 기록에서 챙기기 ----------
   function look(loud, who = -1) {
@@ -141,6 +179,7 @@
     return add.filter(id => give(id, who, !loud)).length;
   }
 
-  N.stickers = { LIST, GAMES, svg, total: LIST.length, give, got, fresh, seen, look };
+  N.stickers = { LIST, GAMES, GOALS, svg, stamp, total: LIST.length, give, got, fresh, seen, look, today, week, streak };
   look();   // 실릴 때 한 번은 조용히: 예전 기록으로 받을 것이 이번 판에 해낸 것처럼 보이지 않게
+  setTimeout(remind, 1400);
 })();

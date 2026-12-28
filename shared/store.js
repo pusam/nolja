@@ -10,6 +10,7 @@
  *   sound        소리 크기 { music, sfx, crowd } (0~1, shared/audio.js)
  *   versus       오늘 둘의 대결 { day, wins: { 게임: [P1이 이긴 판, P2가 이긴 판] } }
  *   cup · cups   놀자컵 진행 상황 · 우승 횟수 (shared/cup.js)
+ *   stickers · stickersSeen · daily   모은 스티커 · 스티커북을 본 때 · 오늘의 도전과 도장 (shared/stickers.js)
  * 게임 전용 설정은 '게임이름.키' 형식으로 저장 (예: tennis.mode)
  * ============================================================ */
 (function () {
@@ -29,6 +30,16 @@
       try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch (e) { /* 저장이 막힌 환경은 무시 */ }
     },
     hold(key) { held.add(key); },   // 놀자컵의 짧은 규칙이 평소 설정을 덮어쓰지 않게
+    // 컨트롤러 이름 → 마지막에 앉은 자리 (joycon.js · pads.js). 페이지가 바뀌면 컨트롤러가 깨어나는 차례대로 앉게 되어, 놀자컵에서 다음 종목으로 넘어갈 때 P1과 P2가 뒤바뀔 수 있음
+    //  → 이 탭에만 적어 두고 다음 페이지가 이어받음. 30분 넘게 쉬었으면 처음부터. 돌려주는 값: [기억, 바뀌었으면 적는 함수]
+    seats(name) {
+      const key = PREFIX + 'seats.' + name, kept = () => {
+        const out = {}; try { const v = JSON.parse(sessionStorage.getItem(key)); if (v && v.map && Math.abs(Date.now() - v.at) < 30 * 60000) for (const k of Object.keys(v.map)) if (v.map[k] === 0 || v.map[k] === 1) out[k] = v.map[k]; } catch (e) { /* 저장이 막힌 환경 */ } return out;
+      }, memo = kept(); let was = '{}';
+      const keep = again => { const s = JSON.stringify(memo); if (s === was && !again) return; was = s; try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), map: Object.assign(kept(), memo) })); } catch (e) { /* 저장이 막힌 환경 */ } };   // kept(): 이 페이지가 모르는 컨트롤러는 그대로 둠
+      if (window.addEventListener) window.addEventListener('pagehide', () => keep(true));   // 한 게임을 오래 했어도 떠날 때부터 30분
+      return [memo, keep];
+    },
   };
 
   // 공용 설정 읽기 (값이 이상하면 기본값으로)

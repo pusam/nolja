@@ -23,6 +23,7 @@
 .far .play-button { min-height: 58px; font-size: 20px; }
 .far .play-button .icon { width: 22px; height: 22px; }
 .far .channels, .far .game-grid { gap: 14px; }
+.far .today-tag { top: 14px; right: 14px; padding: 5px 16px 5px 8px; font-size: 20px; } .far .today-tag small { font-size: 16px; } .far .today-tag .stk { width: 50px; } .far .today-tag.done .stk { width: 60px; }
 .far .game-card { min-height: 204px; } .far .game-card.night { min-height: 0; }
 .far .game-copy { padding: 17px 0 17px 26px; } .far .game-illustration svg { max-height: 190px; }
 .far .game-index { margin-bottom: 6px; font-size: 12px; }

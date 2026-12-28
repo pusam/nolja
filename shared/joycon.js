@@ -105,7 +105,7 @@
       lastSpin: null, lastPath: null, lastSide: null, up: null, restX: 0, sw: null, motion: null,
       accel: { x: 0, y: 0, z: 0 }, gyroDps: { x: 0, y: 0, z: 0 } };
     J.list.push(jc);
-    jc.seat = seatMemo[jc.key] = freeSeat(jc); jc.player = J.single ? 0 : jc.seat; emit('change');
+    jc.seat = seatMemo[jc.key] = freeSeat(jc); keepSeats(); jc.player = J.single ? 0 : jc.seat; emit('change');
     try { if (!device.opened) await device.open(); }
     catch (e) {   // 못 열면 목록에서 빼서 자리를 비우고, 다시 연결할 수 있게 함
       const i = J.list.indexOf(jc); if (i >= 0) J.list.splice(i, 1);
@@ -125,7 +125,7 @@
   }
   // 새로 붙은 조이콘은 빈자리로 (P1부터, 바꿈이면 P2부터). 둘 다 차 있으면 번갈아 (덜 붐비는 쪽)
   //  jc.seat = 2인일 때 앉는 자리 (모두 P1인 1인 모드에서도 기억해 둠) · jc.player = 지금 자리
-  const seatMemo = {};   // 조이콘 이름(key) → 마지막 자리: 둘 다 잠들었다가 P2 것이 먼저 깨도 P1·P2가 안 뒤바뀜
+  const [seatMemo, keepSeats] = N.store && N.store.seats ? N.store.seats('joy') : [{}, () => {}];   // 조이콘 이름(key) → 마지막 자리: 둘 다 잠들었다가 P2 것이 먼저 깨도, 다음 페이지로 넘어가도 P1·P2가 안 뒤바뀜
   function freeSeat(jc) {
     const used = J.list.filter(j => j !== jc && !j.quiet).map(j => j.seat), pads = N.pads ? N.pads.seatsInUse() : [], order = J.swapped ? [1, 0] : [0, 1];
     const open = pi => !used.includes(pi) && !pads.includes(pi), last = seatMemo[jc.key];
@@ -134,6 +134,9 @@
     const n = pi => used.filter(s => s === pi).length;
     return free !== undefined ? free : n(order[0]) <= n(order[1]) ? order[0] : order[1];   // 둘 다 차 있으면 덜 붐비는 쪽
   }
+
+  // 뒤로 가기로 되살아난 페이지는 옛날 그대로임 → 그 사이 다른 페이지에서 'P1 ↔ P2 바꾸기'를 했으면 여기서도 바꿈 (안 그러면 떠날 때 옛 자리를 도로 적음)
+  if (typeof window.addEventListener === 'function') window.addEventListener('pageshow', e => { const s = N.store ? !!N.store.get('swapped', false) : J.swapped; if (e.persisted && s !== J.swapped) { J.swapped = s; J.assign(); } });
 
   // 이미 앉은 자리는 그대로 둠: 경기를 새로 시작할 때 연결 순서대로 다시 앉히면, 끊겼다 돌아온 조이콘 때문에 P1·P2가 뒤바뀜
   J.assign = function () {
@@ -150,7 +153,7 @@
       const pi = J.single ? 0 : jc.seat;
       if (jc.player !== pi) { jc.player = pi; if (jc.ok) lights(jc); }
     });
-    emit('change');
+    keepSeats(); emit('change');
   };
 
   // 장치 선택 창 (사용자 클릭 안에서 호출해야 함). 결과: { ok, count, error }

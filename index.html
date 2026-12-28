@@ -16,12 +16,12 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<script src="shared/load.js?v=20261229a"></script>
-<script src="shared/screen.js?v=20261229a"></script>
-<link rel="stylesheet" href="shared/home.css?v=20261229a">
-<link rel="stylesheet" href="shared/brand.css?v=20261229a">
-<link rel="stylesheet" href="shared/couch.css?v=20261229a">
-<link rel="stylesheet" href="shared/far.css?v=20261229a">
+<script src="shared/load.js?v=20261229b"></script>
+<script src="shared/screen.js?v=20261229b"></script>
+<link rel="stylesheet" href="shared/home.css?v=20261229b">
+<link rel="stylesheet" href="shared/brand.css?v=20261229b">
+<link rel="stylesheet" href="shared/couch.css?v=20261229b">
+<link rel="stylesheet" href="shared/far.css?v=20261229b">
 </head>
 <body>
 <a class="skip-link" href="#games">게임 고르기로 바로 가기</a>
@@ -115,13 +115,13 @@
   </main>
   <footer class="site-footer"><span>NOLJA CLUB</span><p>좋은 시간은, 함께 플레이할 때.</p><span>MADE FOR TOGETHER.</span></footer>
 </div>
-<script src="shared/store.js?v=20261229a"></script>
-<script src="shared/joycon.js?v=20261229a"></script>
-<script src="shared/pads.js?v=20261229a"></script>
-<script src="shared/couch.js?v=20261229a"></script>
-<script src="shared/stickers.js?v=20261229a"></script>
-<script src="shared/cup.js?v=20261229a"></script>
-<script src="shared/characters.js?v=20261229a"></script>
+<script src="shared/store.js?v=20261229b"></script>
+<script src="shared/joycon.js?v=20261229b"></script>
+<script src="shared/pads.js?v=20261229b"></script>
+<script src="shared/couch.js?v=20261229b"></script>
+<script src="shared/stickers.js?v=20261229b"></script>
+<script src="shared/cup.js?v=20261229b"></script>
+<script src="shared/characters.js?v=20261229b"></script>
 <script>
 (() => {
   'use strict';
@@ -167,7 +167,13 @@
   const arena = document.querySelector('.cup-link'), showCup = () => {
     const c = cup.read(), going = !!c && c.list.length > 0 && !cup.over(c), p = cup.points(c).join(' : '); arena.querySelector('b').textContent = going ? p : ''; arena.setAttribute('aria-label', `놀자컵. 둘이서 다섯 게임을 겨루는 대회${going ? `, 지금 ${p}` : ''}`);
   };
-  for (const show of [showToday, showBook, showCup]) { show(); window.addEventListener('pageshow', show); }
+  // 오늘의 도전: 그 게임 카드에 쪽지. 해냈으면 도장
+  const names = tiles.map(tile => tile.getAttribute('aria-label')), showGoal = () => {
+    const g = stickers.today(), at = tiles.findIndex(tile => tile.href.split('/').slice(-2)[0] === g.game.folder), old = document.querySelector('.today-tag'); if (old) old.remove(); tiles.forEach((tile, i) => tile.setAttribute('aria-label', names[i])); if (at < 0) return;
+    const tag = document.createElement('span'); tag.className = `today-tag${g.done ? ' done' : ''}`; tag.setAttribute('aria-hidden', 'true'); tag.innerHTML = `${g.done ? stickers.stamp() : stickers.svg(g.id)}<span><small>${g.done ? '오늘의 도전 성공!' : `오늘의 도전${g.have ? ` ${g.have} / ${g.need}` : ''}`}</small>${g.text.replace(/ \((.+)\)$/, '<i>$1</i>')}</span>`;
+    tiles[at].appendChild(tag); tiles[at].setAttribute('aria-label', `${names[at]}. 오늘의 도전${g.done ? '을 해냈어요' : ''}, ${g.text}`);
+  };
+  for (const show of [showToday, showBook, showCup, showGoal]) { show(); window.addEventListener('pageshow', show); }
   // PC를 TV에 연결해 쓰는 집: 컨트롤러가 처음 잡히면 '큰 글자'가 있다고 딱 한 번 알려 줌 (TV 브라우저에선 저절로 켜져 있음)
   const tipFar = () => {
     if (view.on() || store.get('farTip', false) || !document.querySelector('.far-toggle').offsetWidth || !(pads.live().length || joycon.list.some(j => j.ok))) return;

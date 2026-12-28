@@ -58,7 +58,7 @@ input[type=range], input[type=checkbox] { accent-color: #3c57cb; }
 .lobby .win-options button.on > .icon { color: var(--bb-moon); }
 .lobby #lvRow button { position: relative; }
 .lobby #lvRow button[data-won="1"]::after { content: "★"; margin-left: 4px; color: #d99a00; font-size: .9em; }
-.joy-map { margin: 0 0 16px; }
+.keyboard-guide > .joy-map { margin: 0 0 16px; }
 
 /* ---------- 남색 유리 (주장 고르기 · 일시정지 · 결과) ---------- */
 .ball-sel, .ball-panel {

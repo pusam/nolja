@@ -167,7 +167,7 @@ input[type=range], input[type=checkbox] { accent-color: var(--kart-orange-dark);
 .item-card canvas { width: 40px; height: 40px; flex: none; }
 .item-card strong { display: block; font-size: 12px; }
 .item-card span { display: block; font-size: 11px; line-height: 1.45; color: var(--muted); }
-.joy-map { margin: 0 0 16px; }
+.keyboard-guide > .joy-map { margin: 0 0 16px; }
 .keyboard-players kbd + kbd { margin-left: 2px; }
 
 /* The live garage floor remains visible between roster and driver cards. */

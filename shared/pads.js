@@ -140,7 +140,7 @@
     if (split === undefined || !P.busy()) split = P.people() >= 2 && count < P.people();   // 다른 컨트롤러로 사람 수가 차면 한 사람이 L·R을 다 쥔 것
     return split;
   }
-  const seats = {}, seatMemo = {};   // 열쇠 → 2인일 때 자리 (다른 패드가 빠져도 안 바뀜) · 이름표 → 마지막 자리 (잠들었다 깨도 제자리로)
+  const seats = {}, [seatMemo, keepSeats] = N.store && N.store.seats ? N.store.seats('pad') : [{}, () => {}];   // 열쇠 → 2인일 때 자리 (다른 패드가 빠져도 안 바뀜) · 이름표 → 마지막 자리 (잠들었다 깨도, 다음 페이지로 넘어가도 제자리로)
   const tags = {}, woke = {};        // 열쇠 → 이름표 · 붙을 때부터 눌려 있던 버튼
   let touches = 0;
   const clock = () => performance.now() / 1000, seen = {}, taps = {};   // 열쇠 → 마지막으로 읽은 모습 · 그 뒤로 새로 눌린 버튼마다 누른 때 (frame이 가져감)
@@ -199,7 +199,7 @@
       seen[p.index] = p.b.map((b, i) => { if (b.pressed && was && !was[i]) tap[i] = P.edgeAt[i] = usedAt[p.index] = t - late; return b.pressed; });
       const push = Math.hypot(p.x, p.y) > 0.5; if (push && !pushed[p.index]) usedAt[p.index] = t; pushed[p.index] = push;
     });
-    return out;
+    keepSeats(); return out;
   };
   // 패드는 읽는 순간의 모습만 알려 줌 → 장면이 뜸하면(느린 TV) 그 사이에 눌렀다 뗀 것이 없던 일이 됨. 장면 사이에 다른 데서(couch.js가 0.04초마다) 읽다가 본 것을 다음 장면에 한 번 돌려줌
   P.frame = function () {

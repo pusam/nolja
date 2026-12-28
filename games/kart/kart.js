@@ -857,6 +857,7 @@ function hitBy(owner, victim, why) {
   showMsg(owner.human, '맞혔다!', '#fde047', `${nameOf(victim)} ${HIT_MSG[why] || '빙글!'}`);
 }
 function popShield(k) {   // 보호막이 대신 맞고 "퐁" 터짐 + 1.2초 무적 (아직 닿아 있는 장애물에 바로 또 맞지 않게)
+  stick('k-shield', k);
   k.shieldT = 0; k.immuneT = Math.max(k.immuneT, 1.2);
   burst(k.x, k.y + 1, k.z, 18, [0x9be7ff, 0xffffff], 6, 0.5);
   if (k.human >= 0) { sfx('pop'); showMsg(k.human, '보호막이 막았어요!', '#9be7ff'); rumble(k.human, 0.3, 80); }
@@ -1232,7 +1233,7 @@ function land(k, gy) {
   if (k.rampAir) {
     k.rampAir = false;
     if (k.human >= 0) { sfx('land'); rumble(k.human, hard ? 0.6 : 0.3, 90); if (hard && !k.hillAir) game.shake[k.human] = 0.35; }   // 언덕에선 덜 흔들림 (연달아 넘으니까)
-    if (k.trick) { giveBoost(k, 0.9); if (k.human >= 0) showMsg(k.human, '트릭 성공!', '#facc15', '', true); }
+    if (k.trick) { stick('k-trick', k); giveBoost(k, 0.9); if (k.human >= 0) showMsg(k.human, '트릭 성공!', '#facc15', '', true); }
   }
   k.trick = false; k.hillAir = false;
 }
@@ -1271,7 +1272,7 @@ function lapUp(k) {
   let lapT = 0, rec = false;
   if (k.lap > k.lapMax) {   // 처음 넘는 줄에서만 바퀴 시간을 잼 (거꾸로 넘었다가 다시 넘은 건 안 셈)
     const now = T() - game.goT;
-    if (k.lapMax >= 1) { lapT = now - k.lapT0; k.bestLap = k.bestLap ? Math.min(k.bestLap, lapT) : lapT; }
+    if (k.lapMax >= 1) { lapT = now - k.lapT0; if (!k.towed) k.bestLap = k.bestLap ? Math.min(k.bestLap, lapT) : lapT; }   // towed: 뒤처져서 밀어 준 바퀴는 기록이 아님
     k.lapMax = k.lap; k.lapT0 = now;
     if (lapT > 0 && recordable(k) && !k.towed && newRecord('lap', lapT)) rec = k.newLap = true;
     k.towed = false;

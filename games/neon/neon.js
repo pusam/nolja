@@ -172,11 +172,11 @@ function react(e, c) {
   else if (e.k === 'bump') { sfx('bump', clamp(0.25 + e.p / 12, 0.2, 0.9)); rumble(p, clamp(0.3 + e.p / 14, 0.3, 0.8), 90); shake(clamp(0.2 + e.p / 14, 0.2, 0.7)); }
   else if (e.k === 'jump') sfx('whoosh', 0.9);
   else if (e.k === 'trick') { sfx('trick'); rumble(p, 0.3, 90); }
-  else if (e.k === 'stunt') { stunts[p]++; sfx('boost'); rumble(p, 0.5, 170); HUD.msg(p, STUNT[e.p === -3 ? 4 : Math.abs(e.p)], '#ffd84d', '니트로 +', 1.2, clock, true); }
+  else if (e.k === 'stunt') { stick('n-trick', c); stunts[p]++; sfx('boost'); rumble(p, 0.5, 170); HUD.msg(p, STUNT[e.p === -3 ? 4 : Math.abs(e.p)], '#ffd84d', '니트로 +', 1.2, clock, true); }
   else if (e.k === 'land') { sfx('land'); rumble(p, 0.45, 100); shake(0.45); }
   else if (e.k === 'draft') { sfx('whoosh', 0.8); if ((c.drafts = (c.drafts || 0) + 1) <= 3) HUD.msg(p, '앞차 바람 타기!', '#bfe7ff', '니트로가 차요', 1.2, clock, true); }   // 글씨는 한 판에 세 번만
   else if (e.k === 'burn') { const star = e.o === 'star'; sfx(star ? 'crash' : 'fire'); rumble(p, 0.75, 200); shake(0.85); HUD.msg(p, star ? '쿵! 별똥별!' : '앗 뜨거!', star ? '#8fd8ff' : '#ff9a4a', (c.burns = (c.burns || 0) + 1) <= 2 ? '빛기둥이 서면 비켜요' : '', 1.5, clock, true); }
-  else if (e.k === 'wisp') { sfx('chime', e.p); rumble(p, 0.14, 40); if (e.p === 5) HUD.msg(p, '도깨비불 다섯!', '#9ff0ff', '니트로 +', 1.1, clock, true); }
+  else if (e.k === 'wisp') { sfx('chime', e.p); rumble(p, 0.14, 40); if (e.p === 5) stick('n-wisp', c); if (e.p === 5) HUD.msg(p, '도깨비불 다섯!', '#9ff0ff', '니트로 +', 1.1, clock, true); }
   else if (e.k === 'near') { sfx('spark', 1); HUD.msg(p, '아슬아슬!', '#ffe9a8', '니트로 +', 0.9, clock, true); }
 }
 const STUNT = ['', '팽이 돌기!', '옆으로 빙글!', '뒤로 공중제비!', '앞으로 공중제비!'];
@@ -425,7 +425,7 @@ function nextCourse() { if (building) return; if (settings.random) { startRace()
 // 결과 화면 뒤: 출발선 앞에 모두 세워 둠. 가장 잘한 사람 차가 맨 앞 가운데, 둘이면 다른 사람 차가 그 옆
 function lineUp(order, hum) {
   const SPOT = [[25, 0], [19.4, -3.7], [18.8, 3.7], [12.6, 0.3], [12, -6], [11.6, 6]]; view.hero = hum[0].i;
-  [...hum, ...order.filter(c => c.human < 0)].forEach((c, k) => Object.assign(c, { s: SPOT[k][0], d: SPOT[k][1], h: 0, vh: 0, v: 0, dir: 0, slip: 0, steer: k % 2 ? 0.5 : -0.5, drift: 0, roll: 0, pitch: 0, boost: 0, boostT: 0, brakeV: 0, air: false }));
+  [...hum, ...order.filter(c => c.human < 0)].forEach((c, k) => Object.assign(c, { s: SPOT[k][0], d: SPOT[k][1], h: 0, vh: 0, v: 0, dir: 0, slip: 0, steer: k % 2 ? 0.5 : -0.5, drift: 0, roll: 0, pitch: 0, boost: 0, boostT: 0, brakeV: 0, air: false, jump: false, trick: 0 }));   // trick: 묘기를 부리던 차가 뒤집힌 채 서 있지 않게
   if (FX && !HEADLESS) FX.clear();
 }
 

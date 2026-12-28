@@ -139,8 +139,9 @@
     if (el.matches('a[href], #btnHome, #btnFull')) leaveBy(el); else el.click();
   }
   const leaveBy = el => away(() => el.click(), el.matches('a[href], #btnHome'));
-  function away(go, page = true) {   // page: 다른 페이지로 가나 (전체화면이면 false)
-    if (!TV) { go(); return; }
+  let goAt = -9;   // 다른 페이지로 가기 시작한 때
+  function away(to, page = true) {   // page: 다른 페이지로 가나 (전체화면이면 false)
+    const go = () => { if (page) goAt = clock(); to(); }; if (!TV) { go(); return; }
     if (opening) return;   // TV에서 다른 페이지로 가는 칸 · 전체화면: 패드의 '뒤로'가 겹쳐 오면 취소돼서, 버튼을 놓고 잠잠해진 뒤에 누름
     opening = true; if (VIEW) VIEW.leave(true);
     calm(() => { opening = false; if (VIEW) VIEW.leave(page); go(); });
@@ -326,7 +327,7 @@
   function decide() {
     deciding = false;
     if (level() >= TOP) return;
-    if ((TV && (echo('back') || twice('page'))) || goBack()) history.go(TOP - level());   // echo: 패드 버튼이 TV에서 뒤로 가기로도 온 것
+    if ((TV && (echo('back') || twice('page'))) || goBack()) { if (clock() - goAt > 1) history.go(TOP - level()); }   // echo: 패드 버튼이 TV에서 뒤로 가기로도 온 것 · goAt: 그 '뒤로'가 다른 페이지로 가는 것이면(놀자컵) 자리를 되돌리지 않음 (되돌리면 가던 것이 취소돼 그대로 남음)
     else askLeave();   // 메뉴에서 뒤로 = 정말 나감
   }
   function askLeave() {   // 나가면 되돌릴 수 없으니, TV에서는 패드와 겹친 게 아닌지 조금 더 기다려 봄

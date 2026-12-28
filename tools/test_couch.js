@@ -307,6 +307,9 @@ console.log('\n[7-2] 뒤로 가기');
   history.back(); assert(state.left === 3 && at === 1 && !left, '손 안 대고 또 뒤로 가도 (패드만 쓰면 브라우저는 손댄 줄 모름) 페이지에 남음');
   state.pause = true; tick(); const n = pauseKids[0].clicks;
   history.back(); assert(pauseKids[0].clicks === n + 1 && hist.length === 2, '일시정지 화면에서 뒤로 = 계속하기');
+  // 놀자컵: '뒤로'가 다른 페이지(대회 화면)로 가는 것이면 뒤로 가기 자리를 되돌리지 않음 (되돌리면 가던 것이 취소됨)
+  const click = pauseKids[0].click, went = []; pauseKids[0].click = () => C.away(() => went.push(at)); history.back(); assert(went.length === 1 && at === 0 && !left, '뒤로가 다른 페이지로 가는 단추면 취소되지 않고 감'); pauseKids[0].click = click;
+  now += 3; everTouched = touched = true; fire(winEvents, 'pointerdown', {}); tick(); assert(at === 1 && hist.length === 2, '못 가고 남았으면 다음 조작부터 다시 지킴');
   state.pause = false; state.result = true; state.wait = true; tick();
   const m = resultKids[1].clicks; history.back();
   assert(resultKids[1].clicks === m && hist.length === 2 && !left, '결과가 막 떴을 때 뒤로를 연타해도 페이지에 남음');

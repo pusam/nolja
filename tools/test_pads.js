@@ -301,5 +301,35 @@ console.log('\n[9] 닳아서 쏠린 스틱');
   F.unplug(0); F.P.live(); const n = F.plug(0, XB); n.axes[0] = 0.3; F.ms += 16; assert(F.P.live()[0].axes[0] === 0.3, '다른 패드로 바뀌면 새로 봄');
 }
 
-console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);
-process.exitCode = fail ? 1 : 0;
+// 놀자컵은 종목마다 페이지가 바뀜 → 컨트롤러가 깨어나는 차례가 달라도 P1과 P2가 안 뒤바뀌게 (진짜 shared/store.js로)
+(async () => {
+  console.log('\n[10] 다음 페이지로 넘어가도 제자리로');
+  const tab = { session: {}, local: {}, now: 1.8e12, shut: false }, dev = pid => ({ vendorId: 0x057e, productId: pid, opened: false, async open() { this.opened = true; }, async sendReport() {}, addEventListener() {} }), R = dev(0x2007), L = dev(0x2006), rest = async () => { for (let i = 0; i < 60; i++) await null; };
+  const box = m => ({ getItem: k => { if (tab.shut) throw new Error('막힘'); return k in m ? m[k] : null; }, setItem: (k, v) => { if (tab.shut) throw new Error('막힘'); m[k] = String(v); } });
+  async function page(joys = []) {   // 한 탭에서 페이지 하나 열기. joys: 예전에 허락해서 저절로 붙는 조이콘
+    const E = { slots: [null, null, null, null], ms: 1000, off: [], on: [] }, hid = {}, sb = { console, Math, Date: { now: () => tab.now }, performance: { now: () => E.ms }, setTimeout: f => { Promise.resolve().then(f); return 0; }, setInterval: () => 0, sessionStorage: box(tab.session), localStorage: box(tab.local),
+      addEventListener: (t, f) => { if (t === 'pagehide') E.off.push(f); if (t === 'pageshow') E.on.push(f); }, document: { documentElement: { classList: { toggle() {} }, style: { removeProperty() {} } }, addEventListener() {} },
+      navigator: { userAgent: 'Chrome', getGamepads: () => E.slots.slice(), hid: { getDevices: async () => joys, addEventListener: (t, f) => { hid[t] = f; } } } };
+    sb.window = sb; sb.globalThis = sb; vm.createContext(sb); for (const f of ['shared/store.js', 'shared/screen.js', 'shared/joycon.js', 'shared/pads.js']) vm.runInContext(code(f), sb);
+    E.P = sb.Nolja.pads; E.J = sb.Nolja.joycon; E.S = sb.Nolja.store; E.P.people = () => 2; E.J.single = false; E.J.start(); await rest();
+    E.wake = async d => { hid.connect({ device: d }); await rest(); }; E.touch = (i, id) => { const g = mk(i, id); g.vibrationActuator.owner = g; E.slots[i] = g; for (const b of [[], [5], []]) { down(g, ...b); E.ms += 16; E.P.live(); E.P.watch(); } };
+    E.who = () => { E.J.assign(); return [...E.J.list, ...E.P.live()].map(p => `${p.name} P${p.player + 1}`).sort().join(' · '); }; E.close = () => E.off.forEach(f => f()); E.again = () => { E.on.forEach(f => f({ persisted: true })); E.P.live(); }; return E;
+  }
+  const A = await page(); A.touch(0, XB); await A.wake(R); const a = A.who(); A.close(); const B = await page([R]); B.touch(0, XB); const b = B.who(); B.close();
+  assert(a === '엑스박스 패드 P1 · 조이콘 (R) P2' && b === a, `패드를 먼저 쥔 사람이 P1: 다음 종목에서 조이콘이 저절로 먼저 붙어도 그대로 (${b})`);
+  tab.session = {}; const C = await page([R]); await C.wake(L); const c = C.who(); C.close(); const D = await page([L, R]), d = D.who(); D.close(); assert(c === '조이콘 (L) P2 · 조이콘 (R) P1' && d === c, `조이콘 둘: 브라우저가 거꾸로 알려 줘도 그대로 (${d})`);
+  tab.session = {}; const F = await page(); F.touch(0, XB); F.touch(1, PRO); const f = F.who(); F.close(); const G = await page(); G.touch(0, PRO); G.touch(1, XB); const g = G.who(); G.close(); assert(f === '엑스박스 패드 P1 · 프로콘 P2' && g === f, `패드 둘이 잠들었다 거꾸로 깨도 그대로 (${g})`);
+  // 'P1 ↔ P2 바꾸기'는 저장되어 다음 페이지도 바뀐 채로 시작함 → 기억한 자리까지 또 뒤집히면 안 됨
+  tab.session = {}; const H = await page([R]); H.touch(0, XB); const before = H.who(); H.J.swapped = true; H.S.set('swapped', true); H.J.assign(); H.P.live(); const h = H.who(); H.close(); const I = await page([R]); I.touch(0, XB); const i = I.who(); I.close();
+  assert(before === '엑스박스 패드 P2 · 조이콘 (R) P1' && h === '엑스박스 패드 P1 · 조이콘 (R) P2' && I.J.swapped === true && i === h, `자리를 바꾸면 다음 페이지에서도 바뀐 그대로 (${before} → ${h} → ${i})`);
+  // 뒤로 가기로 되살아난 홈 화면: 그 사이 게임에서 바꾼 자리를 따라가고, 떠날 때 옛 자리를 도로 적지 않음
+  tab.session = {}; tab.local = {}; const O = await page(); O.touch(0, XB); const o = O.who(); O.close(); const V = await page(); V.touch(0, XB); V.touch(1, PRO); V.J.swapped = true; V.S.set('swapped', true); V.J.assign(); V.P.live(); const v = V.who(); V.close();
+  O.again(); const o2 = O.who(); O.close(); const Z = await page(); Z.touch(0, PRO); Z.touch(1, XB); const z = Z.who(); Z.close(); assert(o === '엑스박스 패드 P1' && v === '엑스박스 패드 P2 · 프로콘 P1' && o2 === '엑스박스 패드 P2' && z === v, `뒤로 가기로 되살아난 페이지를 거쳐도 바꾼 자리 그대로 (${o2} → ${z})`);
+  tab.session = {}; tab.local = {}; const F2 = await page(); F2.touch(0, XB); F2.touch(1, PRO); F2.close(); tab.now += 29 * 60000; const K = await page(); K.touch(0, PRO); const k = K.who(); K.close(); tab.now += 31 * 60000; const M = await page(); M.touch(0, PRO); const m = M.who(); M.close();
+  assert(k === '프로콘 P2' && m === '프로콘 P1', `30분 안에는 기억하고(${k}), 더 쉬었으면 처음부터: 먼저 쥔 사람이 P1 (${m})`);
+  tab.session = {}; const W = await page(); W.touch(0, XB); W.touch(1, PRO); W.J.single = true; W.close(); const Y = await page(); Y.J.single = true; Y.touch(0, PRO); assert(Y.P.live()[0].player === 0, 'P2이던 패드도 혼자 하는 판에서는 P1');
+  tab.session = {}; tab.shut = true; const Q = await page([R]); Q.touch(0, XB); const q = Q.who(); Q.close(); tab.shut = false; tab.session = { 'nolja.seats.pad': '{"at":1,"map":5}', 'nolja.seats.joy': 'x' }; const U = await page([R]); U.touch(0, XB); assert(q === '엑스박스 패드 P2 · 조이콘 (R) P1' && U.who() === q, '저장이 막혔거나 깨져 있으면 예전처럼 온 차례대로');
+
+  console.log(`\n${fail ? '❌' : '✅'} 통과 ${pass} · 실패 ${fail}`);
+  process.exitCode = fail ? 1 : 0;
+})().catch(e => { console.log('  ✗ ' + (e && e.stack)); process.exitCode = 1; });

@@ -15,11 +15,11 @@
   'use strict';
   const BB = window.BB = window.BB || {}, { PARK, ball: BL, Play } = BB, { clamp, lerp, ZONE, STEP, gauss, show } = BL;
   const MERCY = 5, EXTRA = 2, WIN = 0.095, WIN_HELP = 0.19, DERBY = { hr: 10, wall: 5, far: 3, fair: 1, lamp: 10 };
-  // 컴퓨터: 던지는 빠르기 · 공 고르는 비율 · 볼을 던지는 때 / 치는 때의 어긋남(초) · 느린 공에 속는 만큼 · 볼을 골라내는 눈 · 가만히 보는 때
+  // 컴퓨터: 던지는 빠르기 · 공 고르는 비율 · 볼을 던지는 때 / 치는 때의 어긋남(초) · 빠르기가 바뀌면 속는 만큼 · 볼을 골라내는 눈 · 가만히 보는 때(first 첫 공) · whiff 헛치는 때: [그냥, 구석일수록, 빠를수록, 투 스트라이크면]
   const CPU = [
-    { pow: [0.08, 0.36], mix: { fast: 72, slow: 20, left: 4, right: 4, drop: 0 }, off: 0.1, edge: 0.55, err: 0.074, fool: 0.32, eye: 0.5, lazy: 0.14, loft: [-0.3, 0.45], hit: [0.4, 0.8] },
-    { pow: [0.3, 0.64], mix: { fast: 48, slow: 18, left: 13, right: 13, drop: 8 }, off: 0.17, edge: 0.75, err: 0.056, fool: 0.24, eye: 0.72, lazy: 0.1, loft: [-0.35, 0.6], hit: [0.5, 0.9] },
-    { pow: [0.54, 0.92], mix: { fast: 38, slow: 17, left: 15, right: 15, drop: 15 }, off: 0.22, edge: 0.95, err: 0.042, fool: 0.15, eye: 0.86, lazy: 0.06, loft: [-0.25, 0.75], hit: [0.6, 1] },
+    { pow: [0.08, 0.36], mix: { fast: 72, slow: 20, left: 4, right: 4, drop: 0 }, off: 0.1, edge: 0.55, err: 0.066, fool: 0.32, eye: 0.5, lazy: 0.14, first: 0.3, loft: [-0.3, 0.45], hit: [0.45, 0.85], whiff: [0.15, 0.16, 0.1, 0.1] },
+    { pow: [0.3, 0.64], mix: { fast: 48, slow: 18, left: 13, right: 13, drop: 8 }, off: 0.17, edge: 0.75, err: 0.05, fool: 0.24, eye: 0.72, lazy: 0.1, first: 0.28, loft: [-0.35, 0.6], hit: [0.55, 0.95], whiff: [0.13, 0.18, 0.12, 0.12] },
+    { pow: [0.54, 0.92], mix: { fast: 38, slow: 17, left: 15, right: 15, drop: 15 }, off: 0.22, edge: 0.95, err: 0.039, fool: 0.18, eye: 0.86, lazy: 0.06, first: 0.25, loft: [-0.25, 0.75], hit: [0.65, 1], whiff: [0.1, 0.2, 0.14, 0.14] },
   ];
   const pickFrom = (mix, r) => { let n = 0; for (const k in mix) n += mix[k]; r *= n; for (const k in mix) if ((r -= mix[k]) < 0) return k; return 'fast'; };
 
@@ -63,8 +63,11 @@
 
     // ---------- 휘두르기 ----------
     plan() {   // 컴퓨터 타자: 칠지 말지와 언제 휘두를지를 미리 정함
-      const K = CPU[this.demo ? 1 : this.level], r = this.rnd, p = this.pit, two = this.strikes === 2; this.cpuAt = -1; const go = p.strike ? r() > K.lazy * (two ? 0.3 : 1) : r() > (two ? K.eye * 0.85 : K.eye); if (!go) return;
-      const fooled = clamp(K.fool * (this.avgT - p.T), -0.12, 0.1) + (p.bend || p.kind === 'drop' ? gauss(r) * K.err * 0.5 : 0), dt = gauss(r) * K.err + fooled; this.cpuAt = Math.max(0.05, p.T + dt - 0.1); this.cpuSwing = { lead: 0.1, pow: lerp(K.hit[0], K.hit[1], r()), loft: lerp(K.loft[0], K.loft[1], r()) };
+      const K = CPU[this.demo ? 1 : this.level], r = this.rnd, p = this.pit, two = this.strikes === 2; this.cpuAt = -1; const go = p.strike ? r() > (this.strikes + this.balls ? K.lazy * (two ? 0.3 : 1) : K.first) : r() > (two ? K.eye * 0.85 : K.eye); if (!go) return;
+      const fooled = clamp(K.fool * (this.avgT - p.T), -0.12, 0.1) + (p.bend || p.kind === 'drop' ? gauss(r) * K.err * 0.5 : 0); let dt = gauss(r) * K.err + fooled;
+      // 구석에 꽂히거나 빠른 공, 투 스트라이크에 몰렸을 때는 헛치기도 함 (잘 던진 보람이 있게)
+      const edge = clamp(Math.max(Math.abs(p.x) / ZONE.x, Math.abs(p.h - (ZONE.lo + ZONE.hi) / 2) * 2 / (ZONE.hi - ZONE.lo)), 0, 1.4), quick = clamp((0.98 - p.T) / 0.3, 0, 1), W = K.whiff; if (r() < W[0] + W[1] * edge * edge + W[2] * quick + (two ? W[3] : 0)) dt = (dt < 0 ? -1 : 1) * (WIN * BL.MISS + 0.007 + r() * 0.05);
+      this.cpuAt = Math.max(0.05, p.T + dt - 0.1); this.cpuSwing = { lead: 0.1, pow: lerp(K.hit[0], K.hit[1], r()), loft: lerp(K.loft[0], K.loft[1], r()) };
     }
     swing(o = {}) {
       if (this.ph !== 'fly' || this.sw) { this.say('swing', { free: true, pow: o.pow || 0, live: !!o.live }); return false; } const lead = o.lead === undefined ? 0.1 : o.lead;

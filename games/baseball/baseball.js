@@ -100,7 +100,7 @@ function react(e) {
     drawBoard(); sfx('organ'); const s = e.side, now = `${G.inn}회 ${G.half ? '말' : '초'}`, sub = G.derby ? `${lend >= 0 ? '컨트롤러를 건네주세요 · ' : ''}남은 공 ${G.each - G.used[s]}개` : e.extra ? `연장 ${now} · 2루에 주자를 두고 시작해요` : e.mercy ? `${now} · 5점을 내서 공수 교대!` : `${now} · ${teamOf(s)} 공격`;
     HUD.big(duel() ? `P${s + 1}가 칠 차례!`.replace('P1가', 'P1이') : s === 0 ? '우리가 칠 차례!' : '우리가 던질 차례!', sub, 's' + s, 2.1, clock);
   } else if (k === 'over') {
-    tally(); if (N.stickers) N.stickers.look(true); if (!G.derby && e.win >= 0 && game.behind[e.win]) stick('s-back', G.sides[e.win].human, G.duo); drawBoard(); const lost = !duel() && G.over.win === 1; HUD.big(e.how === '끝내기' && !lost ? '끝내기 승리!' : '경기 끝!', G.sides[1].off ? `${G.score[0]}점` : `${G.score[0]} : ${G.score[1]}`, 'end', 3.6, clock);
+    tally(); if (N.stickers) N.stickers.look(true); if (!G.derby && e.win >= 0 && game.behind[e.win]) stick('s-back', G.sides[e.win].human, G.duo); if (!G.derby && e.win >= 0) { const w = G.sides[e.win].human; if (G.duo) stick('s-duo', w, true); if (!G.score[1 - e.win]) stick('s-zero', w, G.duo); } drawBoard(); const lost = !duel() && G.over.win === 1; HUD.big(e.how === '끝내기' && !lost ? '끝내기 승리!' : '경기 끝!', G.sides[1].off ? `${G.score[0]}점` : `${G.score[0]} : ${G.score[1]}`, 'end', 3.6, clock);
     if (lost) { sfx('groan'); sfx('applause', 0.5); } else { sfx('jingle', e.win >= 0); sfx('cheer', 3); }
   }
 }
