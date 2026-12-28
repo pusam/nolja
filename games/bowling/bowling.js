@@ -73,7 +73,7 @@ const game = {
   players: [], F: 10,  // 선수들 · 프레임 수
   party: false,        // 핀 잔치 (F = 판 수)
   cur: 0, frame: 0,    // 지금 치는 선수 · 프레임 (0부터)
-  stateT: 0, step: 0, same: false,   // step: 조준에서 고치는 것 0 자리 · 1 방향 · 2 휘기 / same: 같은 선수의 다음 공
+  stateT: 0, aimT: 0, step: 0, same: false,   // aimT: 이번 공을 조준하기 시작한 때 · step: 조준에서 고치는 것 0 자리 · 1 방향 · 2 휘기 / same: 같은 선수의 다음 공
   pow: 0.5, powKnown: false, throwT: -9, releaseT: -9,
   charge: null, cpuPlan: null,
   standing: [],        // 이번 공을 굴리기 전에 서 있던 핀 번호
@@ -372,12 +372,14 @@ function pinStep(p, dt, t) {
     p.dx = ndx; p.dz = ndz; p.x = cx - ndx * PIN.com; p.z = cz - ndz * PIN.com;
     p.yv *= Math.max(0, 1 - (2.2 + drag) * dt); if (Math.abs(p.yv) < 0.05) p.yv = 0;
   }
+  if (!p.out && p.z <= LANE.len - 1.3 && Math.abs(p.x) > LANE.kick && Math.abs(p.x + p.dx * PIN.com) > LANE.kick) p.out = true;   // 옆 벽이 시작되기 전에 옆으로 튀어 나감 (거의 핀 잔치의 금핀): 이제 벽 바깥 카펫 위
+  if (p.out) { outStep(p, dt); return; }
   if (p.z > LANE.len - 1.3) {   // 옆 벽(킥백)에 튕겨서 다시 핀 쪽으로
     pinSeg(p, SA);
     const ext = Math.max(Math.abs(SA[0]), Math.abs(SA[2])) + SA[4];
     if (ext > LANE.kick) {
       const s = Math.abs(SA[0]) >= Math.abs(SA[2]) ? Math.sign(SA[0]) : Math.sign(SA[2]);
-      p.x -= s * (ext - LANE.kick);
+      p.x -= s * Math.min(ext - LANE.kick, 0.05);   // 벽이 시작되는 자리에 걸쳐 들어온 핀도 한 번에 확 옮겨지지 않게
       if (p.vx * s > 0) { const j = Math.abs(p.vx); p.vx = -p.vx * 0.45; if (p.st === 'down') p.yv = clamp(p.yv - s * p.vz * 3, -22, 22); hitSound(j * 2); }
     }
   }
@@ -385,6 +387,15 @@ function pinStep(p, dt, t) {
   if (cz > LANE.deck + 0.03) { p.st = 'gone'; p.gut = false; p.vy = 0; }                                         // 뒤 구덩이로
   else if (Math.abs(cx) > LANE.half + 0.04 && sp < 1.5) { p.st = 'gone'; p.gut = true; if (!p.dx && !p.dz) p.dz = 1; }   // 옆 도랑으로 (빨리 날아가는 핀은 벽까지)
   else if (!p.vx && !p.vz && !p.yv && p.st !== 'fall' && !p.wob && p.fallAt < 0) p.idle = true;   // 가만히 있는 핀은 누가 건드릴 때까지 쉼
+}
+function outStep(p, dt) {   // 벽 바깥으로 나간 핀: 카펫 위를 미끄러지다 그 자리에 멈춤 (예전엔 벽이 시작되는 데를 지나는 순간 레인 안으로 순간이동하거나, 느려지면 도랑으로 빨려 들어왔음. 맞힌 금핀 다섯 중 하나)
+  p.y = Math.min(0.04, p.y + dt * 0.6);
+  if (p.z > LANE.len - 1.3) {   // 벽을 바깥에서 받음
+    pinSeg(p, SA); const s = Math.sign(p.x), near = Math.min(SA[0] * s, SA[2] * s) - SA[4], wall = LANE.kick + 0.06;
+    if (near < wall) { p.x += s * Math.min(wall - near, 0.05); if (p.vx * s < 0) { p.vx *= -0.45; p.yv *= -0.5; } }
+  }
+  if (p.z > LANE.deck - 0.15 && p.vz > 0) { p.vz *= -0.3; p.z = Math.min(p.z, LANE.deck - 0.1); }
+  if (!p.vx && !p.vz && !p.yv && p.st !== 'fall') p.idle = true;
 }
 function manyPins(t) {   // 핀이 아주 많을 때: 핀마다 차지하는 네모가 겹치는 것끼리만, 그것도 둘 중 하나는 움직일 때만
   const n = line.length;
@@ -527,11 +538,12 @@ function enterTurn(t, same) {
   if (!same) { popMonster(game.cur, t); if (devName(cur())) rumbleHuman(0.35, 140); }   // 내 차례면 내 컨트롤러가 부르르
 }
 function enterAim(t) {
-  game.state = 'aim'; game.stateT = t; game.charge = null;
+  game.state = 'aim'; game.stateT = game.aimT = t; game.charge = null;
   const p = cur();
   if (isCPU(p)) game.cpuPlan = planCPU(p, t);
-  else if (['Space', 'Enter', 'NumpadEnter'].some(k => held.has(k) && early(heldAt[k]))) chargeStart();
+  else holdKeys();
 }
+const holdKeys = () => { if (['Space', 'Enter', 'NumpadEnter'].some(k => held.has(k) && wants('key', heldAt[k]))) chargeStart(); };   // 조준이 되기 전부터 누르고 있던 키
 function startThrow(pow, t = T(), known = true, dev = null) {
   if (game.state !== 'aim' || game.paused) return false;
   rolledBy(dev);   // 키보드는 byKey가
@@ -544,8 +556,8 @@ function startThrow(pow, t = T(), known = true, dev = null) {
 function release(t, mo = null) {
   const p = cur(), human = !isCPU(p);
   const v = speedOf(game.pow) * (1 + gauss() * 0.012);
-  // 사람도 매번 똑같진 않게 조금 흔들림: 세게 굴릴수록 더 (빠른 공은 핀을 잘 쓰러뜨리지만 덜 정확). CPU는 계획에 이미 넣음
-  const a = (p.ang + (mo ? mo.dAng : 0) + (human ? gauss() * (0.04 + 0.12 * game.pow * game.pow) : 0)) * Math.PI / 180;
+  // 사람도 매번 똑같진 않게 조금 흔들림: 세게 굴릴수록 더 (빠른 공은 핀을 잘 쓰러뜨리지만 덜 정확), 아주 살살 굴려도 비틀비틀 (예전엔 조준도 안 하고 톡 치기만 하는 게 스트라이크 70%로 가장 좋았음. 세게 굴리면 30%). CPU는 계획에 이미 넣음
+  const a = (p.ang + (mo ? mo.dAng : 0) + (human ? gauss() * (0.04 + 0.12 * game.pow * game.pow + 0.3 * Math.max(0, 0.42 - game.pow)) : 0)) * Math.PI / 180;
   const spin = mo ? clamp(p.spin + mo.spin, -1, 1) : p.spin;
   Object.assign(ball, { x: p.x, z: 0.05, y: 0, r: BALL_R, m: BALL_M, vx: v * Math.sin(a), vz: v * Math.cos(a), spin, st: 'lane', bumper: !!p.bumper, hitT: -1, gutT: -1, pitT: -1, v0: v, bumps: 0 });
   game.standing = pins.filter(q => q.st === 'up').map(q => q.i);
@@ -755,9 +767,14 @@ function chargePow() {   // 힘 막대: 0.15 ↔ 1 을 오르내림 (원하는 �
 const held = new Set(), heldAt = {};
 // 차례 알림이 떠 있을 때 미리 눌러 둔 버튼도 조준이 되면 그때부터 모음 (메뉴에서 누른 것·한참 전부터 누르고 있던 것은 아님)
 const downTime = () => (PLAYING.includes(game.state) && !game.paused && !game.demo ? realNow() : -9), early = at => realNow() - at < 1.6;
+// 공이 구르고 핀을 치우는 동안 톡톡 이어 누르던 손이 다음 공을(하나를 돌려 쓰면 다음 사람의 공을) 조준도 하기 전에 살살 굴려 버리지 않게: 0.7초 안에 잇달아 누른 것은 조준이 되고 조금 지난 뒤부터 받음.
+//  한 번 쉬었다 누른 것은 바로, 꾹 누르고 있으면(0.35초) 그것도 바로
+const taps = {}, tapped = (dev, now = realNow()) => { const q = taps[dev] || (taps[dev] = { t: -9, gap: 9 }); q.gap = now - q.t; q.t = now; }, mashing = dev => !!taps[dev] && taps[dev].gap < 0.7 && T() - game.aimT < (game.same ? 1.2 : 3.5);
+const wants = (dev, at) => early(at) && (!mashing(dev) || realNow() - at > 0.35);   // 누르고 있는 버튼으로 힘을 모아도 되나 (at 누른 때)
 let joyAxis = 0, padAxis = 0;
 function aimInput(dt) {
   const p = cur(); if (!p || isCPU(p) || game.state !== 'aim') return;
+  if (!game.charge) holdKeys();
   let ax = joyAxis + padAxis;
   const now = realNow();
   if (held.has('ArrowLeft') && now - heldAt.ArrowLeft > 0.22) ax -= 1;    // 꾹 누르면 계속 (한 번 누르면 한 칸)
@@ -944,9 +961,11 @@ function onConfirm() {
 // ---------- 키보드 ----------
 // 마지막으로 굴린 것 (키보드는 'key'): 설명을 거기에 맞추고, 준비를 컨트롤러로 안 누른 사람은 이게 자기 것 (기다리는 사람 조이콘이 그 공을 굴리지 않게). 남의 것을 빌려 굴렸으면 그대로
 const rolledBy = dev => { const p = cur(); if (p && dev && !game.players.some(o => o !== p && o.dev === dev)) p.last = dev; };
+const ROLL = ['Space', 'Enter', 'NumpadEnter', 'KeyA', 'KeyS', 'KeyD'];   // 공을 굴리는 키
 const byKey = f => { const was = game.state; f(); if (was === 'aim' && game.state === 'throw') rolledBy('key'); };
 function aimKeyDown(code) {
-  if (game.state !== 'aim' || isCPU(cur())) return;
+  if (ROLL.includes(code)) tapped('key');
+  if (game.state !== 'aim' || isCPU(cur()) || (ROLL.includes(code) && mashing('key'))) return;
   if (code === 'ArrowLeft') nudge(-1);
   else if (code === 'ArrowRight') nudge(1);
   else if (code === 'ArrowUp') stepBy(-1);
@@ -1015,12 +1034,12 @@ function pollGamepads() {
     const now = gp.buttons.map(b => b.pressed), prev = padPrev[gp.index] || { b: [], sx: 0, sy: 0 }, [ax, ay] = gp.axes;
     const rise = i => now[i] && !prev.b[i], fall = i => !now[i] && prev.b[i];
     const sx = (now[15] ? 1 : 0) - (now[14] ? 1 : 0) || (ax > 0.6 ? 1 : ax < -0.6 ? -1 : 0), sy = (now[13] ? 1 : 0) - (now[12] ? 1 : 0) || (ay > 0.6 ? 1 : ay < -0.6 ? -1 : 0);
-    const downAt = rise(0) ? downTime() : prev.downAt || -9;
-    padPrev[gp.index] = { b: now, sx, sy, downAt };
+    const downAt = rise(0) ? downTime() : prev.downAt || -9, dev = padDev(gp);
+    padPrev[gp.index] = { b: now, sx, sy, downAt }; if ([0, 2, 4, 5, 6, 7].some(rise)) tapped(dev);
     if (COUCH && COUCH.pad(gp)) continue;   // 메뉴에서 칸을 고르는 중 (shared/couch.js)
     if (selectOpen()) {
       if (sx && sx !== prev.sx) selMove(sx);
-      if (rise(0) || rise(9)) selReady(-1, padDev(gp));
+      if (rise(0) || rise(9)) selReady(-1, dev);
       if (rise(1)) selUnready();
       if (rise(2) || rise(3)) selBumper();
       continue;
@@ -1028,13 +1047,13 @@ function pollGamepads() {
     if (menuOpen() || resultOpen() || game.paused) { if (rise(0) || rise(9)) onConfirm(); continue; }
     if (game.demo) continue;
     if (rise(9)) { pause(); continue; }
-    if (game.state !== 'aim' || isCPU(cur()) || !mine(padDev(gp))) continue;
+    if (game.state !== 'aim' || isCPU(cur()) || !mine(dev)) continue;
     if (Math.abs(ax) > 0.25) padAxis += (Math.abs(ax) - 0.25) / 0.75 * Math.sign(ax);
     if (sx && sx !== prev.sx) nudge(sx);
     if (sy && sy !== prev.sy) stepBy(sy);
-    if (rise(0) || (now[0] && early(downAt))) chargeStart(padDev(gp));
-    if (fall(0)) chargeEnd(padDev(gp));   // 모으기 시작한 컨트롤러를 뗄 때만 굴러감
-    const roll = pow => startThrow(pow, T(), true, padDev(gp));
+    if (now[0] && (rise(0) ? !mashing(dev) : wants(dev, downAt))) chargeStart(dev);
+    if (fall(0)) chargeEnd(dev);   // 모으기 시작한 컨트롤러를 뗄 때만 굴러감
+    const roll = pow => { if (!mashing(dev)) startThrow(pow, T(), true, dev); };
     if (rise(5) || rise(7)) roll(0.92);
     else if (rise(4) || rise(6)) roll(0.25);
     else if (rise(2)) roll(0.6);
@@ -1065,7 +1084,7 @@ function pollJoy() {
     const sx = ux > 0.6 ? 1 : ux < -0.6 ? -1 : 0, sy = uy > 0.6 ? 1 : uy < -0.6 ? -1 : 0;
     const trig = (jc.hold || 0) & (B.SHOULDER | B.TRIGGER), was = pr.hold & (B.SHOULDER | B.TRIGGER);
     const downAt = trig && !was ? downTime() : pr.downAt || -9;
-    jcPrev.set(jc, { hold: jc.hold || 0, sx, sy, downAt });
+    jcPrev.set(jc, { hold: jc.hold || 0, sx, sy, downAt }); if (trig && !was) tapped(joyDev(jc));
     if (selectOpen()) {
       if (sx && sx !== pr.sx) selMove(sx);
       if (sy && sy !== pr.sy) selBumper();
@@ -1075,7 +1094,7 @@ function pollJoy() {
     if (game.paused || game.demo || !own) continue;
     if (sy && sy !== pr.sy) stepBy(-sy);   // 스틱 위 = 앞 칸, 아래 = 다음 칸
     if (motionJoy(jc)) { if (trig && game.state === 'aim' && !MO.mode && !isCPU(cur())) startMotion(jc, 'grip', T()); }   // R·ZR을 누르면 공을 쥠 (차례가 오기 전부터 누르고 있었어도, 아래 '조이콘 몸짓')
-    else if (trig && (!was || early(downAt))) chargeStart(joyDev(jc));  // 자세를 모르는 조이콘: R·ZR (L·ZL)을 꾹 눌렀다 떼면 굴러감
+    else if (trig && (was ? wants(joyDev(jc), downAt) : !mashing(joyDev(jc)))) chargeStart(joyDev(jc));  // 자세를 모르는 조이콘: R·ZR (L·ZL)을 꾹 눌렀다 떼면 굴러감
     else if (!trig && was) chargeEnd(joyDev(jc));
   }
   joyAxis = clamp(joyAxis, -1, 1);
@@ -1407,6 +1426,7 @@ function releaseMotion(t, s, win) {
   release(t, { spin, dAng });
 }
 function dropBall(t, behind) {   // 뒤로 빼는 중이거나 멈춰서 놓음 → 공이 손에서 툭 (다시 해요)
+  if (!game.same && MO.t0 - game.aimT < 3 && MO.lo > -0.9) { forgetGrip(MO.jc); MO.jc.bwAt = -99; endMotion(t, '공을 쥔 채 뒤로 휘둘렀다가, 앞으로 휘두르면서 놓아요'); return; }   // 차례가 막 바뀐 때 뒤로 제대로 빼지도 않고(52°) 놓은 것: 조이콘을 건네받다가 R이 눌린 것이기 쉬움 → 떨어뜨렸다고 하지 않고 하는 법만
   const H = G3.hold, p = cur();
   game.drop = { x: H ? H.x : p.x - 0.04, y: H ? H.y : 0.45, z: H ? H.z : 0.55, back: behind ? 0.45 : 0.12, t0: t };
   ball.st = 'drop'; MO.mode = ''; game.motionThrow = false; if (MO.jc) { MO.jc.bwAt = -99; forgetGrip(MO.jc); }
@@ -2082,7 +2102,7 @@ function syncPins(t, dt) {
       const p = pins[i]; x = p.x; y = p.y; z = p.z; ax = p.dx; az = p.dz; vis = !hideAll && p.st !== 'off'; blob = vis && p.st === 'up';
       if (sw && vis) {
         if (game.newRack || p.st !== 'up') {   // 쓸려 감
-          if (z < LANE.len - 0.85) big = clamp((0.45 - sw.u) / 0.2, 0, 1);   // 막대가 내려오는 자리(len - 0.35)보다 한참 앞에 혼자 있던 금핀이나 굴러 나온 핀: 막대 앞에 불쑥 나타나지 않게 스르르 사라짐
+          if (p.out || z < LANE.len - 0.85) big = clamp((0.45 - sw.u) / 0.2, 0, 1);   // 막대가 내려오는 자리(len - 0.35)보다 한참 앞에 혼자 있던 금핀이나 굴러 나온 핀: 막대 앞에 불쑥 나타나지 않게 스르르 사라짐
           else if (sw.u > 0.45) { z = Math.max(z, sw.barZ + 0.07 + (p.st === 'up' ? 0 : Math.max(0, -p.dz) * PIN.body)); if (z > LANE.deck + 0.05) vis = false; }   // 막대 쪽으로 누운 핀은 머리까지 막대 뒤로
           blob = false;
         } else { y += sw.lift; blob = sw.lift < 0.02; }

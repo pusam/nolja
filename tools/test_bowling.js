@@ -601,6 +601,14 @@ console.log('\n[7b] 조이콘 몸짓 (가짜 IMU)');
     startGame([{ cpu: -1 }, { cpu: -1 }], 10);
     const turns = Array.from({ length: 8 }, (_, i) => { waitAim(); const p = BW.cur().slot; return [p, go('R', 'softAuto', false, 0, false, i > 0, p ? 0 : 40, p ? { grip: 'hammer' } : {}).thrown]; });
     assert(turns.every(r => r[1]) && new Set(turns.map(r => r[0])).size === 2, `조이콘 하나를 둘이 서로 다르게 쥐고 돌려 써도 다 굴러감 (${turns.map(r => `P${r[0] + 1}${r[1] ? 'O' : 'X'}`).join(' ')})`);
+    // 건네받다가 R이 눌려도 떨어뜨렸다고 하지 않고 하는 법만 알려 줌 (예전엔 건네줄 때마다 거의 "앗, 공을 떨어뜨렸어요!"). 이어서 굴리면 굴러감
+    const dir = (az, el) => [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)], given = [120, -60, 0].map(turn => {
+      startGame([{ cpu: -1 }, { cpu: -1 }], 10); for (let i = 0; i < 3 && BW.cur().slot === 0; i++) { go('R', 'normal', false, 0, false, i > 0); waitAim(); }
+      const jc = JC.list[0], el = kf([[0, -72], [0.6, -72], [1.2, 5], [1.9, 5], [2.3, 0], [3.1, -78]]), az = kf([[0, 0], [1.2, turn * 0.4], [1.9, turn], [3.1, turn * 0.7]]), n0 = G.stats.throws; let oops = BW.cur().slot !== 1; BW.gfx.toast = null;
+      drive(jc, t => { const a = (az(t) + 0.6 * Math.sin(9 * t)) * Math.PI / 180, e = (el(t) + 0.4 * Math.sin(11 * t)) * Math.PI / 180, top = dir(a, e); return { top, face: dir(a, e + Math.PI / 2), p: [top[0] * 0.6, top[1] * 0.6, 1.35 + top[2] * 0.6], zr: t > 2.1 && t < 2.7 }; }, 3.6, () => { if (G.state === 'oops') oops = true; });
+      return !oops && G.state === 'aim' && G.stats.throws === n0 && /놓아요/.test((BW.gfx.toast || {}).text) && go('R', 'normal', false, 0, false, true).thrown;
+    });
+    assert(given.every(Boolean), `R이 눌린 채 조이콘을 건네받아도 떨어뜨렸다고 안 하고, 이어서 굴리면 굴러감 (${given.map(v => (v ? 'O' : 'X')).join('')})`);
     JC.list.length = 0; JC.list.push(...old); startGame([{ cpu: -1 }], 10); waitAim();
   }
   {   // R을 누른 채 조이콘이 끊기면 바로 다시 조준 (예전엔 10초 동안 아무것도 안 됨)
@@ -658,6 +666,26 @@ assert(G.state === 'throw' && G.pow > 0.9, 'RB → 세게 바로 굴리기');
   startGame([{ cpu: -1 }], 3); G.stateT -= 1.45; pad.buttons[0].pressed = true; run(0.02, null, false); pad.buttons[0].pressed = false; run(0.3, null, false);
   assert(G.state === 'aim' && !G.charge, '알림 때 톡 눌렀다 뗀 것은 그냥 지나감');
 }
+{   // 공이 구르고 핀을 치우는 동안 톡톡 이어 누르던 손이 다음 공을(하나를 돌려 쓰면 다음 사람 공까지) 조준도 하기 전에 굴려 버리지 않음 (예전엔 조준이 되고 0.1~0.4초 만에, A면 힘 0.2로 도랑)
+  const joy = { ok: true, kind: 'R', key: 'R', name: '조이콘 (R)', player: 0, hold: 0, stick: { x: 2048, y: 2048 }, device: { opened: false } }, btn = i => v => { pad.buttons[i].pressed = v; }, key = k => v => (v ? press : release)(k);
+  for (const [what, down, quick] of [['패드 A', btn(0)], ['패드 R', btn(5), 1], ['Space', key('Space')], ['S 키', key('KeyS'), 1], ['자세를 모르는 조이콘 R', v => { joy.hold = v ? B.TRIGGER : 0; }]]) {
+    JC.list.length = 0; if (what.startsWith('자세')) JC.list.push(joy);
+    startGame([{ cpu: -1 }, { cpu: -1 }], 10); for (const p of G.players) p.x = 0.44; runUntil(() => G.state === 'aim', 5, false); down(true); run(0.6, null, false); down(false); run(0.05, null, false);   // 첫 공은 제대로
+    let on = false, next = now, aimAt = now, last = G.state; const soon = { true: 99, false: 99 };
+    const mash = (sec, stop) => run(sec, () => {
+      const st = G.state; if (st === 'aim' && last !== 'aim') aimAt = now; if (st === 'throw' && last === 'aim') soon[G.same] = Math.min(soon[G.same], now - aimAt);
+      last = st; if (stop && stop()) return false; if (now >= next) { on = !on; down(on); next = now + (on ? 0.1 : 0.3); }
+    }, false);
+    mash(70, () => soon.true < 99 && soon.false < 99 && G.state === 'roll');
+    assert(soon.true >= 1.2 && soon.true < 2 && soon.false >= 3.5 && soon.false < 4.5, `${what}를 톡톡 이어 눌러도 자기 다음 공은 ${soon.true.toFixed(1)}초, 다음 사람 공은 ${soon.false.toFixed(1)}초 조준한 뒤에야 굴러감`);
+    mash(20, () => G.state === 'aim'); down(false); on = false; run(0.8, null, false); down(true); run(0.05, null, false);
+    assert(quick ? G.state === 'throw' : G.charge, `${what}: 한 번 쉬었다 누르면 바로 됨`); run(0.5, null, false); down(false); run(0.1, null, false);
+    if (quick) continue;
+    last = G.state; next = now; mash(20, () => G.state === 'aim'); down(false); run(0.1, null, false); down(true); run(0.2, null, false); const early = !!G.charge; run(0.25, null, false);
+    assert(!early && G.charge, `${what}: 이어 누르다가도 꾹 누르고 있으면 힘이 모임`); down(false); run(0.1, null, false);
+  }
+  JC.list.length = 0;
+}
 pads = [];
 
 // ---------- 8-1. 각자 자기 컨트롤러 ----------
@@ -680,7 +708,7 @@ console.log('\n[8-1] 각자 자기 컨트롤러로');
   for (let i = 0; i < 3 && BW.cur().slot === 0; i++) { runUntil(() => G.state === 'aim', 20, false); if (BW.cur().slot === 0) press(0, 5); }   // 핀이 남으면 한 번 더
   assert(G.state === 'aim' && BW.cur().dev === d1, 'P2 차례');
   press(0, 5); assert(G.state === 'aim', 'P2 차례엔 P1 패드가 안 먹힘');
-  pads = [two[0]]; run(0.1, null, false);
+  pads = [two[0]]; run(0.8, null, false);
   press(0, 5); assert(G.state === 'throw', 'P2 패드가 빠지면 남은 패드로 이어서');
   // 하나로 다 준비했으면 (부모가 한꺼번에) 아무 컨트롤러나
   pads = two; BW.toMenu(); BW.openSelect(); run(0.05, null, false); press(0, 0); press(0, 0);
@@ -877,14 +905,17 @@ console.log('\n[17] 핀 잔치 (한 판에 한 번 · 핀 15 → 91개)');
   assert(racks.map(k => k.length).join() === '15,28,45,66,91' && racks.every(k => Math.abs(Math.max(...k.map(s => s.z)) - back) < 1e-9) && gap, '핀 15·28·45·66·91개, 뒷줄은 늘 같은 자리, 핀 사이는 보통 볼링과 같음');
   // 공 하나씩: side는 금핀이 선 쪽, x에서 똑바로
   G.party = true; G.gold = ROWS.map((n, i) => ({ x: 0.35 + 0.1 * i, z: racks[i][0].z - 3.5 }));
+  let hop = 0, away = 0;
   const roll = (r, x, spin = 0, ang = 0, pow = 0.85) => {
     BW.setLane(r); BW.resetRack(); G.frame = r; const v = BW.speedOf(pow), a = ang * Math.PI / 180, n = inRack(r);
     Object.assign(ball, { x: x + (prand() - 0.5) * 0.08, z: 0.05, y: 0, r: 0.108, m: 6.4, vx: v * Math.sin(a), vz: v * Math.cos(a), spin, st: 'lane', bumper: false, hitT: -1, gutT: -1, pitT: -1, bumps: 0 });
     for (const q of pins) q.res = 0.75 + prand() * 0.5; BW.sim.t = 0; BW.sim.acc = 0; let st = 0, bad = false, R = 0;
-    while (st++ < 240 * 16) { BW.physicsStep(1 / 240); R = Math.max(R, ball.r); if (st % 12 === 0 && (!finite(ball) || !pins.every(finite))) bad = true; if (ball.st === 'pit' && BW.pinsSettled()) break; }
-    return { n: pins.filter(q => q.i < n && q.st !== 'up').length, gold: pins[n].st !== 'up', t: st / 240 - (ball.hitT < 0 ? 3 : ball.hitT), bad, R, lane: pins.every(q => q.st === 'gone' || Math.abs(q.x) < BW.LANE.kick + (q.i === n ? 0.6 : 0.05)) };   // 금핀은 벽이 없는 앞쪽이라 카펫으로 조금 나갈 수 있음
+    const px = pins.map(q => q.x);
+    while (st++ < 240 * 16) { BW.physicsStep(1 / 240); R = Math.max(R, ball.r); for (const q of pins) { if (q.st !== 'off' && Math.abs(q.x - px[q.i]) > 0.1) hop++; px[q.i] = q.x; } if (st % 12 === 0 && (!finite(ball) || !pins.every(finite))) bad = true; if (ball.st === 'pit' && BW.pinsSettled()) break; }
+    if (pins[n].out) away++;
+    return { n: pins.filter(q => q.i < n && q.st !== 'up').length, gold: pins[n].st !== 'up', t: st / 240 - (ball.hitT < 0 ? 3 : ball.hitT), bad, R, lane: pins.every(q => q.st === 'gone' || (q.out ? Math.abs(q.x) > BW.LANE.kick : Math.abs(q.x) < BW.LANE.kick + 0.05)) };   // 금핀은 벽이 없는 앞쪽이라 카펫으로 조금 나갈 수 있음
   };
-  const mid = [], side = [], far = [], all = [0, 0, 0, 0, 0]; let long = 0, wrong = 0, goldMid = 0, goldSide = 0, out = 0; const big = [];
+  const mid = [], side = [], far = [], all = [0, 0, 0, 0, 0]; let long = 0, wrong = 0, goldMid = 0, goldSide = 0, out = 0; const big = []; hop = away = 0;
   for (let r = 0; r < 5; r++) {
     const k = [16, 12, 8, 6, 5][r], A = [], B1 = [], C = [], see = (list, q) => { list.push(q.n / inRack(r)); long = Math.max(long, q.t); if (q.bad) wrong++; if (!q.lane) out++; if (q.n === inRack(r)) all[r]++; big[r] = q.R; return q; };
     for (let i = 0; i < k; i++) { if (see(A, roll(r, 0.02)).gold) goldMid++; if (see(B1, roll(r, G.gold[r].x - BW.GROW[r] * 0.6)).gold) goldSide++; see(C, roll(r, BW.LANE.half - 0.22)); }
@@ -892,6 +923,7 @@ console.log('\n[17] 핀 잔치 (한 판에 한 번 · 핀 15 → 91개)');
   }
   const pc = a => a.map(v => Math.round(v * 100)).join('·');
   assert(!wrong && !out, '핀 91개까지 튕겨도 위치·속도가 모두 유한하고 옆 벽을 안 뚫음');
+  assert(!hop && away > 5, `튀어 나간 금핀은 벽 바깥 카펫에 그대로 멈춤 (${away}번 · 예전엔 레인 안으로 순간이동하거나 도랑으로 빨려 들어옴)`);
   assert(mid.every(v => v > 0.85) && far.every((v, i) => v < mid[i] - 0.15), `가운데로 굴리면 와르르(${pc(mid)}%), 옆으로 빗나가면 훨씬 덜(${pc(far)}%)`);
   assert(all[0] >= 2 && all.reduce((a, b) => a + b) >= 6 && all.reduce((a, b) => a + b) < 60, `가끔 몽땅 (판마다 ${all.join('·')}번 / 48·36·24·18·15번)`);
   assert(goldMid === 0 && goldSide === 47, `금핀은 가운데로 똑바로 굴리면 안 맞고 그쪽으로 굴리면 맞음 (${goldMid} · ${goldSide}/47)`);
@@ -912,7 +944,7 @@ console.log('\n[17] 핀 잔치 (한 판에 한 번 · 핀 15 → 91개)');
     runUntil(() => G.state === 'aim', 8); BW.render(); turns.push(`${G.frame + 1}${G.cur ? 'b' : 'a'}`); racksSeen.push(pins.filter(q => q.st === 'up').length - 1); shown.push(count() - 1); golds.push(G.gold[G.frame] && BW.spots[BW.spots.length - 1].x.toFixed(3)); wides.push(+BW.LANE.half.toFixed(2));
     const p = G.players[G.cur]; p.x = 0.03; p.ang = 0; p.spin = 0; press('Space'); run(0.6); release('Space');
     if (k === 3) { runUntil(() => ball.st === 'lane' && ball.z > 12, 6); for (const q of pins) if (q.i < 28 && q.st === 'up') { q.st = 'gone'; q.y = -0.7; q.idle = true; } }   // 2판의 P2: 몽땅
-    runUntil(() => G.state === 'result', 14); if (G3.paper.visible) paper = true; runUntil(() => G.state === 'turn' || G.state === 'end', 6, true); if (draw.nan) nan = true;
+    runUntil(() => G.state === 'result', 14); run(0.1); if (G3.paper.visible) paper = true; runUntil(() => G.state === 'turn' || G.state === 'end', 6, true); if (draw.nan) nan = true;
   }
   assert(turns.join() === '1a,1b,2a,2b,3a,3b,4a,4b,5a,5b' && G.state === 'end', `한 판에 한 사람이 한 번씩 (${turns.join(' ')})`);
   assert(racksSeen.join() === '15,15,28,28,45,45,66,66,91,91' && shown.join() === racksSeen.join(), `사람마다 새 핀, 판마다 더 많이, 화면에도 그만큼 (${shown.join('·')})`);
